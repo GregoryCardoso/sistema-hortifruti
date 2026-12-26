@@ -1,22 +1,25 @@
 const net = require('net');
 const { test, expect } = require('@playwright/test');
 const { createPool } = require('../backend/src/config/database');
-const { SAUDE, TEXTOS, abrirServidor, situacao, botaoTentar } = require('./helpers');
+const {
+  SESSAO, TEXTOS, ANA, ANA_NA_TELA, abrirServidor, entrarComoAna, conferirTamanhos, situacao, botaoTentar,
+} = require('./helpers');
 
-// Aqui interessa a tela. O service worker é testado em pwa.spec.js.
+// Aqui interessa a tela. O service worker é testado em pwa.spec.js, e o login de verdade, em login.spec.js.
 test.use({ serviceWorkers: 'block' });
 
-const OK = { success: true, data: { status: 'ok', banco: 'ok', horario: '2026-12-26T15:00:00.000Z' } };
-const FORA = { success: false, error: { code: 'BANCO_INDISPONIVEL', message: TEXTOS.foraDoAr } };
+const OK = { success: true, data: { usuario: ANA } };
+const FORA = { success: false, error: { code: 'ERRO_INTERNO', message: 'x' } };
+const botaoSair = (page) => page.getByRole('button', { name: 'Sair' });
 
 // Responde só quando o teste mandar.
-async function segurarSaude(page) {
+async function segurarSessao(page) {
   let soltar;
   const espera = new Promise((resolve) => {
     soltar = resolve;
   });
   const contagem = { consultas: 0, soltar };
-  await page.route(SAUDE, async (route) => {
+  await page.route(SESSAO, async (route) => {
     contagem.consultas += 1;
     await espera;
     await route.fulfill({ json: OK });
@@ -24,59 +27,35 @@ async function segurarSaude(page) {
   return contagem;
 }
 
-async function conferirTamanhos(page) {
-  const medidas = await page.evaluate(() => {
-    const raiz = document.documentElement;
-    const visivel = (el) => el.checkVisibility() && el.getBoundingClientRect().height > 0;
-    const letras = [...document.body.querySelectorAll('*')]
-      .filter((el) => visivel(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
-      .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName))
-      .map((el) => parseFloat(getComputedStyle(el).fontSize));
-    const toques = [...document.querySelectorAll('button, a')].filter(visivel).map((el) => {
-      const { left, right, bottom, width, height } = el.getBoundingClientRect();
-      return { left, right, bottom, width, height };
-    });
-    return { tela: innerWidth, altura: innerHeight, conteudo: raiz.scrollWidth, letras, toques };
-  });
-  expect(medidas.tela).toBe(360);
-  expect(medidas.conteudo).toBeLessThanOrEqual(360);
-  expect(medidas.letras.length).toBeGreaterThan(0);
-  expect(Math.min(...medidas.letras)).toBeGreaterThanOrEqual(16);
-  expect(medidas.toques.length).toBeGreaterThan(0);
-  for (const toque of medidas.toques) {
-    expect(toque.height).toBeGreaterThanOrEqual(48);
-    expect(toque.width).toBeGreaterThanOrEqual(48);
-    expect(toque.left).toBeGreaterThanOrEqual(0);
-    expect(toque.right).toBeLessThanOrEqual(360);
-    // A ação aparece sem precisar rolar.
-    expect(toque.bottom).toBeLessThanOrEqual(medidas.altura);
-  }
-}
-
-test('com o servidor e o banco de verdade, mostra "Sistema no ar"', async ({ page }) => {
+test('com o servidor e o banco de verdade, sem sessão, vai para "Entrar"', async ({ page, request }) => {
   const erros = [];
   page.on('pageerror', (err) => erros.push(err.message));
-  page.on('console', (msg) => msg.type() === 'error' && erros.push(msg.text()));
+  // O Next pede um arquivo que o build grava com outro nome, recebe 404 e segue. Só esse é tolerado.
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && !msg.location().url.includes('/entrar/__next.entrar.__PAGE__.txt')) erros.push(msg.text());
+  });
   await page.goto('/');
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
-  await expect(situacao(page).locator('svg')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+  await expect(page).toHaveURL('/entrar/');
   await conferirTamanhos(page);
   expect(erros).toEqual([]);
+  expect((await (await request.get('/api/health')).json()).data).toMatchObject({ status: 'ok', banco: 'ok' });
 });
 
-test('enquanto consulta, mostra "Verificando" e o botão ocupado', async ({ page }) => {
-  const saude = await segurarSaude(page);
+test('enquanto consulta, mostra "Verificando"; depois, quem entrou', async ({ page }) => {
+  const sessao = await segurarSessao(page);
   await page.goto('/');
   await expect(situacao(page)).toHaveText(TEXTOS.verificando);
   await expect(situacao(page).locator('svg')).toBeVisible();
-  await expect(botaoTentar(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('button')).toHaveCount(0);
+  sessao.soltar();
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  await expect(situacao(page).locator('svg')).toBeVisible();
+  await expect(botaoSair(page)).toBeVisible();
   await conferirTamanhos(page);
-  saude.soltar();
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
-  await expect(botaoTentar(page)).not.toHaveAttribute('aria-busy', 'true');
 });
 
-test('banco inacessível de verdade: "fora do ar"', async ({ page }) => {
+test('banco inacessível de verdade: "fora do ar"', async ({ page, context }) => {
   const reserva = net.createServer();
   await new Promise((resolve) => reserva.listen(0, '127.0.0.1', resolve));
   const { port } = reserva.address();
@@ -84,7 +63,8 @@ test('banco inacessível de verdade: "fora do ar"', async ({ page }) => {
 
   const pool = createPool({ host: '127.0.0.1', port, user: 'x', password: 'x', database: 'x' });
   const servidor = await abrirServidor({ pool });
-  // O erro 503 vai para o log do servidor, que aqui é o do teste.
+  await entrarComoAna(context, servidor.url);
+  // O erro vai para o log do servidor, que aqui é o do teste.
   const original = console.error;
   console.error = () => {};
   try {
@@ -100,33 +80,34 @@ test('banco inacessível de verdade: "fora do ar"', async ({ page }) => {
 });
 
 for (const [nome, resposta] of [
-  ['500', { status: 500, json: { success: false, error: { code: 'ERRO_INTERNO', message: 'x' } } }],
+  ['500', { status: 500, json: FORA }],
   ['502 sem JSON', { status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }],
   ['200 com conteúdo inválido', { status: 200, contentType: 'text/html', body: '<h1>oi</h1>' }],
 ]) {
   test(`resposta ${nome}: "fora do ar"`, async ({ page }) => {
-    await page.route(SAUDE, (route) => route.fulfill(resposta));
+    await page.route(SESSAO, (route) => route.fulfill(resposta));
     await page.goto('/');
     await expect(situacao(page)).toHaveText(TEXTOS.foraDoAr);
   });
 }
 
 test('sem rede: "Sem conexão", e "Tentar de novo" recupera', async ({ page }) => {
-  await page.route(SAUDE, (route) => route.abort('internetdisconnected'));
+  await page.route(SESSAO, (route) => route.abort('internetdisconnected'));
   await page.goto('/');
   await expect(situacao(page)).toHaveText(TEXTOS.semInternet);
   await expect(situacao(page).locator('svg')).toBeVisible();
   await conferirTamanhos(page);
-  await page.unroute(SAUDE);
+  await page.unroute(SESSAO);
+  await page.route(SESSAO, (route) => route.fulfill({ json: OK }));
   await botaoTentar(page).tap();
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
 });
 
 test('servidor que não responde em 15 s: "Sem conexão"', async ({ page }) => {
   await page.clock.install();
-  const saude = await segurarSaude(page);
+  const sessao = await segurarSessao(page);
   await page.goto('/');
-  await expect.poll(() => saude.consultas).toBe(1);
+  await expect.poll(() => sessao.consultas).toBe(1);
   await page.clock.runFor(14_000);
   await expect(situacao(page)).toHaveText(TEXTOS.verificando);
   await page.clock.runFor(1_500);
@@ -134,59 +115,59 @@ test('servidor que não responde em 15 s: "Sem conexão"', async ({ page }) => {
 });
 
 test('dois toques rápidos em "Tentar de novo" geram uma consulta só', async ({ page }) => {
-  await page.route(SAUDE, (route) => route.fulfill({ status: 503, json: FORA }));
+  await page.route(SESSAO, (route) => route.fulfill({ status: 503, json: FORA }));
   await page.goto('/');
   await expect(situacao(page)).toHaveText(TEXTOS.foraDoAr);
-  await page.unroute(SAUDE);
+  await page.unroute(SESSAO);
 
-  const saude = await segurarSaude(page);
+  const sessao = await segurarSessao(page);
   const { x, y, width, height } = await botaoTentar(page).boundingBox();
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   await page.touchscreen.tap(x + width / 2, y + height / 2);
-  // No mesmo instante, antes de a tela mostrar o botão ocupado.
-  await botaoTentar(page).evaluate((botao) => {
-    botao.click();
-    botao.click();
-  });
-  await expect(botaoTentar(page)).toHaveAttribute('aria-busy', 'true');
-  saude.soltar();
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
-  expect(saude.consultas).toBe(1);
-
-  // Terminada a consulta, um toque novo volta a consultar.
-  await botaoTentar(page).tap();
-  await expect.poll(() => saude.consultas).toBe(2);
+  // Durante a consulta, a tela inteira volta a "Verificando".
+  await expect(situacao(page)).toHaveText(TEXTOS.verificando);
+  sessao.soltar();
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  expect(sessao.consultas).toBe(1);
 });
 
-test('dois cliques no mesmo instante geram uma consulta só', async ({ page }) => {
+test('dois cliques no mesmo instante geram uma consulta só, e depois um toque novo volta a consultar', async ({ page }) => {
+  let respostas = 0;
+  await page.route(SESSAO, async (route) => {
+    respostas += 1;
+    await route.fulfill({ status: 503, json: FORA });
+  });
   await page.goto('/');
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
-  const saude = await segurarSaude(page);
+  await expect(situacao(page)).toHaveText(TEXTOS.foraDoAr);
+  expect(respostas).toBe(1);
   await botaoTentar(page).evaluate((botao) => {
     botao.click();
     botao.click();
   });
-  await expect(botaoTentar(page)).toHaveAttribute('aria-busy', 'true');
-  saude.soltar();
   await expect(botaoTentar(page)).not.toHaveAttribute('aria-busy', 'true');
-  expect(saude.consultas).toBe(1);
+  await expect.poll(() => respostas).toBe(2);
+  await botaoTentar(page).tap();
+  await expect.poll(() => respostas).toBe(3);
 });
 
 test('página que não existe: status 404, tela em português e volta ao início', async ({ page }) => {
+  await page.route(SESSAO, (route) => route.fulfill({ json: OK }));
   const resposta = await page.goto('/nao-existe/');
   expect(resposta.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toBeVisible();
   await conferirTamanhos(page);
   await page.getByRole('link', { name: 'Ir para o início' }).tap();
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
 });
 
 test('a página está em português e não bloqueia o zoom', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
-  const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
-  expect(viewport).toContain('width=device-width');
-  expect(viewport).not.toMatch(/user-scalable|maximum-scale/);
+  for (const url of ['/', '/entrar/', '/convite/']) {
+    await page.goto(url);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+    const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
+    expect(viewport).toContain('width=device-width');
+    expect(viewport).not.toMatch(/user-scalable|maximum-scale/);
+  }
 });
 
 test('o build sai com os cabeçalhos de cache definidos', async ({ request }) => {
@@ -195,6 +176,8 @@ test('o build sai com os cabeçalhos de cache definidos', async ({ request }) =>
   const estatico = (await inicio.text()).match(/\/_next\/static\/[^"]+\.js/)[0];
   for (const [url, cache] of [
     ['/', 'no-cache'],
+    ['/entrar/', 'no-cache'],
+    ['/convite/', 'no-cache'],
     ['/sw.js', 'no-cache'],
     ['/manifest.webmanifest', 'no-cache'],
     [estatico, 'public, max-age=31536000, immutable'],

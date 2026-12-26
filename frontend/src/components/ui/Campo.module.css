@@ -1,0 +1,67 @@
+.topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  min-height: var(--toque);
+}
+
+.rotulo {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.mostrar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-height: var(--toque);
+  /* O texto fica alinhado com a borda do campo, e a área de toque passa um pouco dela. */
+  margin-right: calc(-1 * var(--espaco-2));
+  padding: 0 var(--espaco-2);
+  border: 0;
+  background: none;
+  color: var(--cor-folha);
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+}
+
+.entrada {
+  width: 100%;
+  min-height: var(--toque-principal);
+  padding: var(--espaco-2) var(--espaco-4);
+  border: 0.125rem solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-size: var(--letra-media);
+}
+
+.entrada:read-only {
+  border-color: transparent;
+  background: var(--cor-campo-fixo);
+  font-weight: var(--peso-forte);
+}
+
+.entrada[aria-invalid='true'] {
+  border-color: var(--cor-erro);
+}
+
+.erro {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-2);
+  margin-top: var(--espaco-2);
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}
+
+.erro svg {
+  flex: none;
+}
+
+.dica {
+  margin-top: var(--espaco-2);
+  color: var(--cor-texto-suave);
+}

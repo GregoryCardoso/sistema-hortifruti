@@ -1,5 +1,6 @@
 const env = require('./env');
 const { criarExemplo } = require('./exemplo');
+const { abrirConvite, usarConvite } = require('../services/conviteService');
 const { criarBanco } = require('../../tests/bancoTemporario');
 
 const hoje = () => new Date('2026-12-26T15:00:00Z');
@@ -23,9 +24,9 @@ const situacoes = async () =>
   (await banco.pool.query('select status, situacao_pagamento as s from notas_resumo order by data_entrega desc, status')).rows.map((r) => [r.status, r.s]);
 
 test('cria os dados descritos e nenhuma credencial', async () => {
-  const { notasCriadas, semSenha } = await criarExemplo(config, { now: hoje });
+  const { notasCriadas, links } = await criarExemplo(config, { now: hoje });
   expect(notasCriadas).toBe(7);
-  expect(semSenha.map((p) => p.papel)).toEqual(['admin', 'funcionario', 'funcionario', 'cliente', 'cliente']);
+  expect(links.map((p) => p.papel)).toEqual(['admin', 'funcionario', 'funcionario', 'cliente', 'cliente']);
   expect(await contagens()).toMatchObject({
     clientes: 2, perfis: 5, enderecos: 3, produtos: 5, produto_unidades: 6, precos: 6, notas: 7,
     pagamentos: 3, pagamento_notas: 3, vendas_pedra: 1, venda_pedra_itens: 2, lancamentos: 3, credenciais: 0, unidades: 7,
@@ -51,6 +52,37 @@ test('repetir no mesmo dia não duplica nem desfaz edição; em outro dia, acres
 
   expect((await criarExemplo(config, { now: amanha })).notasCriadas).toBe(7);
   expect(await contagens()).toMatchObject({ notas: 14, pagamentos: 6, clientes: 2, vendas_pedra: 1, lancamentos: 3 });
+});
+
+test('os links funcionam, repetir preserva quem já tem senha e "para todas" atinge as cinco', async () => {
+  const contexto = { pool: banco.pool, now: hoje };
+  const tokenDe = ({ caminho }) => caminho.split('#')[1];
+  const nomes = (links) => links.map((link) => link.nome);
+  const senhas = async () => (await banco.pool.query('select * from credenciais order by perfil_id')).rows;
+  const sessoes = async () => (await banco.pool.query('select 1 from sessoes where revogada_em is null')).rowCount;
+
+  const { links } = await criarExemplo(config, { now: hoje });
+  // Um de cada papel: admin, funcionário e cliente.
+  const usados = [links[0], links[1], links[3]];
+  for (const link of usados) {
+    const { usuario } = await usarConvite(contexto, { token: tokenDe(link), senha: 'tomate da feira' });
+    expect([usuario.nome, usuario.papel]).toEqual([link.nome, link.papel]);
+  }
+  const antes = await senhas();
+
+  const repetido = await criarExemplo(config, { now: hoje });
+  expect(nomes(repetido.links)).toEqual(nomes([links[2], links[4]]));
+  expect(await senhas()).toEqual(antes);
+  expect(await sessoes()).toBe(3);
+  await expect(abrirConvite(contexto, tokenDe(links[2]))).rejects.toMatchObject({ code: 'CONVITE_INVALIDO' });
+
+  const todas = await criarExemplo(config, { now: hoje, linksParaTodas: true });
+  expect(nomes(todas.links)).toEqual(nomes(links));
+  expect(await senhas()).toEqual(antes);
+  expect(await sessoes()).toBe(0);
+  const abertos = [];
+  for (const link of todas.links) abertos.push((await abrirConvite(contexto, tokenDe(link))).trocaDeSenha);
+  expect(abertos).toEqual([true, true, false, true, false]);
 });
 
 test('duas execuções ao mesmo tempo criam uma vez só', async () => {

@@ -1,61 +1,66 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { CircleCheck, CircleX, LoaderCircle, WifiOff, type LucideIcon } from 'lucide-react';
-import CaixaHortifruti from '@/components/CaixaHortifruti';
+import { useQueryClient } from '@tanstack/react-query';
+import { UserRound } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import TelaSituacao, { situacaoDoErro, VERIFICANDO } from '@/components/TelaSituacao';
+import styles from '@/components/TelaSituacao.module.css';
 import Button from '@/components/ui/Button';
-import { ApiRequestError, getHealth } from '@/services/api';
-import styles from './page.module.css';
+import { useEnvio } from '@/lib/envio';
+import { pararConsultaDaSessao, trocarDeConta, useSessao } from '@/lib/sessao';
+import { sair } from '@/services/api';
+import type { Papel, Usuario } from '@/types/api';
 
-type Situacao = { texto: string; Icone: LucideIcon; cor: string };
+const PAPEIS: Record<Papel, string> = { admin: 'Administrador', funcionario: 'Funcionário', cliente: 'Cliente' };
 
-const VERIFICANDO: Situacao = { texto: 'Verificando o sistema...', Icone: LoaderCircle, cor: styles.neutro };
-const NO_AR: Situacao = { texto: 'Sistema no ar', Icone: CircleCheck, cor: styles.ok };
-const FORA_DO_AR: Situacao = {
-  texto: 'O sistema está fora do ar. Tente de novo em instantes.',
-  Icone: CircleX,
-  cor: styles.erro,
-};
-const SEM_INTERNET: Situacao = {
-  texto: 'Sem conexão com o sistema. Confira sua internet.',
-  Icone: WifiOff,
-  cor: styles.alerta,
-};
+function QuemEntrou({ usuario }: { usuario: Usuario }) {
+  const client = useQueryClient();
+  const { enviando, erro, enviar } = useEnvio();
 
-function situacaoDoErro(error: Error): Situacao {
-  const semRede = error instanceof ApiRequestError && ['SEM_CONEXAO', 'TEMPO_ESGOTADO'].includes(error.code);
-  return semRede ? SEM_INTERNET : FORA_DO_AR;
+  const aoSair = () =>
+    enviar(async () => {
+      await pararConsultaDaSessao(client);
+      await sair();
+      trocarDeConta(client, '/entrar/');
+    });
+
+  const texto = (
+    <>
+      <p>{usuario.nome}</p>
+      <p className={styles.papel}>{PAPEIS[usuario.papel]}</p>
+    </>
+  );
+  return (
+    <TelaSituacao situacao={{ texto, Icone: UserRound, cor: 'folha' }} cheia>
+      {erro && (
+        <p role="alert" className={styles.falha}>
+          Não foi possível sair. Confira sua internet e tente de novo.
+        </p>
+      )}
+      <Button loading={enviando} onClick={aoSair}>
+        Sair
+      </Button>
+    </TelaSituacao>
+  );
 }
 
 export default function PaginaInicial() {
-  const { error, isPending, isFetching, refetch } = useQuery({ queryKey: ['health'], queryFn: getHealth });
+  const router = useRouter();
+  const { data: usuario, error, isFetching, refetch } = useSessao();
 
-  let situacao = NO_AR;
-  if (isPending) situacao = VERIFICANDO;
-  else if (error) situacao = situacaoDoErro(error);
-  const { texto, Icone, cor } = situacao;
+  useEffect(() => {
+    if (usuario === null) router.replace('/entrar');
+  }, [usuario, router]);
 
+  if (usuario) return <QuemEntrou usuario={usuario} />;
+  if (usuario === null || !error) return <TelaSituacao situacao={VERIFICANDO} />;
   return (
-    <main className={styles.pagina}>
-      <header className={styles.topo}>
-        <div>
-          <h1 className={styles.nome}>Pedidos</h1>
-          <p className={styles.resumo}>Pedidos e entregas de hortifruti</p>
-        </div>
-        <CaixaHortifruti cheia={situacao === NO_AR} />
-      </header>
-
-      <div className={styles.situacao} aria-live="polite">
-        <Icone className={`${styles.icone} ${cor}`} aria-hidden="true" />
-        <p>{texto}</p>
-      </div>
-
-      <div className={styles.acao}>
-        {/* `cancelRefetch: false`: o segundo toque aproveita a consulta que já está em andamento. */}
-        <Button loading={isFetching} onClick={() => refetch({ cancelRefetch: false })}>
-          Tentar de novo
-        </Button>
-      </div>
-    </main>
+    <TelaSituacao situacao={situacaoDoErro(error)}>
+      {/* `cancelRefetch: false`: o segundo toque aproveita a consulta que já está em andamento. */}
+      <Button loading={isFetching} onClick={() => refetch({ cancelRefetch: false })}>
+        Tentar de novo
+      </Button>
+    </TelaSituacao>
   );
 }

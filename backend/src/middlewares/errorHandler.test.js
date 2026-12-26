@@ -51,3 +51,12 @@ test('erro inesperado vira 500 genérico e vai inteiro para o log', async () => 
   expect(res.body.error).toEqual({ code: 'ERRO_INTERNO', message: 'Algo deu errado. Tente de novo.' });
   expect(log).toHaveBeenCalledWith(err);
 });
+
+test('recusa prevista vai para o log em uma linha; com causa ou 500, vai inteira', async () => {
+  await respondTo(new AppError(503, 'SISTEMA_OCUPADO', 'Ocupado.'));
+  expect(log).toHaveBeenLastCalledWith('SISTEMA_OCUPADO: Ocupado.');
+  for (const err of [new AppError(503, 'BANCO_INDISPONIVEL', 'x', { cause: new Error('porta fechada') }), new AppError(500, 'E', 'e')]) {
+    await respondTo(err);
+    expect(log).toHaveBeenLastCalledWith(err);
+  }
+});

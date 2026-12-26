@@ -29,17 +29,22 @@ function expectErro(res, status, error) {
   expect(res.text).not.toMatch(/node_modules|[A-Z]:\\|\bat .+:\d+:\d+|SyntaxError/);
 }
 
+const NAO_ENCONTRADA = { code: 'ROTA_NAO_ENCONTRADA', message: 'Endereço não encontrado.' };
+
+test.each(['/api', '/api/nao-existe', '/api/health/outra'])('get %s responde 404 em JSON', async (url) => {
+  expectErro(await request(app).get(url), 404, NAO_ENCONTRADA);
+});
+
 test.each([
-  ['get', '/api'],
-  ['get', '/api/nao-existe'],
-  ['get', '/api/health/outra'],
   ['post', '/api/health'],
   ['delete', '/api/nao-existe'],
-])('%s %s responde 404 em JSON', async (metodo, url) => {
-  expectErro(await request(app)[metodo](url), 404, {
-    code: 'ROTA_NAO_ENCONTRADA',
-    message: 'Endereço não encontrado.',
+])('%s %s responde 403 sem Origin e 404 com a origem certa, em JSON', async (metodo, url) => {
+  expectErro(await request(app)[metodo](url), 403, {
+    code: 'ORIGEM_RECUSADA',
+    message: 'Abra o sistema pelo endereço certo e tente de novo.',
   });
+  const certa = await request(app)[metodo](url).set({ Host: 'localhost', Origin: 'http://localhost' });
+  expectErro(certa, 404, NAO_ENCONTRADA);
 });
 
 test('JSON inválido responde 400', async () => {

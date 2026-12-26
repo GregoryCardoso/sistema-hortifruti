@@ -2,30 +2,37 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { expect } = require('@playwright/test');
 const { createApp } = require('../backend/src/app');
 
 const RAIZ = path.join(__dirname, '..');
 const OUT = path.join(RAIZ, 'frontend', 'out');
-const SAUDE = '**/api/health';
+const SESSAO = '**/api/sessao';
 
 const TEXTOS = {
   verificando: 'Verificando o sistema...',
-  noAr: 'Sistema no ar',
   foraDoAr: 'O sistema está fora do ar. Tente de novo em instantes.',
   semInternet: 'Sem conexão com o sistema. Confira sua internet.',
 };
 
-const bancoNoAr = { query: async () => ({ rows: [] }) };
+// Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta.
+const ANA = { id: '00000000-0000-4000-8000-000000000001', nome: 'Ana de Teste', papel: 'funcionario' };
+const ANA_NA_TELA = `${ANA.nome}Funcionário`;
+const bancoNoAr = {
+  query: async () => ({ rows: [{ ...ANA, cliente_id: null, sessao_id: ANA.id, expira_em: new Date('2999-01-01') }] }),
+};
+const entrarComoAna = (context, url) => context.addCookies([{ name: 'sessao', value: 'de-teste', url, httpOnly: true, sameSite: 'Lax' }]);
 
 // Servidor só deste teste, em porta livre, com uma cópia do build que pode ser alterada.
-// `antes` recebe cada requisição e devolve true quando já respondeu.
+// `antes` recebe cada requisição e devolve true quando já respondeu. `pedidos` guarda o endereço e os cabeçalhos de todas.
 async function abrirServidor({ pool = bancoNoAr } = {}) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'pedidos e2e '));
   fs.cpSync(OUT, pasta, { recursive: true });
   const app = createApp({ pool, staticDir: pasta });
-  const local = { antes: null, pasta };
+  const local = { antes: null, pasta, pedidos: [] };
 
   const servidor = require('http').createServer((req, res) => {
+    local.pedidos.push({ metodo: req.method, url: req.url, headers: req.headers });
     if (!local.antes || !local.antes(req, res)) app(req, res);
   });
   const escutar = (porta) =>
@@ -75,8 +82,39 @@ async function esperarApp(page) {
   });
 }
 
+async function conferirTamanhos(page, { semRolar = true } = {}) {
+  const medidas = await page.evaluate(() => {
+    const raiz = document.documentElement;
+    const visivel = (el) => el.checkVisibility() && el.getBoundingClientRect().height > 0;
+    const letras = [...document.body.querySelectorAll('*')]
+      .filter((el) => visivel(el) && (el.tagName === 'INPUT' || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())))
+      .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName))
+      .map((el) => parseFloat(getComputedStyle(el).fontSize));
+    const toques = [...document.querySelectorAll('button, a, input')].filter(visivel).map((el) => {
+      const { left, right, bottom, width, height } = el.getBoundingClientRect();
+      return { left, right, bottom, width, height };
+    });
+    return { tela: innerWidth, altura: innerHeight, conteudo: raiz.scrollWidth, letras, toques };
+  });
+  expect(medidas.tela).toBe(360);
+  expect(medidas.conteudo).toBeLessThanOrEqual(360);
+  expect(medidas.letras.length).toBeGreaterThan(0);
+  expect(Math.min(...medidas.letras)).toBeGreaterThanOrEqual(16);
+  expect(medidas.toques.length).toBeGreaterThan(0);
+  for (const toque of medidas.toques) {
+    expect(toque.height).toBeGreaterThanOrEqual(48);
+    expect(toque.width).toBeGreaterThanOrEqual(48);
+    expect(toque.left).toBeGreaterThanOrEqual(0);
+    expect(toque.right).toBeLessThanOrEqual(360);
+    // A ação aparece sem precisar rolar.
+    if (semRolar) expect(toque.bottom).toBeLessThanOrEqual(medidas.altura);
+  }
+}
+
 const situacao = (page) => page.locator('[aria-live="polite"]');
 const botaoTentar = (page) => page.getByRole('button', { name: 'Tentar de novo' });
 const aviso = (page) => page.getByText('Há uma versão nova.');
 
-module.exports = { SAUDE, TEXTOS, abrirServidor, publicarVersao, esperarApp, situacao, botaoTentar, aviso };
+module.exports = {
+  SESSAO, TEXTOS, ANA, ANA_NA_TELA, abrirServidor, entrarComoAna, publicarVersao, esperarApp, conferirTamanhos, situacao, botaoTentar, aviso,
+};

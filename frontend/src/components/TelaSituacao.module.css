@@ -52,13 +52,32 @@
   stroke-width: 2.5;
 }
 
-.neutro {
-  color: var(--cor-texto);
+.texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.papel {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-normal);
+}
+
+.falha {
+  margin-bottom: var(--espaco-3);
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}
+
+.gira {
   animation: girar 0.9s linear infinite;
 }
 
-.ok {
-  color: var(--cor-ok);
+.neutro {
+  color: var(--cor-texto);
+}
+
+.folha {
+  color: var(--cor-folha);
 }
 
 .erro {

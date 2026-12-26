@@ -1,0 +1,61 @@
+.pagina {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A caixa fica apoiada no fim da faixa verde, ao lado do título, ou embaixo se o nome tiver palavra comprida. */
+.topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0 var(--espaco-4);
+  padding: calc(var(--espaco-5) + env(safe-area-inset-top)) var(--espaco-5) 0;
+  background: var(--cor-folha);
+  color: var(--cor-sobre-folha);
+}
+
+.titulo {
+  flex: 1 1 min-content;
+  min-width: 0;
+  max-width: 100%;
+  padding-bottom: var(--espaco-5);
+  font-size: var(--letra-titulo-menor);
+  font-weight: var(--peso-forte);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  overflow-wrap: break-word;
+}
+
+.caixa {
+  flex: none;
+  margin-left: auto;
+  width: 7.5rem;
+}
+
+.formulario {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  padding: var(--espaco-4) var(--espaco-5) calc(var(--espaco-5) + env(safe-area-inset-bottom));
+}
+
+.resumo {
+  font-size: var(--letra-media);
+}
+
+/* A ação fica embaixo, perto do polegar. */
+.acao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+  margin-top: auto;
+  padding-top: var(--espaco-3);
+}
+
+.erro {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}

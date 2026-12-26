@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import CaixaHortifruti from '@/components/CaixaHortifruti';
 import botao from '@/components/ui/Button.module.css';
-import styles from './page.module.css';
+import styles from '@/components/TelaSituacao.module.css';
 
 export default function PaginaNaoEncontrada() {
   return (

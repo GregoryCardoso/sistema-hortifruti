@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { getHealth, request } from './api';
+import { abrirConvite, getSessao, request } from './api';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -13,10 +13,17 @@ afterEach(() => {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 test('devolve o conteúdo de data e usa /api', async () => {
-  const data = { status: 'ok', banco: 'ok', horario: '2026-12-26T15:00:00.000Z' };
-  fetchMock.mockResolvedValue(json({ success: true, data }));
-  await expect(getHealth()).resolves.toEqual(data);
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/health');
+  const usuario = { id: '1', nome: 'Ana', papel: 'cliente' };
+  fetchMock.mockResolvedValue(json({ success: true, data: { usuario } }));
+  await expect(getSessao()).resolves.toEqual(usuario);
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/sessao');
+});
+
+test('o token do convite vai no corpo, nunca no endereço', async () => {
+  fetchMock.mockResolvedValue(json({ success: true, data: {} }));
+  await abrirConvite('segredo');
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/convites/abrir');
+  expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', body: '{"token":"segredo"}' });
 });
 
 test('repassa o erro da API com code, status e field', async () => {

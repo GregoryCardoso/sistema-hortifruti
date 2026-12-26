@@ -4,6 +4,7 @@ const { createPool } = require('./database');
 const { isTestDatabase } = require('./env');
 const { AVISO_PENDENTES, migracoesPendentes } = require('./migrar');
 const { escrever } = require('./transacao');
+const { criarLinkDoPerfil } = require('../services/conviteService');
 
 const HOSTS_LOCAIS = ['127.0.0.1', 'localhost', '::1'];
 const CHAVE_DA_TRAVA = 20261227;
@@ -340,18 +341,23 @@ async function criarLancamentos(db, hoje) {
   }
 }
 
-async function listarSemSenha(db) {
+// Um link por pessoa de exemplo, em nome do Admin (exemplo). Sem `todas`, só para quem não tem senha.
+async function criarLinks(db, { todas, now }) {
   const { rows } = await db.query(
-    `select p.nome, p.papel, p.telefone from perfis p
-     where p.id = any($1::uuid[]) and not exists (select 1 from credenciais c where c.perfil_id = p.id)
+    `select p.id from perfis p
+     where p.id = any($1::uuid[]) and p.ativo
+       and ($2 or not exists (select 1 from credenciais c where c.perfil_id = p.id))
      order by p.telefone`,
-    [PERFIS.map((perfil) => perfil.id)]
+    [PERFIS.map((perfil) => perfil.id), todas]
   );
-  return rows;
+  const links = [];
+  for (const { id } of rows) links.push(await criarLinkDoPerfil(db, { perfilId: id, criadoPor: ADMIN, now }));
+  return links;
 }
 
-// `config` é o `db` do env.js. Recusa antes de gravar qualquer coisa. Devolve { notasCriadas, semSenha }.
-async function criarExemplo(config, { nodeEnv = process.env.NODE_ENV, now = () => new Date() } = {}) {
+// `config` é o `db` do env.js. Recusa antes de gravar qualquer coisa. Devolve { notasCriadas, links }.
+// `linksParaTodas` troca também o link de quem já tem senha, e encerra as sessões dessas pessoas.
+async function criarExemplo(config, { nodeEnv = process.env.NODE_ENV, now = () => new Date(), linksParaTodas = false } = {}) {
   conferirDestino(config, nodeEnv);
   const pool = createPool(config);
   try {
@@ -372,7 +378,7 @@ async function criarExemplo(config, { nodeEnv = process.env.NODE_ENV, now = () =
       for (const nota of montarNotas(hoje)) if (await criarNota(db, nota)) notasCriadas += 1;
       await criarVendaNaPedra(db, hoje);
       await criarLancamentos(db, hoje);
-      return { notasCriadas, semSenha: await listarSemSenha(db) };
+      return { notasCriadas, links: await criarLinks(db, { todas: linksParaTodas, now }) };
     });
   } finally {
     await pool.end();

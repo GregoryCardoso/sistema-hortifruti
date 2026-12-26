@@ -29,7 +29,8 @@ p {
   margin: 0;
 }
 
-button {
+button,
+input {
   font: inherit;
   /* Tira a espera do toque duplo, sem bloquear o zoom de pinça. */
   touch-action: manipulation;

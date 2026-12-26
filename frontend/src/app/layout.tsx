@@ -5,6 +5,7 @@ import '@/styles/tokens.css';
 import './globals.css';
 import AvisoVersaoNova from '@/components/AvisoVersaoNova';
 import QueryProvider from '@/components/QueryProvider';
+import TrocaDeConta from '@/components/TrocaDeConta';
 
 export const metadata: Metadata = {
   title: 'Pedidos',
@@ -27,7 +28,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="pt-BR">
       <body>
         <AvisoVersaoNova />
-        <QueryProvider>{children}</QueryProvider>
+        <QueryProvider>
+          <TrocaDeConta />
+          {children}
+        </QueryProvider>
       </body>
     </html>
   );

@@ -1,10 +1,13 @@
 const { test, expect } = require('@playwright/test');
-const { TEXTOS, abrirServidor, publicarVersao, esperarApp, situacao, botaoTentar, aviso } = require('./helpers');
+const {
+  ANA_NA_TELA, TEXTOS, abrirServidor, entrarComoAna, publicarVersao, esperarApp, situacao, botaoTentar, aviso,
+} = require('./helpers');
 
-// Cada teste tem o próprio servidor e a própria cópia do build.
+// Cada teste tem o próprio servidor e a própria cópia do build. Ana já está dentro: a tela é a mesma da abertura do app.
 let servidor;
-test.beforeEach(async () => {
+test.beforeEach(async ({ context }) => {
   servidor = await abrirServidor();
+  await entrarComoAna(context, servidor.url);
 });
 test.afterEach(async ({ context }) => {
   await context.close();
@@ -21,7 +24,7 @@ const voltarParaFrente = (page) => page.evaluate(() => document.dispatchEvent(ne
 
 async function abrir(page, url = servidor.url) {
   await page.goto(url);
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
   await esperarApp(page);
 }
 
@@ -52,7 +55,7 @@ test('depois da primeira abertura, abre com o servidor desligado e se recupera',
 
   await servidor.religar();
   await botaoTentar(page).tap();
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
 });
 
 test('com o celular em modo sem internet, abre e mostra "Sem conexão"', async ({ page, context }) => {
@@ -67,10 +70,9 @@ test('com o celular em modo sem internet, abre e mostra "Sem conexão"', async (
 test('depois de usar o app, nenhum cache contém endereço de /api', async ({ page }) => {
   await abrir(page);
   await page.reload();
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
-  await botaoTentar(page).tap();
-  await page.evaluate(() => fetch('/api/nao-existe'));
+  await page.evaluate(() => Promise.all(['/api/nao-existe', '/api/health', '/api/sessao'].map((url) => fetch(url))));
   await servidor.desligar();
   await page.reload();
   await expect(situacao(page)).toHaveText(TEXTOS.semInternet);
@@ -105,7 +107,7 @@ test('versão nova: avisa sem recarregar, troca ao tocar e apaga o cache antigo'
   page.on('load', () => (recargas += 1));
   await atualizar.tap();
   await expect(page.locator('html')).toHaveAttribute('data-versao', 'nova');
-  await expect(situacao(page)).toHaveText(TEXTOS.noAr);
+  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
   await expect(aviso(page)).toHaveCount(0);
   await expect.poll(async () => (await caches(page)).length).toBe(2);
   const depois = await caches(page);

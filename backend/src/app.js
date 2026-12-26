@@ -1,6 +1,8 @@
 const path = require('path');
 const express = require('express');
 const routes = require('./routes');
+const { criarTentativas } = require('./lib/tentativas');
+const { conferirOrigem } = require('./middlewares/conferirOrigem');
 const { createStaticFrontend } = require('./middlewares/staticFrontend');
 const { errorHandler, notFoundHandler } = require('./middlewares/errorHandler');
 
@@ -17,12 +19,14 @@ function createApp({ now = () => new Date(), pool, staticDir = DEFAULT_STATIC_DI
   app.disable('x-powered-by');
   // Só aceita X-Forwarded-* de um proxy neste computador. Rever ao hospedar.
   app.set('trust proxy', 'loopback');
-  Object.assign(app.locals, { now, pool, staticDir });
+  // As tentativas de login ficam em memória, uma conta por aplicação.
+  Object.assign(app.locals, { now, pool, staticDir, tentativas: criarTentativas() });
 
   // Antes do express.json, para o erro de JSON inválido também sair com o cabeçalho.
   app.use('/api', noStore);
   app.use(express.json());
-  app.use('/api', routes, notFoundHandler);
+  // Antes de todas as rotas: nenhuma escrita escapa, nem de rota criada depois.
+  app.use('/api', conferirOrigem, routes, notFoundHandler);
   app.use(createStaticFrontend({ dir: staticDir }));
 
   app.use(notFoundHandler);

@@ -33,11 +33,18 @@ function describeError(err) {
   return { status: 500, error: { code: 'ERRO_INTERNO', message: 'Algo deu errado. Tente de novo.' } };
 }
 
+// Recusa prevista, como SISTEMA_OCUPADO, vem em rajada e não é defeito: basta uma linha. O resto vai com a pilha.
+function registrar(err, status) {
+  const prevista = err instanceof AppError && status !== 500 && err.cause === undefined;
+  console.error(prevista ? `${err.code}: ${err.message}` : err);
+}
+
 // O Express reconhece o tratamento de erros pelos quatro parâmetros.
 function errorHandler(err, req, res, next) {
   const { status, error } = describeError(err);
-  if (status >= 500) console.error(err);
+  if (status >= 500) registrar(err, status);
   if (res.headersSent) return next(err);
+  if (err instanceof AppError && err.retryAfter !== undefined) res.set('Retry-After', String(err.retryAfter));
   return res.status(status).json({ success: false, error });
 }
 

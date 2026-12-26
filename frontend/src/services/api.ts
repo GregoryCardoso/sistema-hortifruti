@@ -1,4 +1,4 @@
-import type { ApiFailure, ApiSuccess, Health } from '@/types/api';
+import type { ApiFailure, ApiSuccess, ConviteAberto, Sessao, Usuario } from '@/types/api';
 
 const BASE = '/api';
 const TIMEOUT_MS = 15_000;
@@ -18,6 +18,11 @@ export class ApiRequestError extends Error {
     this.status = status;
     this.field = field;
   }
+}
+
+// O servidor nem chegou a responder.
+export function semResposta(error: Error): boolean {
+  return error instanceof ApiRequestError && ['SEM_CONEXAO', 'TEMPO_ESGOTADO'].includes(error.code);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -46,11 +51,15 @@ function parseJson(text: string): unknown {
   }
 }
 
-type RequestOptions = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown };
+type RequestOptions = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal };
 
-export async function request<T>(path: string, { method = 'GET', body }: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  // Quem chamou também pode desistir.
+  const desistir = () => controller.abort();
+  if (signal?.aborted) desistir();
+  signal?.addEventListener('abort', desistir);
 
   let response: Response;
   let text: string;
@@ -69,6 +78,7 @@ export async function request<T>(path: string, { method = 'GET', body }: Request
       : new ApiRequestError({ code: 'SEM_CONEXAO', message: 'Sem conexão com o sistema. Confira sua internet.' });
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', desistir);
   }
 
   const { ok, status } = response;
@@ -82,6 +92,23 @@ export async function request<T>(path: string, { method = 'GET', body }: Request
   });
 }
 
-export function getHealth(): Promise<Health> {
-  return request<Health>('/health');
+export async function getSessao(signal?: AbortSignal): Promise<Usuario | null> {
+  return (await request<Sessao>('/sessao', { signal })).usuario;
+}
+
+export function entrar(dados: { telefone: string; senha: string }): Promise<Sessao> {
+  return request<Sessao>('/sessao', { method: 'POST', body: dados });
+}
+
+export function sair(): Promise<Sessao> {
+  return request<Sessao>('/sessao', { method: 'DELETE' });
+}
+
+// O token vai no corpo, nunca no endereço.
+export function abrirConvite(token: string): Promise<ConviteAberto> {
+  return request<ConviteAberto>('/convites/abrir', { method: 'POST', body: { token } });
+}
+
+export function usarConvite(dados: { token: string; senha: string }): Promise<Sessao> {
+  return request<Sessao>('/convites/usar', { method: 'POST', body: dados });
 }

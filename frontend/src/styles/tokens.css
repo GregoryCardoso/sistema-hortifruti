@@ -9,7 +9,9 @@
   --cor-caixa: #ffc61a;
   --cor-caixa-sombra: #b87400;
   --cor-tomate: #d92d20;
-  --cor-ok: #0b6b3d;
+  --cor-texto-suave: #45574e;
+  --cor-borda: #6b7d73;
+  --cor-campo-fixo: #eaf3ec;
   --cor-erro: #b3221a;
   --cor-alerta: #8a4700;
 
@@ -19,6 +21,7 @@
   --letra-media: 1.125rem;
   --letra-grande: 1.375rem;
   --letra-titulo: 2.75rem;
+  --letra-titulo-menor: 2rem;
   --peso-normal: 500;
   --peso-forte: 750;
 
@@ -30,6 +33,7 @@
   --espaco-6: 2rem;
 
   --raio-botao: 0.75rem;
+  --raio-campo: 0.5rem;
 
   /* Área de toque mínima. A ação principal é um pouco maior. */
   --toque: 3rem;
