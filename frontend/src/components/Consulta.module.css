@@ -1,0 +1,36 @@
+.situacao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-5);
+  font-size: var(--letra-media);
+}
+
+.texto {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-2);
+  font-weight: var(--peso-forte);
+}
+
+.texto svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+.erro svg {
+  color: var(--cor-erro);
+}
+
+.alerta svg {
+  color: var(--cor-alerta);
+}
+
+/* Falhou ao atualizar, mas a lista continua embaixo. */
+.antiga {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  margin-bottom: var(--espaco-5);
+  padding-bottom: var(--espaco-5);
+  border-bottom: 1px solid var(--cor-borda);
+}

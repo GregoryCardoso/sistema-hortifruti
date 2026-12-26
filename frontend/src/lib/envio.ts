@@ -1,11 +1,18 @@
-import { useRef, useState } from 'react';
-import { ApiRequestError } from '@/services/api';
+import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { useAviso, useFalhas } from '@/lib/memoria';
+import { conferirSessao } from '@/lib/sessao';
+import { ApiRequestError, semResposta } from '@/services/api';
 
 const FALHA_INESPERADA = new ApiRequestError({ code: 'ERRO', message: 'Algo deu errado. Tente de novo.' });
+
+const comoErro = (err: unknown) => (err instanceof ApiRequestError ? err : FALHA_INESPERADA);
 
 // Um envio por vez, mesmo com toque duplo ou Enter repetido.
 // Depois do sucesso continua ocupado, até a tela trocar.
 export function useEnvio() {
+  const client = useQueryClient();
   const ocupado = useRef(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<ApiRequestError | null>(null);
@@ -18,11 +25,83 @@ export function useEnvio() {
     try {
       await acao();
     } catch (err) {
-      setErro(err instanceof ApiRequestError ? err : FALHA_INESPERADA);
+      conferirSessao(client, err);
+      setErro(comoErro(err));
       ocupado.current = false;
       setEnviando(false);
     }
   }
 
   return { enviando, erro, enviar, limparErro: () => setErro(null) };
+}
+
+// Parte foi gravada. `aviso` é o texto para quem já saiu do formulário; `message`, para quem continua nele.
+export class FalhaParcial extends ApiRequestError {
+  constructor(
+    dados: ConstructorParameters<typeof ApiRequestError>[0],
+    readonly aviso: string
+  ) {
+    super(dados);
+  }
+}
+
+// Depois de gravar, a lista não pode mostrar o valor antigo. A que está aberta é buscada de novo, sem sumir.
+export function esquecerListas(client: QueryClient, listas: QueryKey[]): void {
+  for (const queryKey of listas) {
+    client.removeQueries({ queryKey, type: 'inactive' });
+    void client.invalidateQueries({ queryKey });
+  }
+}
+
+type Gravar = {
+  acao: () => Promise<unknown>;
+  // Na lista, depois de dar certo: "Unidade salva."
+  aviso: string;
+  // Para quem saiu antes da resposta: "A unidade Caixa" e "salva" formam o aviso, de sucesso ou de falha.
+  sujeito: string;
+  feito: string;
+};
+export type Gravacao = ReturnType<typeof useGravacao>;
+
+// Envio de um formulário que grava e volta para a `lista`. Se a pessoa sai antes da resposta, a gravação continua
+// até o fim, e o resultado vira um aviso onde ela estiver: formulário fechado nunca troca de tela.
+export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }) {
+  const client = useQueryClient();
+  const router = useRouter();
+  const { avisar } = useAviso();
+  const { avisarFalha } = useFalhas();
+  const { enviar, ...envio } = useEnvio();
+  const aberto = useRef(false);
+  useEffect(() => {
+    aberto.current = true;
+    return () => {
+      aberto.current = false;
+    };
+  }, []);
+
+  const gravar = ({ acao, aviso, sujeito, feito }: Gravar) =>
+    enviar(async () => {
+      try {
+        await acao();
+      } catch (err) {
+        if (!aberto.current) {
+          // Pode ter gravado sem a resposta chegar.
+          for (const queryKey of muda) void client.invalidateQueries({ queryKey });
+          const erro = comoErro(err);
+          if (erro instanceof FalhaParcial) avisarFalha(erro.aviso);
+          else if (semResposta(erro)) avisarFalha(`Sem resposta do sistema. ${sujeito} pode não ter sido ${feito}. Confira na lista.`);
+          else avisarFalha(`${sujeito} não foi ${feito}. ${erro.message}`);
+        }
+        throw err;
+      }
+      esquecerListas(client, muda);
+      if (aberto.current) {
+        avisar({ texto: aviso, tela: lista });
+        router.replace(lista);
+      } else {
+        avisar({ texto: `${sujeito} foi ${feito}.`, tela: null });
+      }
+    });
+
+  return { ...envio, gravar };
 }

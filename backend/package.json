@@ -17,6 +17,7 @@
   "jest": {
     "testEnvironment": "node",
     "testTimeout": 15000,
+    "maxWorkers": 6,
     "globalSetup": "<rootDir>/tests/globalSetup.js",
     "setupFiles": [
       "<rootDir>/tests/setup.js"

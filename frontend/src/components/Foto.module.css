@@ -1,0 +1,44 @@
+.foto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--raio-campo);
+  background: var(--cor-campo-fixo);
+  color: var(--cor-folha);
+}
+
+.foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pequena {
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.pequena img {
+  object-fit: cover;
+}
+
+.pequena svg {
+  width: 2rem;
+  height: 2rem;
+}
+
+/* Inteira, sem cortar: é onde a pessoa confere a foto. */
+.grande {
+  height: 15rem;
+}
+
+.grande img {
+  object-fit: contain;
+}
+
+.grande svg {
+  width: 4rem;
+  height: 4rem;
+}

@@ -3,7 +3,9 @@ const { escrever } = require('../config/transacao');
 const { PAPEIS } = require('../lib/papeis');
 const { gerarHash, validarSenha } = require('../lib/senha');
 const { normalizarTelefone } = require('../lib/telefone');
+const { limparTexto } = require('../lib/texto');
 const { gerarToken, hashDoToken } = require('../lib/token');
+const { ehUuid } = require('../lib/uuid');
 const clienteModel = require('../models/clienteModel');
 const conviteModel = require('../models/conviteModel');
 const credencialModel = require('../models/credencialModel');
@@ -12,19 +14,11 @@ const sessaoModel = require('../models/sessaoModel');
 const { abrirSessao, paraTela } = require('./sessaoService');
 
 const VALIDADE_MS = 7 * 24 * 60 * 60 * 1000;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const conviteUsado = () => new AppError(410, 'CONVITE_USADO', 'Este link já foi usado. Entre com seu telefone e senha.');
 const conviteInvalido = () => new AppError(410, 'CONVITE_INVALIDO', 'Este link não vale mais. Peça um novo para quem enviou.');
 const campoInvalido = (field) => new ValidationError('CAMPO_INVALIDO', 'Os dados enviados estão com erro.', { field });
 const campoObrigatorio = (field) => new ValidationError('CAMPO_OBRIGATORIO', 'Preencha este campo.', { field });
-
-function limparNome(texto) {
-  const nome = texto.trim();
-  if (!nome) throw campoObrigatorio('nome');
-  if (/\p{Cc}/u.test(nome)) throw campoInvalido('nome');
-  return nome;
-}
 
 // Com o telefone já travado. Expira os links abertos do mesmo telefone: só o último vale.
 async function criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, agora }) {
@@ -38,12 +32,12 @@ async function criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, a
 
 // Para quem ainda não tem acesso.
 async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascara, papel, clienteId = null }, criadoPor) {
-  const nome = limparNome(digitado);
+  const nome = limparTexto(digitado, { field: 'nome' });
   const telefone = normalizarTelefone(comMascara);
   if (!PAPEIS.includes(papel)) throw campoInvalido('papel');
   if (papel === 'cliente' && !clienteId) throw campoObrigatorio('clienteId');
   if (papel !== 'cliente' && clienteId !== null) throw campoInvalido('clienteId');
-  if (clienteId !== null && !UUID.test(clienteId)) throw campoInvalido('clienteId');
+  if (clienteId !== null && !ehUuid(clienteId)) throw campoInvalido('clienteId');
 
   return escrever(pool, async (db) => {
     await perfilModel.travarTelefone(db, telefone);
@@ -77,7 +71,7 @@ async function criarLinkDoPerfil(db, { perfilId, criadoPor, now }) {
 }
 
 async function gerarNovoLink({ pool, now }, perfilId, criadoPor) {
-  if (!UUID.test(perfilId)) throw new NotFoundError('PERFIL_NAO_ENCONTRADO', 'Pessoa não encontrada.');
+  if (!ehUuid(perfilId)) throw new NotFoundError('PERFIL_NAO_ENCONTRADO', 'Pessoa não encontrada.');
   return escrever(pool, (db) => criarLinkDoPerfil(db, { perfilId, criadoPor, now }));
 }
 
@@ -95,7 +89,7 @@ async function gerarLinkDoAdmin({ pool, now }, { telefone: digitado, nome }) {
         throw new ConflictError('JA_HA_ADMIN', 'Já existe um administrador. Use o telefone dele para gerar um novo link.');
       }
       if (!nome?.trim()) throw new ValidationError('CAMPO_OBRIGATORIO', 'Informe também o nome, entre aspas.', { field: 'nome' });
-      perfil = await perfilModel.criar(db, { nome: limparNome(nome), telefone, papel: 'admin', clienteId: null });
+      perfil = await perfilModel.criar(db, { nome: limparTexto(nome, { field: 'nome' }), telefone, papel: 'admin', clienteId: null });
     }
     return criarLinkDoPerfil(db, { perfilId: perfil.id, criadoPor: perfil.id, now });
   });

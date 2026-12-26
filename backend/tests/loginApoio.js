@@ -1,6 +1,10 @@
 // Apoio dos testes de login: um servidor de verdade, um "navegador" que guarda cookies e pessoas prontas.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../src/app');
+const { criarFotosLocais } = require('../src/lib/fotosLocais');
 const { gerarConvite, gerarLinkDoAdmin } = require('../src/services/conviteService');
 
 const SENHA = 'feira de sábado';
@@ -13,7 +17,11 @@ const tokenDe = ({ caminho }) => caminho.split('#')[1];
 async function ligar(banco, relogio = { agora: Date.now() }) {
   const now = () => new Date(relogio.agora);
   const contexto = { pool: banco.pool, now };
-  const app = createApp(contexto);
+  // As fotos vão para uma pasta só deste arquivo de teste, apagada no fim.
+  const pastaDeFotos = fs.mkdtempSync(path.join(os.tmpdir(), 'pedidos fotos '));
+  const fotos = criarFotosLocais(pastaDeFotos);
+  const arquivosDeFoto = () => (fs.existsSync(path.join(pastaDeFotos, 'produtos')) ? fs.readdirSync(path.join(pastaDeFotos, 'produtos')).sort() : []);
+  const app = createApp({ ...contexto, fotos });
   const servidor = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -59,13 +67,15 @@ async function ligar(banco, relogio = { agora: Date.now() }) {
     await aparelho.usar(await convidar(dados));
     return aparelho;
   }
-  const desligar = () =>
-    new Promise((resolve) => {
+  async function desligar() {
+    await new Promise((resolve) => {
       servidor.close(resolve);
       servidor.closeAllConnections();
     });
+    fs.rmSync(pastaDeFotos, { recursive: true, force: true });
+  }
 
-  return { app, admin, comoCliente, contexto, convidar, dentro, desligar, idDe, navegador, servidor };
+  return { app, admin, arquivosDeFoto, comoCliente, contexto, convidar, dentro, desligar, fotos, idDe, navegador, pastaDeFotos, servidor };
 }
 
 module.exports = { ADMIN, FUNCIONARIO, LOCAL, SENHA, ligar, tokenDe };

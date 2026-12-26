@@ -12,6 +12,8 @@ module.exports = defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/globalSetup.js',
   forbidOnly: true,
+  // Mais que isso só gasta memória: não termina antes.
+  workers: 3,
   reporter: 'list',
   use: {
     baseURL,

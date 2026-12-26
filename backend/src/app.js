@@ -13,14 +13,15 @@ function noStore(req, res, next) {
   next();
 }
 
-// `now` é o relógio, `pool` é o do pg e `staticDir` é a pasta do front exportado. Os testes trocam os três.
-function createApp({ now = () => new Date(), pool, staticDir = DEFAULT_STATIC_DIR } = {}) {
+// `now` é o relógio, `pool` é o do pg, `fotos` guarda as fotos (lib/fotosLocais.js) e `staticDir` é a pasta do front exportado.
+// Os testes trocam todos.
+function createApp({ now = () => new Date(), pool, fotos, staticDir = DEFAULT_STATIC_DIR } = {}) {
   const app = express();
   app.disable('x-powered-by');
   // Só aceita X-Forwarded-* de um proxy neste computador. Rever ao hospedar.
   app.set('trust proxy', 'loopback');
   // As tentativas de login ficam em memória, uma conta por aplicação.
-  Object.assign(app.locals, { now, pool, staticDir, tentativas: criarTentativas() });
+  Object.assign(app.locals, { now, pool, fotos, staticDir, tentativas: criarTentativas() });
 
   // Antes do express.json, para o erro de JSON inválido também sair com o cabeçalho.
   app.use('/api', noStore);

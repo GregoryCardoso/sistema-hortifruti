@@ -1,7 +1,9 @@
-import type { ApiFailure, ApiSuccess, ConviteAberto, Sessao, Usuario } from '@/types/api';
+import type { ApiFailure, ApiSuccess, ConviteAberto, DadosDoProduto, Produto, Sessao, Unidade, Usuario } from '@/types/api';
 
 const BASE = '/api';
 const TIMEOUT_MS = 15_000;
+// A foto pode subir devagar com sinal fraco.
+const PRAZO_DA_FOTO_MS = 60_000;
 
 type ErrorInfo = { code: string; message: string; status?: number; field?: string };
 
@@ -23,6 +25,11 @@ export class ApiRequestError extends Error {
 // O servidor nem chegou a responder.
 export function semResposta(error: Error): boolean {
   return error instanceof ApiRequestError && ['SEM_CONEXAO', 'TEMPO_ESGOTADO'].includes(error.code);
+}
+
+// A sessão acabou, ou a pessoa mudou de papel. Senha errada também é 401, mas não é isto.
+export function sessaoPerdida(error: unknown): boolean {
+  return error instanceof ApiRequestError && ['SEM_SESSAO', 'SEM_PERMISSAO'].includes(error.code);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -51,11 +58,23 @@ function parseJson(text: string): unknown {
   }
 }
 
-type RequestOptions = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal };
+type RequestOptions = {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  // `Blob` vai como está, com o próprio tipo. O resto vai em JSON.
+  body?: unknown;
+  signal?: AbortSignal;
+  prazoMs?: number;
+};
 
-export async function request<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
+function montarCorpo(body: unknown): Pick<RequestInit, 'headers' | 'body'> {
+  if (body === undefined) return {};
+  if (body instanceof Blob) return { headers: { 'Content-Type': body.type }, body };
+  return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+export async function request<T>(path: string, { method = 'GET', body, signal, prazoMs = TIMEOUT_MS }: RequestOptions = {}): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), prazoMs);
   // Quem chamou também pode desistir.
   const desistir = () => controller.abort();
   if (signal?.aborted) desistir();
@@ -66,8 +85,7 @@ export async function request<T>(path: string, { method = 'GET', body, signal }:
   try {
     response = await fetch(`${BASE}${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...montarCorpo(body),
       signal: controller.signal,
     });
     // A leitura também conta no limite de tempo.
@@ -111,4 +129,48 @@ export function abrirConvite(token: string): Promise<ConviteAberto> {
 
 export function usarConvite(dados: { token: string; senha: string }): Promise<Sessao> {
   return request<Sessao>('/convites/usar', { method: 'POST', body: dados });
+}
+
+export async function listarUnidades(signal?: AbortSignal): Promise<Unidade[]> {
+  return (await request<{ unidades: Unidade[] }>('/unidades', { signal })).unidades;
+}
+
+export async function criarUnidade(nome: string): Promise<Unidade> {
+  return (await request<{ unidade: Unidade }>('/unidades', { method: 'POST', body: { nome } })).unidade;
+}
+
+export async function alterarUnidade(id: string, dados: { nome?: string; ativo?: boolean }): Promise<Unidade> {
+  return (await request<{ unidade: Unidade }>(`/unidades/${encodeURIComponent(id)}`, { method: 'PATCH', body: dados })).unidade;
+}
+
+export async function listarProdutos(signal?: AbortSignal): Promise<Produto[]> {
+  return (await request<{ produtos: Produto[] }>('/produtos', { signal })).produtos;
+}
+
+const doProduto = (id: string) => `/produtos/${encodeURIComponent(id)}`;
+
+export async function buscarProduto(id: string, signal?: AbortSignal): Promise<Produto> {
+  return (await request<{ produto: Produto }>(doProduto(id), { signal })).produto;
+}
+
+export async function criarProduto(dados: DadosDoProduto): Promise<Produto> {
+  return (await request<{ produto: Produto }>('/produtos', { method: 'POST', body: dados })).produto;
+}
+
+// `versao` é a que estava na tela: se alguém salvou depois, a API recusa.
+export async function alterarProduto(id: string, dados: DadosDoProduto & { versao: number }): Promise<Produto> {
+  return (await request<{ produto: Produto }>(doProduto(id), { method: 'PUT', body: dados })).produto;
+}
+
+export async function ligarProduto(id: string, ativo: boolean): Promise<Produto> {
+  return (await request<{ produto: Produto }>(doProduto(id), { method: 'PATCH', body: { ativo } })).produto;
+}
+
+export async function enviarFoto(id: string, foto: Blob): Promise<Produto> {
+  const opcoes = { method: 'PUT', body: foto, prazoMs: PRAZO_DA_FOTO_MS } as const;
+  return (await request<{ produto: Produto }>(`${doProduto(id)}/foto`, opcoes)).produto;
+}
+
+export async function tirarFoto(id: string): Promise<Produto> {
+  return (await request<{ produto: Produto }>(`${doProduto(id)}/foto`, { method: 'DELETE' })).produto;
 }

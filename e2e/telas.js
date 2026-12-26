@@ -11,8 +11,13 @@ const DENTRO_DE_MAIS = [
   ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Equipe', '/equipe/mais/equipe/'],
   ['Configurações', '/equipe/mais/configuracoes/'],
 ];
+// Abertas a partir de Produtos e de Unidades, só pelo admin.
+const CADASTROS = [
+  ['Novo produto', '/equipe/mais/produtos/novo/'], ['Editar produto', '/equipe/mais/produtos/editar/'],
+  ['Nova unidade', '/equipe/mais/unidades/nova/'], ['Editar unidade', '/equipe/mais/unidades/editar/'],
+];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? DENTRO_DE_MAIS : [])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS] : [])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -51,5 +56,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

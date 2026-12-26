@@ -1,3 +1,5 @@
+const path = require('path');
+
 const SHUTDOWN_LIMIT_MS = 2000;
 
 function loadEnvOrExit() {
@@ -13,10 +15,13 @@ const env = loadEnvOrExit();
 const { createPool } = require('./src/config/database');
 const { AVISO_PENDENTES, migracoesPendentes } = require('./src/config/migrar');
 const { createApp } = require('./src/app');
+const { criarFotosLocais } = require('./src/lib/fotosLocais');
 const { checkHealth } = require('./src/services/healthService');
 
 const pool = createPool(env.db);
-const app = createApp({ pool });
+// Uma pasta por banco: os testes de tela nunca mexem nas fotos do desenvolvimento.
+const fotos = criarFotosLocais(path.join(__dirname, '..', 'dados', 'fotos', env.db.database));
+const app = createApp({ pool, fotos });
 
 const server = app.listen(env.port, env.host, (err) => {
   if (err) {

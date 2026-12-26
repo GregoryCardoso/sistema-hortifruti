@@ -26,6 +26,20 @@
   background: var(--cor-folha-escura);
 }
 
+.secundaria {
+  width: 100%;
+  min-height: var(--toque-principal);
+  border: 0.125rem solid var(--cor-folha);
+  background: var(--cor-fundo);
+  color: var(--cor-folha);
+  font-size: var(--letra-media);
+}
+
+.secundaria:active,
+.secundaria[aria-disabled='true'] {
+  background: var(--cor-campo-fixo);
+}
+
 .destaque {
   background: var(--cor-texto);
   color: var(--cor-fundo);

@@ -1,0 +1,62 @@
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Com letra ampliada, o texto passa para baixo da foto em vez de quebrar no meio das palavras. */
+.cartao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2) var(--espaco-3);
+  min-height: var(--toque-principal);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+  color: var(--cor-texto);
+  text-decoration: none;
+}
+
+.cartao:active {
+  background: var(--cor-campo-fixo);
+}
+
+.textos {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.titulo {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.detalhe {
+  color: var(--cor-texto-suave);
+}
+
+.etiqueta {
+  margin-top: var(--espaco-1);
+  padding: 0 var(--espaco-2);
+  border-radius: var(--espaco-1);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+/* Fora de uso: tracejado e foto sem cor, além do título da seção. */
+.desativado {
+  border-style: dashed;
+}
+
+.desativado img {
+  filter: grayscale(1);
+}

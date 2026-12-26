@@ -116,3 +116,11 @@ test('cliente de exemplo desativado fica sem link, e os outros recebem o deles',
   const { links } = await criarExemplo(config, { now: hoje, linksParaTodas: true });
   expect(links.map((link) => link.telefone)).toEqual(['10900000001', '10900000002', '10900000003', '10900000005']);
 });
+
+test('unidade com outra escrita é aproveitada, e os produtos ficam sem foto', async () => {
+  await banco.pool.query("update unidades set nome = 'CAIXA' where nome = 'Caixa'");
+  await criarExemplo(config, { now: hoje });
+  await criarExemplo(config, { now: hoje });
+  expect(await contagens()).toMatchObject({ produtos: 5, produto_unidades: 6, unidades: 7 });
+  expect((await banco.pool.query('select 1 from produtos where foto_path is not null')).rowCount).toBe(0);
+});

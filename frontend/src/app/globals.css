@@ -8,6 +8,8 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   color-scheme: light;
+  /* O campo que recebe o foco não fica atrás do menu. */
+  scroll-padding: var(--espaco-5) 0 6rem;
 }
 
 body {
@@ -31,13 +33,16 @@ p {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
 a,
 button,
-input {
+input,
+select,
+label {
   /* Tira a espera do toque duplo, sem bloquear o zoom de pinça. */
   touch-action: manipulation;
 }

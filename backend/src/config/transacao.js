@@ -1,4 +1,4 @@
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const { ehUuid } = require('../lib/uuid');
 
 // Quem perde a conexão recebe o erro na própria consulta. O evento só não pode derrubar o processo.
 function ignorarEvento() {}
@@ -39,7 +39,7 @@ async function escrever(pool, fn) {
 
 // Lê com o RLS do usuário. Papel e usuário valem só até o fim da transação.
 async function lerComo(pool, usuarioId, fn) {
-  if (typeof usuarioId !== 'string' || !UUID.test(usuarioId)) {
+  if (!ehUuid(usuarioId)) {
     throw new TypeError('lerComo precisa do id do usuário da sessão.');
   }
   const iniciar = async (db) => {

@@ -1,0 +1,40 @@
+/* Sobe de baixo, perto do polegar. */
+.dialogo {
+  width: 100%;
+  max-width: none;
+  max-height: 100dvh;
+  margin: auto 0 0;
+  padding: var(--espaco-5) var(--espaco-5) calc(var(--espaco-5) + env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 0.375rem solid var(--cor-caixa);
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.dialogo::backdrop {
+  background: rgb(16 35 26 / 65%);
+}
+
+.dialogo[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+.pergunta {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.explicacao {
+  margin-bottom: var(--espaco-2);
+  font-size: var(--letra-media);
+}
+
+.erro {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}

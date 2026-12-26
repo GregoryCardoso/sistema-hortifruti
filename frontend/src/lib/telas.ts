@@ -13,8 +13,10 @@ import {
 import type { Papel } from '@/types/api';
 
 export const MAIS = '/equipe/mais/';
+export const PRODUTOS = '/equipe/mais/produtos/';
+export const UNIDADES = '/equipe/mais/unidades/';
 
-// `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela do menu que leva até ela.
+// `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai.
 export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string };
 
 const CLIENTE: Papel[] = ['cliente'];
@@ -36,8 +38,12 @@ export const TELAS: Tela[] = [
   { caminho: '/equipe/receber/', titulo: 'Receber', papeis: FUNCIONARIO, Icone: HandCoins },
   { caminho: MAIS, titulo: 'Mais', papeis: ADMIN, Icone: Menu },
   { caminho: '/equipe/mais/financeiro/', titulo: 'Financeiro', papeis: ADMIN, dentroDe: MAIS },
-  { caminho: '/equipe/mais/produtos/', titulo: 'Produtos', papeis: ADMIN, dentroDe: MAIS },
-  { caminho: '/equipe/mais/unidades/', titulo: 'Unidades', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: PRODUTOS, titulo: 'Produtos', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: `${PRODUTOS}novo/`, titulo: 'Novo produto', papeis: ADMIN, dentroDe: PRODUTOS },
+  { caminho: `${PRODUTOS}editar/`, titulo: 'Editar produto', papeis: ADMIN, dentroDe: PRODUTOS },
+  { caminho: UNIDADES, titulo: 'Unidades', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: `${UNIDADES}nova/`, titulo: 'Nova unidade', papeis: ADMIN, dentroDe: UNIDADES },
+  { caminho: `${UNIDADES}editar/`, titulo: 'Editar unidade', papeis: ADMIN, dentroDe: UNIDADES },
   { caminho: '/equipe/mais/precos/', titulo: 'Preços do dia', papeis: ADMIN, dentroDe: MAIS },
   { caminho: '/equipe/mais/clientes/', titulo: 'Clientes', papeis: ADMIN, dentroDe: MAIS },
   { caminho: '/equipe/mais/equipe/', titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },

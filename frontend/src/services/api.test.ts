@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { abrirConvite, getSessao, request } from './api';
+import { abrirConvite, ApiRequestError, enviarFoto, getSessao, request, sessaoPerdida } from './api';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -62,4 +62,26 @@ test('depois de 15 s vira TEMPO_ESGOTADO', async () => {
   const resultado = expect(request('/x')).rejects.toMatchObject({ code: 'TEMPO_ESGOTADO' });
   await vi.advanceTimersByTimeAsync(15_000);
   await resultado;
+});
+
+test('a foto vai como está, com o próprio tipo, e espera até 60 s', async () => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(
+    (_url, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+  );
+  const foto = new Blob(['x'], { type: 'image/jpeg' });
+  const terminou = vi.fn();
+  const resultado = enviarFoto('a/b', foto).catch(terminou);
+  expect(fetchMock.mock.calls[0]).toEqual(['/api/produtos/a%2Fb/foto', expect.objectContaining({ method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: foto })]);
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(terminou).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1_000);
+  await resultado;
+  expect(terminou).toHaveBeenCalledWith(expect.objectContaining({ code: 'TEMPO_ESGOTADO' }));
+});
+
+test('sessão perdida não é o mesmo que senha errada', () => {
+  const erro = (code: string, status: number) => new ApiRequestError({ code, status, message: '' });
+  expect([erro('SEM_SESSAO', 401), erro('SEM_PERMISSAO', 403)].map(sessaoPerdida)).toEqual([true, true]);
+  expect([erro('LOGIN_INVALIDO', 401), erro('ORIGEM_RECUSADA', 403), new Error('x')].map(sessaoPerdida)).toEqual([false, false, false]);
 });

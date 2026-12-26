@@ -65,7 +65,8 @@ for (const papel of Object.keys(MENUS)) {
     }
 
     await servidor.religar();
-    await botaoTentar(app).tap();
+    // Telas de cadastro têm também o próprio botão, no conteúdo.
+    await botaoTentar(faixa(app)).tap();
     await expect(faixa(app)).toHaveCount(0);
   });
 }
@@ -109,7 +110,11 @@ for (const guardada of [true, false]) {
     const falha = guardada ? faixa(app) : situacao(app);
     await expect(falha).toContainText(TEXTOS.semInternet);
     // A primeira tentativa ainda encontra o servidor fora.
+    // Os 20 s seguintes só contam depois de ela falhar: sem esperar, o relógio andaria antes da hora.
+    const falhou = app.waitForEvent('requestfailed', (req) => req.url().endsWith('/api/sessao'));
     await app.clock.runFor(INSISTIR);
+    await falhou;
+    await app.waitForTimeout(150);
     await expect(falha).toContainText(TEXTOS.semInternet);
 
     const antes = consultas();

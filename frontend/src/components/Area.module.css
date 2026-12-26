@@ -71,6 +71,22 @@
   flex: none;
 }
 
+.aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-2);
+  padding: var(--espaco-3) var(--espaco-5);
+  background: var(--cor-campo-fixo);
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.aviso svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--cor-folha);
+}
+
 .conteudo {
   flex: 1 0 auto;
   display: flex;
@@ -78,11 +94,39 @@
   padding: var(--espaco-5);
 }
 
-/* Preso embaixo, mas ocupando lugar na página: o conteúdo nunca fica atrás, com letra de qualquer tamanho. */
-.menu {
+/* Ação e menu presos embaixo, mas ocupando lugar na página: o conteúdo nunca fica atrás, com letra de qualquer tamanho. */
+.base {
   position: sticky;
   bottom: 0;
   z-index: 5;
+  container-type: inline-size;
+}
+
+/* Com letra ampliada ou muitas falhas, rola por dentro em vez de cobrir a tela. */
+.falhas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  max-height: 45vh;
+  padding: var(--espaco-3) var(--espaco-5);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-top: 0.375rem solid var(--cor-erro);
+  background: var(--cor-fundo);
+  font-weight: var(--peso-forte);
+}
+
+.falhas svg {
+  color: var(--cor-erro);
+}
+
+.acao:not(:empty) {
+  padding: var(--espaco-3) var(--espaco-5);
+  border-top: 0.0625rem solid var(--cor-borda);
+  background: var(--cor-fundo);
+}
+
+.menu {
   display: flex;
   flex-wrap: wrap;
   padding-bottom: env(safe-area-inset-bottom);
@@ -125,4 +169,28 @@
 
 .item[aria-current] svg {
   stroke-width: 2.75;
+}
+
+/* Letra ampliada. `rem` em @container acompanha a letra da página; em @media, não.
+   Os tamanhos ficam em px de propósito: em rem, cresceriam junto e o menu tomaria a tela. */
+@container (max-width: 16rem) {
+  .acao:not(:empty) {
+    padding: 6px 16px;
+  }
+
+  /* O nome da ação cabe em uma linha. */
+  .acao:not(:empty) > * {
+    min-height: 48px;
+    padding: 4px 8px;
+  }
+
+  .item {
+    justify-content: center;
+    min-height: 48px;
+    padding: 2px 6px;
+  }
+
+  .item svg {
+    display: none;
+  }
 }

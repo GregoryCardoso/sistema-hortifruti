@@ -18,6 +18,9 @@ playwright-report/
 test-results/
 .playwright-cli/
 
+# Fotos do desenvolvimento e dos testes de tela
+/dados/
+
 # Local
 .claude/settings.local.json
 *.log

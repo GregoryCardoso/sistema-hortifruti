@@ -1,12 +1,18 @@
 // Fatia 0.4, critérios 10 a 18: o menu de cada perfil, telas alheias, tamanhos, foco, histórico e o endereço para voltar.
 const { test, expect } = require('@playwright/test');
-const { abrirServidor, conferirTamanhos, esperarApp, quemEntrou } = require('./helpers');
+const { abrirServidor, conferirTamanhos, problemasDaMoldura, esperarApp, quemEntrou } = require('./helpers');
 const { abrirContas, entrar, estaDentro, estaFora } = require('./contas');
-const { MENUS, DENTRO_DE_MAIS, telasDe, alheiasA, inicioDe, menu, item, titulo, estaNaTela, estaNoInicio, anotarQuadros } = require('./telas');
+const { MENUS, DENTRO_DE_MAIS, CADASTROS, telasDe, alheiasA, inicioDe, menu, item, titulo, estaNaTela, estaNoInicio, anotarQuadros } = require('./telas');
 
 const PAPEIS = Object.keys(MENUS);
 const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
 const CONTA = ['Conta', '/conta/'];
+// O banco deste arquivo é novo: só tem as sete unidades da migração.
+const PRONTAS = {
+  Produtos: { conteudo: 'Nenhum produto cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo produto') },
+  Unidades: { conteudo: 'BandejaCaixaDúziaKgMolhoSacoUnidade', nova: CADASTROS.find(([nome]) => nome === 'Nova unidade') },
+};
+const COM_ROLAGEM = ['Mais', 'Unidades', 'Novo produto'];
 
 let contas;
 let servidor;
@@ -36,21 +42,23 @@ for (const papel of PAPEIS) {
     const erros = [];
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
-    page.on('requestfailed', (req) => erros.push(`falhou ${req.url()}`));
+    // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
+    const cancelada = (req) => /\/api\/(produtos|unidades)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
     // Na primeira abertura, o foco fica onde o navegador põe.
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     await page.evaluate(() => (window.semRecarregar = true));
 
-    const conferir = async (tela, ativo) => {
+    const conferir = async (tela, ativo, { comBotoes = tela === CONTA } = {}) => {
       const [nome] = tela;
       await estaNaTela(page, papel, tela);
       await expect(page).toHaveTitle(`${nome} | Pedidos`);
       await expect(titulo(page)).toBeFocused();
       const marcados = await menu(page).getByRole('link').evaluateAll((links) => links.filter((a) => a.ariaCurrent).map((a) => [a.innerText.trim(), a.getAttribute('aria-current')]));
       expect(marcados).toEqual(ativo);
-      if (tela !== CONTA) await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+      if (!comBotoes) await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
       expect(await page.evaluate(() => window.semRecarregar)).toBe(true);
     };
 
@@ -68,7 +76,17 @@ for (const papel of PAPEIS) {
       for (const tela of DENTRO_DE_MAIS) {
         await page.getByRole('main').getByRole('link', { name: tela[0], exact: true }).tap();
         await conferir(tela, [['Mais', 'true']]);
-        await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
+        if (!PRONTAS[tela[0]]) await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
+        else {
+          const { conteudo, nova } = PRONTAS[tela[0]];
+          await expect(page.getByRole('main')).toHaveText(conteudo);
+          // A tela de dentro também marca "Mais", e "Voltar" leva à lista.
+          await page.getByRole('link', { name: nova[0], exact: true }).tap();
+          await expect(page.getByRole('main').getByRole('button', { name: 'Salvar' })).toBeVisible();
+          await conferir(nova, [['Mais', 'true']], { comBotoes: true });
+          await page.getByRole('link', { name: 'Voltar', exact: true }).tap();
+          await conferir(tela, [['Mais', 'true']]);
+        }
         await page.getByRole('link', { name: 'Voltar', exact: true }).tap();
         await conferir(['Mais', '/equipe/mais/'], [['Mais', 'page']]);
       }
@@ -87,7 +105,7 @@ for (const papel of PAPEIS) {
     const inicio = await page.evaluate(() => document.body.innerText);
     await expect.poll(() => vistos.at(-1)).toBe(inicio);
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 13, funcionario: 13, admin: 5 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 17, funcionario: 17, admin: 5 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);
@@ -108,43 +126,13 @@ for (const papel of PAPEIS) {
     for (const tela of [...telasDe(papel), CONTA]) {
       await page.goto(servidor.url + tela[1]);
       await estaNaTela(page, papel, tela);
-      await conferirTamanhos(page, { semRolar: tela[0] !== 'Mais' });
+      await conferirTamanhos(page, { semRolar: !COM_ROLAGEM.includes(tela[0]) });
       expect([tela[0], await problemasDaMoldura(page)]).toEqual([tela[0], []]);
       await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
       expect([tela[0], await problemasDaMoldura(page)]).toEqual([tela[0], []]);
     }
   });
 }
-
-// Nada de rolagem lateral, texto cortado ou menu por cima do conteúdo, no começo e no fim da página.
-const problemasDaMoldura = (page) =>
-  page.evaluate(async () => {
-    const problemas = [];
-    const raiz = document.documentElement;
-    const nav = document.querySelector('nav');
-    const conferirMenu = (quando) => {
-      const { bottom, top } = nav.getBoundingClientRect();
-      if (Math.abs(bottom - innerHeight) > 1 || top < 0) problemas.push(`menu fora do lugar ${quando}: ${top} a ${bottom}`);
-    };
-    if (raiz.scrollWidth > innerWidth) problemas.push(`rolagem lateral: ${raiz.scrollWidth}`);
-    for (const el of document.querySelectorAll('h1, a, p, button')) {
-      const texto = document.createRange();
-      texto.selectNodeContents(el);
-      const caixa = el.getBoundingClientRect();
-      for (const { left, right } of texto.getClientRects()) {
-        if (left < Math.max(0, caixa.left) - 1 || right > Math.min(innerWidth, caixa.right) + 1) problemas.push(`cortado: ${el.innerText}`);
-      }
-    }
-    scrollTo(0, 0);
-    conferirMenu('no começo');
-    scrollTo(0, raiz.scrollHeight);
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    conferirMenu('no fim');
-    const ultimo = [...document.querySelectorAll('main *')].reduce((max, el) => Math.max(max, el.getBoundingClientRect().bottom), 0);
-    if (ultimo > nav.getBoundingClientRect().top + 1) problemas.push('o menu cobre o fim do conteúdo');
-    scrollTo(0, 0);
-    return problemas;
-  });
 
 test('14: o item ativo se distingue sem cores: negrito, traço em cima e claro sobre escuro', async ({ page, context }) => {
   await comoPapel(context, 'admin');

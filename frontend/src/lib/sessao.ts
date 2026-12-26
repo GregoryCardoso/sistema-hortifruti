@@ -2,7 +2,7 @@ import { focusManager, skipToken, useQuery, useQueryClient, type QueryClient, ty
 import { useEffect, useState } from 'react';
 import { abrirDoZero } from '@/lib/navegar';
 import { esquecer, guardar, lerGuardado } from '@/lib/quemEntrou';
-import { getSessao } from '@/services/api';
+import { getSessao, sessaoPerdida } from '@/services/api';
 import type { Usuario } from '@/types/api';
 
 const CHAVE = ['sessao'];
@@ -75,6 +75,11 @@ export function useInsistir(falha: Error | null): void {
     }, INSISTIR_MS);
     return () => clearInterval(relogio);
   }, [client, falha]);
+}
+
+// Chamar com o erro de qualquer chamada. Se a sessão acabou, consulta de novo quem entrou, e a moldura encaminha.
+export function conferirSessao(client: QueryClient, err: unknown): void {
+  if (sessaoPerdida(err)) void client.refetchQueries({ queryKey: CHAVE }, { cancelRefetch: false });
 }
 
 // Um canal só por página: quem avisa não recebe o próprio aviso.

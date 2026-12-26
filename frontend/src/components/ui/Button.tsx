@@ -1,10 +1,10 @@
 import { LoaderCircle } from 'lucide-react';
-import type { ButtonHTMLAttributes } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 import styles from './Button.module.css';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentPropsWithRef<'button'> & {
   loading?: boolean;
-  variant?: 'principal' | 'destaque';
+  variant?: 'principal' | 'secundaria' | 'destaque';
 };
 
 // Com `loading`, o botão ignora o toque, mas não perde o foco nem some para o leitor de tela.

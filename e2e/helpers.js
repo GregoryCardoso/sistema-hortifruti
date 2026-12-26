@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { createApp } = require('../backend/src/app');
+const { criarFotosLocais } = require('../backend/src/lib/fotosLocais');
 const { estaNoInicio } = require('./telas');
 
 const RAIZ = path.join(__dirname, '..');
@@ -30,9 +31,11 @@ const anaDentro = (page) => estaNoInicio(page, ANA.papel);
 async function abrirServidor({ pool = bancoNoAr } = {}) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'pedidos e2e '));
   fs.cpSync(OUT, pasta, { recursive: true });
-  const app = createApp({ pool, staticDir: pasta });
+  // Pasta de fotos só deste servidor. `fotos` guarda os arquivos em `produtos/`, dentro dela.
+  const pastaDeFotos = fs.mkdtempSync(path.join(os.tmpdir(), 'pedidos e2e fotos '));
+  const app = createApp({ pool, staticDir: pasta, fotos: criarFotosLocais(pastaDeFotos) });
   // `responder` atende uma requisição que `antes` segurou.
-  const local = { antes: null, responder: app, pasta, pedidos: [] };
+  const local = { antes: null, responder: app, pasta, pastaDeFotos, pedidos: [] };
 
   const servidor = require('http').createServer((req, res) => {
     local.pedidos.push({ metodo: req.method, url: req.url, headers: req.headers });
@@ -54,7 +57,7 @@ async function abrirServidor({ pool = bancoNoAr } = {}) {
     religar: () => escutar(port),
     async fechar() {
       if (servidor.listening) await desligar();
-      fs.rmSync(pasta, { recursive: true, force: true });
+      for (const usada of [pasta, pastaDeFotos]) fs.rmSync(usada, { recursive: true, force: true });
     },
   });
 }
@@ -92,11 +95,12 @@ async function conferirTamanhos(page, { semRolar = true } = {}) {
     const raiz = document.documentElement;
     const visivel = (el) => el.checkVisibility() && el.getBoundingClientRect().height > 0;
     const letras = [...document.body.querySelectorAll('*')]
-      .filter((el) => visivel(el) && (el.tagName === 'INPUT' || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())))
+      .filter((el) => visivel(el) && (['INPUT', 'SELECT'].includes(el.tagName) || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())))
       .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName))
       .map((el) => parseFloat(getComputedStyle(el).fontSize));
-    const toques = [...document.querySelectorAll('button, a, input')].filter(visivel).map((el) => {
-      const { left, right, bottom, width, height } = el.getBoundingClientRect();
+    const toques = [...document.querySelectorAll('button, a, input, select')].filter(visivel).map((el) => {
+      // Na caixa de marcar, a área de toque é o rótulo.
+      const { left, right, bottom, width, height } = (el.type === 'checkbox' ? el.closest('label') : el).getBoundingClientRect();
       return { left, right, bottom, width, height };
     });
     return { tela: innerWidth, altura: innerHeight, conteudo: raiz.scrollWidth, letras, toques };
@@ -116,6 +120,42 @@ async function conferirTamanhos(page, { semRolar = true } = {}) {
   }
 }
 
+// Nada de rolagem lateral, texto cortado ou menu por cima do conteúdo, no começo e no fim da página.
+const problemasDaMoldura = (page) =>
+  page.evaluate(async () => {
+    const problemas = [];
+    const raiz = document.documentElement;
+    const nav = document.querySelector('nav');
+    // Ação e menu, juntos.
+    const base = nav.parentElement;
+    const conferirMenu = (quando) => {
+      const { bottom, top } = base.getBoundingClientRect();
+      if (Math.abs(bottom - innerHeight) > 1 || top < 0) problemas.push(`menu fora do lugar ${quando}: ${top} a ${bottom}`);
+    };
+    if (raiz.scrollWidth > innerWidth) problemas.push(`rolagem lateral: ${raiz.scrollWidth}`);
+    for (const el of document.querySelectorAll('h1, h2, a, p, button, label, legend')) {
+      const texto = document.createRange();
+      texto.selectNodeContents(el);
+      const caixa = el.getBoundingClientRect();
+      for (const { left, right } of texto.getClientRects()) {
+        // Título de seção não tem fundo nem borda: só importa caber na tela.
+        const [de, ate] = el.tagName === 'H2' ? [0, innerWidth] : [Math.max(0, caixa.left), Math.min(innerWidth, caixa.right)];
+        if (left < de - 1 || right > ate + 1) problemas.push(`cortado: ${el.innerText}`);
+      }
+    }
+    scrollTo(0, 0);
+    conferirMenu('no começo');
+    scrollTo(0, raiz.scrollHeight);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    conferirMenu('no fim');
+    const ultimo = [...document.querySelectorAll('main *')].reduce((max, el) => Math.max(max, el.getBoundingClientRect().bottom), 0);
+    if (ultimo > base.getBoundingClientRect().top + 1) problemas.push('o menu cobre o fim do conteúdo');
+    const altura = base.getBoundingClientRect().height;
+    if (getComputedStyle(raiz).fontSize === '32px' && altura > innerHeight * 0.3) problemas.push(`menu e ação com ${altura} px`);
+    scrollTo(0, 0);
+    return problemas;
+  });
+
 // Tela inteira, de quando não se sabe quem entrou. Com a pessoa conhecida, a falha aparece na faixa.
 const situacao = (page) => page.locator('[aria-live="polite"]');
 const faixa = (page) => page.getByRole('status').filter({ has: page.getByRole('button', { name: 'Tentar de novo' }) });
@@ -124,6 +164,6 @@ const botaoTentar = (page) => page.getByRole('button', { name: 'Tentar de novo' 
 const aviso = (page) => page.getByText('Há uma versão nova.');
 
 module.exports = {
-  SESSAO, TEXTOS, ANA, anaDentro, abrirServidor, entrarComoAna, publicarVersao, esperarApp, conferirTamanhos, situacao, faixa, quemEntrou,
+  SESSAO, TEXTOS, ANA, anaDentro, abrirServidor, entrarComoAna, publicarVersao, esperarApp, conferirTamanhos, problemasDaMoldura, situacao, faixa, quemEntrou,
   botaoTentar, aviso,
 };

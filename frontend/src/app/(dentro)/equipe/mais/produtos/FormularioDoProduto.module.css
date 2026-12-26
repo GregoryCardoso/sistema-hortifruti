@@ -1,0 +1,36 @@
+.grupo {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rotulo {
+  display: block;
+  padding: var(--espaco-2) 0;
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.foto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+/* O conteúdo pertence à unidade marcada logo acima. */
+.conteudo {
+  margin: 0 0 var(--espaco-3) 0.6875rem;
+  padding-left: calc(var(--espaco-5) - 0.0625rem);
+  border-left: 0.125rem solid var(--cor-folha);
+}
+
+.aviso {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.falha {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}

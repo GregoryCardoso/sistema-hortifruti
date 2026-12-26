@@ -1,0 +1,20 @@
+const express = require('express');
+const { AppError } = require('../errors/AppError');
+
+const TIPO = 'image/jpeg';
+
+// O arquivo vem sozinho no corpo. Se é mesmo um JPEG, quem confere é o service.
+function conferirTipo(req, res, next) {
+  if (!Buffer.isBuffer(req.body)) {
+    const tipo = (req.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+    if (tipo !== TIPO) throw new AppError(415, 'TIPO_NAO_SUPORTADO', 'Tipo de envio não aceito.');
+    // Sem corpo nenhum, o Express nem lê.
+    req.body = Buffer.alloc(0);
+  }
+  next();
+}
+
+// Usar depois de `exigirPapel`: quem não pode enviar não ocupa memória.
+const receberJpeg = [express.raw({ type: TIPO, limit: '1mb' }), conferirTipo];
+
+module.exports = { receberJpeg };

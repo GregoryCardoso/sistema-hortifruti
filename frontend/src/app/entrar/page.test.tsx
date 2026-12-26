@@ -62,8 +62,11 @@ test('erro geral e erro de campo mantêm o que foi digitado', async () => {
   login.mockResolvedValueOnce(recusa({ code: 'LOGIN_INVALIDO', message: 'Telefone ou senha errados.' }, 401));
   abrir();
   preencher();
+  // Enter no campo da senha: com erro geral, o foco continua nele.
+  senha().focus();
   enviar();
   expect(await screen.findByRole('alert')).toHaveTextContent('Telefone ou senha errados.');
+  expect(senha()).toHaveFocus();
   login.mockResolvedValueOnce(recusa({ code: 'TELEFONE_INVALIDO', message: 'Digite o telefone com DDD.', field: 'telefone' }, 400));
   enviar();
   await waitFor(() => expect(telefone()).toHaveAccessibleDescription('Digite o telefone com DDD.'));

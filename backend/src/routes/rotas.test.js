@@ -13,6 +13,7 @@ const PUBLICAS = [
   'DELETE /sessao',
   'POST /convites/abrir',
   'POST /convites/usar',
+  'GET /fotos/produtos/:arquivo',
 ];
 
 const temParam = (router) => Object.keys(router.params).length > 0;

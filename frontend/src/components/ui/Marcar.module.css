@@ -1,0 +1,29 @@
+/* A área de toque é o rótulo inteiro. */
+.linha {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-3);
+  min-height: var(--toque);
+  padding: var(--espaco-1) 0;
+  font-size: var(--letra-media);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.linha input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--cor-folha);
+}
+
+.linha:has(input:checked) {
+  font-weight: var(--peso-forte);
+}
+
+/* Alinhada com o texto da caixa. */
+.dica {
+  margin-left: calc(1.5rem + var(--espaco-3));
+  color: var(--cor-texto-suave);
+}

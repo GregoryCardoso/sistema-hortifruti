@@ -38,7 +38,8 @@
   font-size: var(--letra-media);
 }
 
-.entrada:read-only {
+/* Só `input`: para o navegador, todo `<select>` é read-only. */
+input.entrada:read-only {
   border-color: transparent;
   background: var(--cor-campo-fixo);
   font-weight: var(--peso-forte);
@@ -64,4 +65,23 @@
 .dica {
   margin-top: var(--espaco-2);
   color: var(--cor-texto-suave);
+}
+
+/* A seta do próprio aparelho muda de tamanho e de lugar. Esta fica igual em todos. */
+.selecao {
+  position: relative;
+}
+
+.selecao select {
+  appearance: none;
+  padding-right: var(--espaco-6);
+  text-overflow: ellipsis;
+}
+
+.selecao svg {
+  position: absolute;
+  top: calc(50% - 0.75rem);
+  right: var(--espaco-3);
+  color: var(--cor-folha);
+  pointer-events: none;
 }

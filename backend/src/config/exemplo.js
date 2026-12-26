@@ -130,7 +130,8 @@ async function criarCadastros(db, hoje) {
       // Se já existe, nem procura a unidade: ela pode ter mudado de nome.
       if (!(await existe(db, 'produto_unidades', opcao.id))) {
         await inserir(db, 'unidades', { nome: unidade });
-        const { rows } = await db.query('select id from unidades where nome = $1', [unidade]);
+        // Pela chave: o admin pode ter mudado só a escrita, e aí a unidade acima não foi criada.
+        const { rows } = await db.query('select id from unidades where chave_do_nome(nome) = chave_do_nome($1)', [unidade]);
         await inserir(db, 'produto_unidades', { ...opcao, produto_id: produtoId, unidade_id: rows[0].id });
       }
       if (valor) await inserir(db, 'precos', { ...preco, id: idDe(`preco-${opcao.id}`), produto_unidade_id: opcao.id, valor });

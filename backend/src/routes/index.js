@@ -1,8 +1,11 @@
 const { Router } = require('express');
 const conviteRoutes = require('./conviteRoutes');
+const fotoRoutes = require('./fotoRoutes');
 const healthRoutes = require('./healthRoutes');
 const perfilRoutes = require('./perfilRoutes');
+const produtoRoutes = require('./produtoRoutes');
 const sessaoRoutes = require('./sessaoRoutes');
+const unidadeRoutes = require('./unidadeRoutes');
 
 // Toda rota da API passa por aqui. Quem pode usar cada uma é o primeiro da linha, no arquivo dela.
 const ROTAS = [
@@ -10,6 +13,9 @@ const ROTAS = [
   ['/sessao', sessaoRoutes],
   ['/convites', conviteRoutes],
   ['/perfis', perfilRoutes],
+  ['/unidades', unidadeRoutes],
+  ['/produtos', produtoRoutes],
+  ['/fotos', fotoRoutes],
 ];
 
 const router = Router();

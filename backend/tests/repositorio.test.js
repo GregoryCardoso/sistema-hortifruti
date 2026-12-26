@@ -14,10 +14,12 @@ function arquivosDoGit() {
   return [...new Set(saida.split('\0'))].filter((nome) => nome && fs.existsSync(path.join(RAIZ, nome)));
 }
 
-test('segredos, dependências e builds ficam fora do Git', () => {
+test('segredos, dependências, builds e fotos ficam fora do Git', () => {
   const arquivos = arquivosDoGit();
   expect(arquivos).toContain('package.json');
   expect(arquivos).toContain('.env.example');
+  expect(arquivos.filter((nome) => nome.startsWith('dados/'))).toEqual([]);
+  expect(execFileSync('git', ['check-ignore', 'dados/fotos/pedidos/produtos/x.jpg'], { cwd: RAIZ, encoding: 'utf8' }).trim()).toBe('dados/fotos/pedidos/produtos/x.jpg');
   expect(arquivos.filter((nome) => /(^|\/)(\.env(?!\.example$)[^/]*|out|\.next|node_modules)(\/|$)/.test(nome))).toEqual([]);
 });
 

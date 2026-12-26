@@ -1,12 +1,14 @@
 'use client';
 
-import { ArrowLeft, UserRound } from 'lucide-react';
+import { ArrowLeft, CircleAlert, CircleCheck, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { LugarDaAcao } from '@/components/AcaoDaTela';
 import SemPessoa from '@/components/SemPessoa';
 import { situacaoDoErro } from '@/components/TelaSituacao';
 import Button from '@/components/ui/Button';
+import { useAviso, useFalhas } from '@/lib/memoria';
 import { useQuemEntrou } from '@/lib/sessao';
 import { menuDe, podeVer, telaDe, telaInicial, type Tela } from '@/lib/telas';
 import type { Papel } from '@/types/api';
@@ -19,7 +21,7 @@ const REGIAO_MS = 100;
 function MenuDeBaixo({ papel, tela }: { papel: Papel; tela: Tela }) {
   const situacaoDe = (caminho: string) => {
     if (caminho === tela.caminho) return 'page';
-    return caminho === tela.dentroDe ? true : undefined;
+    return tela.caminho.startsWith(caminho) ? true : undefined;
   };
   return (
     <nav aria-label="Menu" className={styles.menu}>
@@ -66,6 +68,9 @@ export default function Area({ children }: { children: ReactNode }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   const caminhoAnterior = useRef<string | null>(null);
   const [regiaoPronta, setRegiaoPronta] = useState(false);
+  const [lugarDaAcao, setLugarDaAcao] = useState<HTMLElement | null>(null);
+  const { aviso, esquecerAviso } = useAviso();
+  const { falhas, esquecerFalhas } = useFalhas();
 
   // Vindo de `/` sem internet, a falha já é conhecida quando a moldura entra na página.
   useEffect(() => {
@@ -89,6 +94,11 @@ export default function Area({ children }: { children: ReactNode }) {
     caminhoAnterior.current = caminho;
   }, [caminho]);
 
+  // O aviso é da tela aonde a pessoa chegou, e some quando ela sai.
+  useEffect(() => {
+    if (caminho) return () => esquecerAviso(caminho);
+  }, [caminho, esquecerAviso]);
+
   const faixa = pode && falha && regiaoPronta ? situacaoDoErro(falha) : null;
   return (
     <>
@@ -106,12 +116,35 @@ export default function Area({ children }: { children: ReactNode }) {
             </Button>
           </div>
         )}
+        {aviso && (aviso.tela ?? caminho) === caminho && (
+          <p className={styles.aviso}>
+            <CircleCheck aria-hidden="true" />
+            {aviso.texto}
+          </p>
+        )}
       </div>
       {pode ? (
-        <>
+        <LugarDaAcao value={lugarDaAcao}>
           <main className={styles.conteudo}>{children}</main>
-          <MenuDeBaixo papel={papel} tela={tela} />
-        </>
+          <div className={styles.base}>
+            {/* Embaixo, à vista em qualquer ponto da página. */}
+            {falhas.length > 0 && (
+              <div role="alert" className={styles.falhas}>
+                {falhas.map((texto, i) => (
+                  <p key={i} className={styles.falha}>
+                    <CircleAlert aria-hidden="true" />
+                    {texto}
+                  </p>
+                ))}
+                <Button variant="secundaria" onClick={esquecerFalhas}>
+                  Entendi
+                </Button>
+              </div>
+            )}
+            <div ref={setLugarDaAcao} className={styles.acao} />
+            <MenuDeBaixo papel={papel} tela={tela} />
+          </div>
+        </LugarDaAcao>
       ) : (
         <SemPessoa falha={usuario === undefined ? falha : null} tentando={tentando} tentarDeNovo={tentarDeNovo} />
       )}
