@@ -1,0 +1,46 @@
+.caixa {
+  display: block;
+  width: min(100%, 17.5rem);
+  height: auto;
+}
+
+.fundo {
+  fill: var(--cor-folha-escura);
+}
+
+.ripa {
+  fill: var(--cor-caixa);
+}
+
+.canto {
+  fill: var(--cor-caixa-sombra);
+}
+
+.alface {
+  fill: var(--cor-alface);
+}
+
+.nervura {
+  fill: none;
+  stroke: var(--cor-folha);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.tomate {
+  fill: var(--cor-tomate);
+}
+
+.cabinho {
+  fill: var(--cor-alface);
+}
+
+/* A colheita sobe de dentro da caixa quando o sistema responde. */
+.colheita {
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.vazia {
+  transform: translateY(5.5rem);
+  visibility: hidden;
+}

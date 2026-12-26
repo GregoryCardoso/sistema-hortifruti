@@ -1,0 +1,39 @@
+:root {
+  /* Cores: folha, caixa de feira e tomate sobre branco. Todo texto tem contraste de pelo menos 4,5:1. */
+  --cor-fundo: #ffffff;
+  --cor-texto: #10231a;
+  --cor-folha: #0b5a34;
+  --cor-folha-escura: #074226;
+  --cor-sobre-folha: #ffffff;
+  --cor-alface: #8ccf3c;
+  --cor-caixa: #ffc61a;
+  --cor-caixa-sombra: #b87400;
+  --cor-tomate: #d92d20;
+  --cor-ok: #0b6b3d;
+  --cor-erro: #b3221a;
+  --cor-alerta: #8a4700;
+
+  /* Letra: nunca abaixo de 1rem (16 px). */
+  --fonte: 'Manrope Variable', system-ui, sans-serif;
+  --letra-base: 1rem;
+  --letra-media: 1.125rem;
+  --letra-grande: 1.375rem;
+  --letra-titulo: 2.75rem;
+  --peso-normal: 500;
+  --peso-forte: 750;
+
+  --espaco-1: 0.25rem;
+  --espaco-2: 0.5rem;
+  --espaco-3: 0.75rem;
+  --espaco-4: 1rem;
+  --espaco-5: 1.5rem;
+  --espaco-6: 2rem;
+
+  --raio-botao: 0.75rem;
+
+  /* Área de toque mínima. A ação principal é um pouco maior. */
+  --toque: 3rem;
+  --toque-principal: 3.5rem;
+
+  --foco: 0.1875rem solid var(--cor-texto);
+}

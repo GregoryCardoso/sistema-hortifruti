@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect id="fundo" width="512" height="512" rx="112" fill="#0b5a34"/>
+  <g transform="translate(256 256) scale(1.25) translate(-256 -263)">
+  <circle cx="186" cy="226" r="58" fill="#d92d20"/>
+  <circle cx="326" cy="226" r="58" fill="#d92d20"/>
+  <path d="M256 246c-46-14-66-52-60-104 34 4 54 20 60 46 6-26 26-42 60-46 6 52-14 90-60 104z" fill="#8ccf3c"/>
+  <path d="M112 236h288l-18 148H130z" fill="#b87400"/>
+  <path d="M106 236h300v44H106zM112 292h288v40H112zM118 344h276v40H118z" fill="#ffc61a"/>
+  </g>
+</svg>

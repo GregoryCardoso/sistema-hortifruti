@@ -1,0 +1,17 @@
+.area {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2) var(--espaco-3);
+  padding: calc(var(--espaco-2) + env(safe-area-inset-top)) var(--espaco-4) var(--espaco-2);
+  background: var(--cor-caixa);
+  color: var(--cor-texto);
+  font-weight: var(--peso-forte);
+}

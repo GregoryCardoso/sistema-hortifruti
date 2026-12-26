@@ -1,0 +1,80 @@
+.pagina {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A caixa fica apoiada no fim da faixa verde, como em cima de uma bancada. */
+.topo {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--espaco-6);
+  padding: calc(var(--espaco-6) + env(safe-area-inset-top)) var(--espaco-5) 0;
+  background: var(--cor-folha);
+  color: var(--cor-sobre-folha);
+}
+
+.topo > div {
+  width: 100%;
+}
+
+.nome {
+  font-size: var(--letra-titulo);
+  font-weight: var(--peso-forte);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.resumo {
+  margin-top: var(--espaco-2);
+  font-size: var(--letra-media);
+}
+
+.situacao {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-3);
+  /* Espaço para o texto mais comprido, para o botão não pular quando a situação muda. */
+  min-height: 9rem;
+  padding: var(--espaco-6) var(--espaco-5) var(--espaco-4);
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.icone {
+  flex: none;
+  width: 1.875rem;
+  height: 1.875rem;
+  stroke-width: 2.5;
+}
+
+.neutro {
+  color: var(--cor-texto);
+  animation: girar 0.9s linear infinite;
+}
+
+.ok {
+  color: var(--cor-ok);
+}
+
+.erro {
+  color: var(--cor-erro);
+}
+
+.alerta {
+  color: var(--cor-alerta);
+}
+
+.acao {
+  padding: 0 var(--espaco-5) calc(var(--espaco-5) + env(safe-area-inset-bottom));
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(1turn);
+  }
+}
