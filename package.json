@@ -5,7 +5,9 @@
   "description": "Sistema de pedidos e entregas (hortifruti)",
   "scripts": {
     "instalar": "npm ci && npm --prefix backend ci && npm --prefix frontend ci && playwright install chromium",
-    "banco": "docker compose up -d --wait",
+    "banco": "docker compose up -d --wait && npm run migrar",
+    "migrar": "npm --prefix backend run migrar",
+    "exemplo": "npm --prefix backend run exemplo",
     "dev": "concurrently -k -n backend,frontend -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",

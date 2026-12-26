@@ -1,0 +1,79 @@
+const env = require('./env');
+const { criarExemplo } = require('./exemplo');
+const { criarBanco } = require('../../tests/bancoTemporario');
+
+const hoje = () => new Date('2026-12-26T15:00:00Z');
+const amanha = () => new Date('2026-12-27T15:00:00Z');
+const TABELAS = ['clientes', 'perfis', 'enderecos', 'produtos', 'produto_unidades', 'precos', 'notas', 'pedidos', 'pedido_itens',
+  'nota_historico', 'pagamentos', 'pagamento_notas', 'vendas_pedra', 'venda_pedra_itens', 'lancamentos', 'credenciais', 'unidades'];
+
+let banco;
+let config;
+beforeEach(async () => {
+  banco = await criarBanco();
+  config = { ...env.db, database: banco.nome };
+});
+afterEach(() => banco.apagar());
+
+async function contagens() {
+  const partes = TABELAS.map((t) => `(select count(*)::int from ${t}) as ${t}`);
+  return (await banco.pool.query(`select ${partes.join(', ')}`)).rows[0];
+}
+const situacoes = async () =>
+  (await banco.pool.query('select status, situacao_pagamento as s from notas_resumo order by data_entrega desc, status')).rows.map((r) => [r.status, r.s]);
+
+test('cria os dados descritos e nenhuma credencial', async () => {
+  const { notasCriadas, semSenha } = await criarExemplo(config, { now: hoje });
+  expect(notasCriadas).toBe(7);
+  expect(semSenha.map((p) => p.papel)).toEqual(['admin', 'funcionario', 'funcionario', 'cliente', 'cliente']);
+  expect(await contagens()).toMatchObject({
+    clientes: 2, perfis: 5, enderecos: 3, produtos: 5, produto_unidades: 6, precos: 6, notas: 7,
+    pagamentos: 3, pagamento_notas: 3, vendas_pedra: 1, venda_pedra_itens: 2, lancamentos: 3, credenciais: 0, unidades: 7,
+  });
+  expect(await situacoes()).toEqual([
+    ['aberta', 'a_confirmar'],
+    ['confirmada', 'pendente'],
+    ['em_rota', 'pendente'],
+    ['entregue', 'pago'],
+    ['cancelada', null],
+    ['entregue', 'parcial'],
+    ['entregue', 'pendente'],
+  ]);
+});
+
+test('repetir no mesmo dia não duplica nem desfaz edição; em outro dia, acrescenta notas', async () => {
+  await criarExemplo(config, { now: hoje });
+  await banco.pool.query("update clientes set nome = 'Editado'; update unidades set nome = nome || ' 2'; update categorias_financeiras set nome = nome || ' 2'");
+  const antes = await contagens();
+  expect((await criarExemplo(config, { now: hoje })).notasCriadas).toBe(0);
+  expect(await contagens()).toEqual(antes);
+  expect((await banco.pool.query('select distinct nome from clientes')).rows).toEqual([{ nome: 'Editado' }]);
+
+  expect((await criarExemplo(config, { now: amanha })).notasCriadas).toBe(7);
+  expect(await contagens()).toMatchObject({ notas: 14, pagamentos: 6, clientes: 2, vendas_pedra: 1, lancamentos: 3 });
+});
+
+test('duas execuções ao mesmo tempo criam uma vez só', async () => {
+  const resultados = await Promise.all([criarExemplo(config, { now: hoje }), criarExemplo(config, { now: hoje })]);
+  expect(resultados.map((r) => r.notasCriadas).sort()).toEqual([0, 7]);
+});
+
+test.each([
+  ['produção', {}, 'production', 'produção'],
+  ['outro endereço', { host: 'banco.exemplo.com' }, 'test', 'deste computador'],
+  ['outro banco', { database: 'loja' }, 'test', 'só roda nos bancos'],
+])('recusa %s', async (_nome, mudanca, nodeEnv, mensagem) => {
+  await expect(criarExemplo({ ...config, ...mudanca }, { nodeEnv })).rejects.toThrow(mensagem);
+});
+
+test('recusa banco com pessoas que não são de exemplo, sem gravar', async () => {
+  await banco.pool.query("insert into clientes (nome, telefone) values ('Real', '11999999999')");
+  const antes = await contagens();
+  await expect(criarExemplo(config)).rejects.toThrow('não são de exemplo');
+  expect(await contagens()).toEqual(antes);
+});
+
+test('recusa migração pendente', async () => {
+  await banco.pool.query('delete from migracoes where versao = 3');
+  await expect(criarExemplo(config)).rejects.toThrow('npm run migrar');
+});

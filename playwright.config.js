@@ -10,6 +10,7 @@ const baseURL = `http://${HOST}:${PORT}`;
 
 module.exports = defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/globalSetup.js',
   forbidOnly: true,
   reporter: 'list',
   use: {

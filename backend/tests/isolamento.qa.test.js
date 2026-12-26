@@ -1,0 +1,281 @@
+// Critérios 7, 8 e 14 a 20 da fatia 0.2: quem lê o quê, linha a linha, direto no banco.
+const { criarBanco } = require('./bancoTemporario');
+const { REGRAS, PROIBIDAS, DIAS, STATUS, chaveDe, criarCenario, deveVer } = require('./cenario');
+const { escrever, lerComo } = require('../src/config/transacao');
+
+let banco;
+let pool;
+let cenario;
+beforeAll(async () => {
+  banco = await criarBanco();
+  pool = banco.pool;
+  cenario = await escrever(pool, criarCenario);
+});
+afterAll(() => banco?.apagar());
+
+const TABELAS = Object.keys(REGRAS);
+const LER_TUDO = TABELAS.map((t) => `select '${t}' as tabela, ${chaveDe(t)}::text as chave from ${t}`).join(' union all ');
+
+// Como `lerComo`, mas também sem usuário, que `lerComo` recusa.
+async function lerSemUsuario(id, fn) {
+  const db = await pool.connect();
+  try {
+    await db.query('begin read only');
+    await db.query('set local role app_leitura');
+    if (id !== null) await db.query("select set_config('app.usuario_id', $1, true)", [id]);
+    return await fn(db);
+  } finally {
+    await db.query('rollback');
+    db.release();
+  }
+}
+const ler = ({ id }, fn) => (id ? lerComo(pool, id, fn) : lerSemUsuario(id, fn));
+
+// Lê dentro da transação de `db`, para testar políticas trocadas que serão desfeitas.
+const lerNaTransacao = (db) => async ({ id }, fn) => {
+  await db.query('savepoint leitura');
+  try {
+    await db.query('set local role app_leitura');
+    await db.query("select set_config('app.usuario_id', $1, true)", [id ?? '']);
+    return await fn(db);
+  } finally {
+    await db.query('rollback to savepoint leitura');
+  }
+};
+
+// Compara o que cada pessoa lê com o que deveria ler. Devolve as diferenças, para a falha dizer quem viu o quê.
+async function conferirLeituras(leitor, viewers = cenario.viewers) {
+  const erros = [];
+  for (const viewer of viewers) {
+    const { rows } = await leitor(viewer, (db) => db.query(LER_TUDO));
+    const lidas = Object.fromEntries(TABELAS.map((t) => [t, []]));
+    for (const { tabela, chave } of rows) lidas[tabela].push(chave);
+    for (const tabela of TABELAS) {
+      const vistas = new Set(lidas[tabela]);
+      if (vistas.size !== lidas[tabela].length) erros.push(`${viewer.nome} leu linha repetida em ${tabela}`);
+      const conhecidas = new Set();
+      for (const linha of cenario.linhas[tabela]) {
+        conhecidas.add(linha.chave);
+        const deve = deveVer(viewer, tabela, linha);
+        if (deve !== vistas.has(linha.chave)) erros.push(`${viewer.nome} ${deve ? 'não leu' : 'LEU'} ${tabela} ${linha.nome}`);
+      }
+      for (const chave of vistas) if (!conhecidas.has(chave)) erros.push(`${viewer.nome} LEU linha desconhecida em ${tabela}`);
+    }
+  }
+  return erros;
+}
+
+// Falha quando surge tabela, visão, sequência ou função sem proteção, ou que estes testes não cobrem.
+async function conferirEstrutura(db) {
+  const erros = [];
+  const { rows: relacoes } = await db.query(`
+    select c.relname as nome, c.relkind as tipo, c.relrowsecurity as rls,
+           coalesce('security_invoker=true' = any(c.reloptions), false) as invoker,
+           (select count(*)::int from pg_policy p where p.polrelid = c.oid) as politicas,
+           has_table_privilege('app_leitura', c.oid, 'select') as le,
+           has_any_column_privilege('app_leitura', c.oid, 'select') as le_coluna,
+           has_table_privilege('app_leitura', c.oid, 'insert, update, delete, truncate, references, trigger, maintain')
+             or has_any_column_privilege('app_leitura', c.oid, 'insert, update, references') as escreve
+    from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+    order by 1`);
+  for (const r of relacoes) {
+    const proibida = PROIBIDAS.includes(r.nome);
+    if (!proibida && !TABELAS.includes(r.nome)) erros.push(`${r.nome} não está coberta em cenario.js`);
+    if (r.tipo === 'v' ? !r.invoker : !r.rls) erros.push(`${r.nome} sem RLS`);
+    if (r.tipo !== 'v' && !proibida && r.politicas === 0) erros.push(`${r.nome} sem política`);
+    if (proibida && (r.le || r.le_coluna || r.politicas > 0)) erros.push(`${r.nome} não pode ser lida`);
+    if (!proibida && !r.le) erros.push(`${r.nome} sem grant de leitura`);
+    if (r.escreve) erros.push(`app_leitura escreve em ${r.nome}`);
+  }
+  for (const nome of [...TABELAS, ...PROIBIDAS]) if (!relacoes.some((r) => r.nome === nome)) erros.push(`${nome} não existe`);
+
+  const { rows: sequencias } = await db.query(`
+    select c.relname as nome from pg_class c
+    where c.relnamespace = 'public'::regnamespace
+      and case when c.relkind = 'S' then has_sequence_privilege('app_leitura', c.oid, 'usage, update') else false end`);
+  for (const { nome } of sequencias) erros.push(`app_leitura usa a sequência ${nome}`);
+
+  const { rows: funcoes } = await db.query(`
+    select p.proname as nome, p.prosecdef as definer, p.proconfig as config,
+           exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                   where a.grantee = 0 and a.privilege_type = 'EXECUTE') as publica
+    from pg_proc p where p.pronamespace = 'public'::regnamespace order by 1`);
+  for (const f of funcoes) {
+    if (f.publica) erros.push(`função ${f.nome} executável por public`);
+    if (!f.config?.some((c) => c.startsWith('search_path='))) erros.push(`função ${f.nome} sem search_path fixo`);
+    if (f.definer && !['meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
+  }
+  return erros;
+}
+
+test('7 e 8: toda tabela tem RLS, app_leitura só lê, e nenhuma função é de public', async () => {
+  expect(await conferirEstrutura(pool)).toEqual([]);
+});
+
+test('o cenário tem dados em todas as tabelas, também nas proibidas', async () => {
+  for (const tabela of [...TABELAS, ...PROIBIDAS]) {
+    const { rows } = await pool.query(`select count(*)::int as n from ${tabela}`);
+    expect([tabela, rows[0].n > 0]).toEqual([tabela, true]);
+    if (tabela in REGRAS) expect([tabela, rows[0].n]).toEqual([tabela, cenario.linhas[tabela].length]);
+  }
+});
+
+test('14 a 20: cada pessoa lê exatamente as linhas que pode, em todas as tabelas', async () => {
+  expect(cenario.viewers).toHaveLength(13);
+  expect(await conferirLeituras(ler)).toEqual([]);
+});
+
+test('14: cliente A não acha dado do cliente B nem procurando pelo id', async () => {
+  const { clienteA } = cenario.viewer;
+  const comDono = TABELAS.filter((t) => cenario.linhas[t].some((l) => l.dono === 'B'));
+  expect(comDono.sort()).toEqual([
+    'clientes', 'coletas', 'enderecos', 'nota_edicoes', 'nota_fotos', 'nota_historico', 'notas', 'notas_resumo',
+    'pagamento_notas', 'pagamentos', 'pedido_itens', 'pedido_versoes', 'pedidos', 'precos',
+  ]);
+  for (const tabela of comDono) {
+    const ids = cenario.linhas[tabela].filter((l) => l.dono === 'B').map((l) => l.chave);
+    const { rowCount } = await ler(clienteA, (db) => db.query(`select 1 from ${tabela} where id = any($1::uuid[])`, [ids]));
+    expect([tabela, rowCount]).toEqual([tabela, 0]);
+  }
+});
+
+test('15: funcionário vê cada status só nos dias certos', async () => {
+  const { rows } = await ler(cenario.viewer.funcionario1, (db) =>
+    db.query('select distinct status, data_entrega - $1::date as dia from notas_resumo order by 1, 2', [cenario.hoje])
+  );
+  const vistos = Object.fromEntries(STATUS.map((s) => [s, rows.filter((r) => r.status === s).map((r) => r.dia)]));
+  expect(vistos).toEqual({
+    aberta: [0, 1],
+    confirmada: [-2, -1, 0, 1],
+    em_rota: [-2, -1, 0, 1],
+    entregue: [0, 1],
+    cancelada: [0, 1],
+  });
+});
+
+test('16: todos que veem a nota veem o mesmo total, pago e saldo, e o funcionário não lê o pagamento do outro', async () => {
+  for (const nome of ['admin', 'funcionario1', 'funcionario2', 'clienteA', 'clienteB']) {
+    const { rows } = await ler(cenario.viewer[nome], (db) => db.query('select status, total, pago, saldo, pendencias, situacao_pagamento as s from notas_resumo'));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect({ nome, ...r }).toEqual({
+        nome, status: r.status, total: '100.00', pago: '50.00', saldo: '50.00', pendencias: '0', s: r.status === 'cancelada' ? null : 'parcial',
+      });
+    }
+  }
+  const { rows } = await ler(cenario.viewer.funcionario1, (db) => db.query('select distinct recebido_por from pagamentos'));
+  expect(rows).toEqual([{ recebido_por: cenario.viewer.funcionario1.id }]);
+});
+
+test('17 e 19: resumo_financeiro só devolve linha para admin ativo', async () => {
+  const linhas = {};
+  for (const viewer of cenario.viewers) {
+    linhas[viewer.nome] = (await ler(viewer, (db) => db.query("select * from resumo_financeiro('2000-01-01', '2100-01-01')"))).rowCount;
+  }
+  const comLinha = Object.keys(linhas).filter((nome) => linhas[nome] !== 0);
+  expect(comLinha).toEqual(['admin', 'socio']);
+});
+
+test('7: ninguém lê as tabelas proibidas por app_leitura, nem o admin', async () => {
+  for (const viewer of cenario.viewers) {
+    for (const tabela of PROIBIDAS) {
+      await expect(ler(viewer, (db) => db.query(`select 1 from ${tabela}`))).rejects.toMatchObject({ code: '42501' });
+    }
+  }
+});
+
+test('7: app_leitura não escreve nem fora do modo somente leitura', async () => {
+  const db = await pool.connect();
+  try {
+    for (const tabela of [...TABELAS.filter((t) => t !== 'notas_resumo'), ...PROIBIDAS]) {
+      const chave = chaveDe(tabela);
+      for (const sql of [`insert into ${tabela} default values`, `update ${tabela} set ${chave} = ${chave}`, `delete from ${tabela}`, `truncate ${tabela}`]) {
+        await db.query('begin');
+        await db.query('set local role app_leitura');
+        await db.query("select set_config('app.usuario_id', $1, true)", [cenario.viewer.admin.id]);
+        await expect(db.query(sql)).rejects.toMatchObject({ code: '42501' });
+        await db.query('rollback');
+      }
+    }
+  } finally {
+    await db.query('rollback');
+    db.release();
+  }
+});
+
+test('19: ao ser desativada, a pessoa para de ler na consulta seguinte', async () => {
+  const { funcionario2 } = cenario.viewer;
+  const contar = async () => (await lerComo(pool, funcionario2.id, (db) => db.query(LER_TUDO))).rowCount;
+  expect(await contar()).toBeGreaterThan(0);
+  await pool.query('update perfis set ativo = false where id = $1', [funcionario2.id]);
+  try {
+    expect(await contar()).toBe(0);
+  } finally {
+    await pool.query('update perfis set ativo = true where id = $1', [funcionario2.id]);
+  }
+});
+
+// Prova de que as conferências acima pegam erro: estraga o banco em uma transação, confere e desfaz.
+describe('as conferências falham quando a proteção é estragada', () => {
+  async function estragando(sql, fn) {
+    const db = await pool.connect();
+    try {
+      await db.query('begin');
+      await db.query(sql);
+      return await fn(db);
+    } finally {
+      await db.query('rollback');
+      db.release();
+    }
+  }
+  const trocar = (tabela, using) => `drop policy ler on ${tabela}; create policy ler on ${tabela} for select using (${using})`;
+  const papel = '(select meu_papel())';
+  const HOJE = "(now() at time zone 'America/Sao_Paulo')::date";
+
+  test('sem estragar, a leitura na transação também não tem diferença', async () => {
+    expect(await estragando('select 1', (db) => conferirLeituras(lerNaTransacao(db)))).toEqual([]);
+  });
+
+  test.each(TABELAS.filter((t) => t !== 'notas_resumo'))('RLS desligado em %s', async (tabela) => {
+    await estragando(`alter table ${tabela} disable row level security`, async (db) => {
+      expect(await conferirEstrutura(db)).toEqual([`${tabela} sem RLS`]);
+      expect(await conferirLeituras(lerNaTransacao(db), [cenario.viewer['nao-definido']])).toContainEqual(expect.stringMatching(`nao-definido LEU ${tabela} `));
+    });
+  });
+
+  test.each([
+    ['cliente vê nota de todos', trocar('notas', `${papel} is not null`), /^clienteA LEU notas .*"dono":"B"/],
+    ['funcionário vê todas as notas', trocar('notas', `cliente_id = (select meu_cliente()) or ${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU notas .*"entregue","dia":-1/],
+    ['funcionário vê depois de amanhã', trocar('notas', `cliente_id = (select meu_cliente()) or ${papel} = 'admin' or (${papel} = 'funcionario' and (data_entrega between ${HOJE} and ${HOJE} + 2 or (data_entrega < ${HOJE} and status in ('confirmada', 'em_rota'))))`), /^funcionario1 LEU notas .*"dia":2/],
+    ['funcionário não vê atrasada', trocar('notas', `cliente_id = (select meu_cliente()) or ${papel} = 'admin' or (${papel} = 'funcionario' and data_entrega between ${HOJE} and ${HOJE} + 1)`), /^funcionario1 não leu notas .*"em_rota","dia":-1/],
+    ['funcionário vê pagamento do outro', trocar('pagamentos', `cliente_id = (select meu_cliente()) or ${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU pagamentos/],
+    ['cliente vê preço do outro', trocar('precos', `${papel} is not null`), /^clienteA LEU precos .*"dono":"B"/],
+    ['cliente vê foto do outro', trocar('nota_fotos', `${papel} is not null`), /^clienteA LEU nota_fotos .*"dono":"B"/],
+    ['inativo vê o próprio perfil', trocar('perfis', `id = (select usuario_atual()) or ${papel} = 'admin'`), /^funcionario-inativo LEU perfis/],
+    ['funcionário vê venda de outro dia', trocar('vendas_pedra', `${papel} = 'admin' or (${papel} = 'funcionario' and vendido_por = (select usuario_atual()))`), /^funcionario1 LEU vendas_pedra .*"dia":-1/],
+    ['funcionário vê venda do outro', trocar('vendas_pedra', `${papel} = 'admin' or (${papel} = 'funcionario' and data = ${HOJE})`), /^funcionario1 LEU vendas_pedra/],
+    ['funcionário vê lançamento', trocar('lancamentos', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU lancamentos/],
+    ['segunda política que libera tudo', 'create policy outra on pedidos for select using (true)', /^clienteA LEU pedidos .*"dono":"B"/],
+    ['visão com a permissão do dono', 'alter view notas_resumo set (security_invoker = false)', /^clienteA LEU notas_resumo .*"dono":"B"/],
+  ])('%s', async (_nome, sql, esperado) => {
+    const erros = await estragando(sql, (db) => conferirLeituras(lerNaTransacao(db)));
+    expect(erros).toContainEqual(expect.stringMatching(esperado));
+  });
+
+  test.each([
+    ['tabela nova sem nada', 'create table nova (id int)', ['nova não está coberta em cenario.js', 'nova sem RLS', 'nova sem política', 'nova sem grant de leitura']],
+    ['tabela nova protegida, mas sem cobertura', 'create table nova (id int); alter table nova enable row level security; create policy ler on nova for select using (false); grant select on nova to app_leitura', ['nova não está coberta em cenario.js']],
+    ['visão nova sem security_invoker', 'create view nova as select * from notas; grant select on nova to app_leitura', ['nova não está coberta em cenario.js', 'nova sem RLS']],
+    ['escrita liberada', 'grant insert on notas to app_leitura', ['app_leitura escreve em notas']],
+    ['escrita em uma coluna', 'grant update (status) on notas to app_leitura', ['app_leitura escreve em notas']],
+    ['senha legível', 'grant select (senha_hash) on credenciais to app_leitura', ['credenciais não pode ser lida']],
+    ['função nova', "create function nova() returns int language sql set search_path = '' as 'select 1'", ['função nova executável por public']],
+  ])('%s', async (_nome, sql, esperado) => {
+    expect(await estragando(sql, conferirEstrutura)).toEqual(esperado);
+  });
+
+  test('os dias do cenário cobrem os limites', () => {
+    expect(DIAS).toEqual([-2, -1, 0, 1, 2]);
+  });
+});

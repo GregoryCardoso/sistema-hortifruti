@@ -1,0 +1,9 @@
+// Lista que só cresce, em ordem. Migração já aplicada nunca é editada: o executor recusa. Para corrigir, crie outra.
+// Nunca use `begin`, `commit` ou `rollback` no SQL: cada migração já roda em uma transação, e isso impediria desfazê-la.
+const v001 = require('./v001_papel_leitura');
+const v002 = require('./v002_tabelas');
+const v003 = require('./v003_seguranca');
+
+const MIGRATIONS = Object.freeze([v001, v002, v003]);
+
+module.exports = { MIGRATIONS };

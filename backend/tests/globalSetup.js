@@ -1,6 +1,7 @@
 require('./setup');
 const env = require('../src/config/env');
 const { createPool } = require('../src/config/database');
+const { apagarEsquecidos } = require('./bancoTemporario');
 
 module.exports = async function globalSetup() {
   const pool = createPool(env.db);
@@ -11,4 +12,5 @@ module.exports = async function globalSetup() {
   } finally {
     await pool.end();
   }
+  await apagarEsquecidos();
 };

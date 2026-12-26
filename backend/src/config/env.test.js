@@ -48,3 +48,14 @@ test('com NODE_ENV=test, só aceita o banco de testes', () => {
   expect(() => loadEnv({ ...base, NODE_ENV: 'test' })).toThrow('PGDATABASE');
   expect(loadEnv({ ...base, NODE_ENV: 'test', PGDATABASE: 'pedidos_teste' }).db.database).toBe('pedidos_teste');
 });
+
+test.each([
+  ['pedidos_teste_tmp_123_ab', true],
+  ['pedidos_teste_tmp_', false],
+  ['pedidos_teste2', false],
+  ['x_pedidos_teste_tmp_1', false],
+])('com NODE_ENV=test, o banco %s é aceito: %s', (database, aceito) => {
+  const carregar = () => loadEnv({ ...base, NODE_ENV: 'test', PGDATABASE: database });
+  if (aceito) expect(carregar().db.database).toBe(database);
+  else expect(carregar).toThrow('PGDATABASE');
+});

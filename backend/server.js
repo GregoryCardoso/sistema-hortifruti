@@ -11,6 +11,7 @@ function loadEnvOrExit() {
 
 const env = loadEnvOrExit();
 const { createPool } = require('./src/config/database');
+const { AVISO_PENDENTES, migracoesPendentes } = require('./src/config/migrar');
 const { createApp } = require('./src/app');
 const { checkHealth } = require('./src/services/healthService');
 
@@ -27,15 +28,22 @@ const server = app.listen(env.port, env.host, (err) => {
     process.exit(1);
   }
   console.log(`Sistema no ar em http://localhost:${env.port}`);
-  warnIfDatabaseIsDown();
+  checkDatabase();
 });
 
-// Banco fora do ar não impede o início: o /api/health avisa e a conexão volta sozinha.
-async function warnIfDatabaseIsDown() {
+// Só avisa. Banco fora do ar não impede o início: o /api/health avisa e a conexão volta sozinha.
+// Migrar é sempre por comando: ligar o servidor nunca altera o banco.
+async function checkDatabase() {
   try {
     await checkHealth(pool, { now: () => new Date() });
   } catch (err) {
     console.warn(`Aviso: o banco não respondeu (${err.cause.code || err.cause.message}). Para ligar, rode "npm run banco".`);
+    return;
+  }
+  try {
+    if ((await migracoesPendentes(pool)).length > 0) console.warn(`Aviso: ${AVISO_PENDENTES}`);
+  } catch (err) {
+    console.warn(`Aviso: não foi possível conferir as migrações (${err.code || err.message}).`);
   }
 }
 

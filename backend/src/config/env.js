@@ -2,6 +2,11 @@ const path = require('path');
 const dotenv = require('dotenv');
 
 const TEST_DATABASE = 'pedidos_teste';
+const TEMP_TEST_DATABASE = /^pedidos_teste_tmp_\w+$/;
+
+function isTestDatabase(name) {
+  return name === TEST_DATABASE || TEMP_TEST_DATABASE.test(name);
+}
 
 // O .env fica na raiz do projeto. Variável já definida no ambiente tem prioridade.
 dotenv.config({ path: path.join(__dirname, '..', '..', '..', '.env'), quiet: true });
@@ -39,7 +44,7 @@ function parseHost(source) {
 function loadEnv(source = process.env) {
   const database = required(source, 'PGDATABASE').trim();
   // Trava: teste nunca encosta no banco de desenvolvimento.
-  if (source.NODE_ENV === 'test' && database !== TEST_DATABASE) {
+  if (source.NODE_ENV === 'test' && !isTestDatabase(database)) {
     throw new Error(`Nos testes, a variável PGDATABASE precisa ser ${TEST_DATABASE}.`);
   }
 
@@ -56,4 +61,4 @@ function loadEnv(source = process.env) {
   });
 }
 
-module.exports = Object.freeze({ ...loadEnv(), loadEnv });
+module.exports = Object.freeze({ ...loadEnv(), loadEnv, isTestDatabase });
