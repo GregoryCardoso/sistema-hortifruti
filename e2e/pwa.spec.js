@@ -1,9 +1,10 @@
 const { test, expect } = require('@playwright/test');
 const {
-  ANA_NA_TELA, TEXTOS, abrirServidor, entrarComoAna, publicarVersao, esperarApp, situacao, botaoTentar, aviso,
+  TEXTOS, anaDentro, abrirServidor, entrarComoAna, publicarVersao, esperarApp, situacao, faixa, botaoTentar, aviso,
 } = require('./helpers');
+const { MENUS, item, estaNaTela } = require('./telas');
 
-// Cada teste tem o próprio servidor e a própria cópia do build. Ana já está dentro: a tela é a mesma da abertura do app.
+// Cada teste tem o próprio servidor e a própria cópia do build. Ana já está dentro: o app abre em Hoje.
 let servidor;
 test.beforeEach(async ({ context }) => {
   servidor = await abrirServidor();
@@ -24,7 +25,7 @@ const voltarParaFrente = (page) => page.evaluate(() => document.dispatchEvent(ne
 
 async function abrir(page, url = servidor.url) {
   await page.goto(url);
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  await anaDentro(page);
   await esperarApp(page);
 }
 
@@ -43,8 +44,10 @@ test('depois da primeira abertura, abre com o servidor desligado e se recupera',
   await servidor.desligar();
 
   await page.reload();
-  await expect(situacao(page)).toHaveText(TEXTOS.semInternet);
-  // O endereço com parâmetro abre a mesma tela guardada.
+  await anaDentro(page);
+  await expect(faixa(page)).toContainText(TEXTOS.semInternet);
+  // O endereço com parâmetro abre a mesma tela guardada. Sem saber quem entrou, o aviso ocupa a tela inteira.
+  await page.evaluate(() => localStorage.clear());
   await page.goto(`${servidor.url}/?id=5`);
   await expect(situacao(page)).toHaveText(TEXTOS.semInternet);
   const fonte = await page.evaluate(async () => {
@@ -55,7 +58,8 @@ test('depois da primeira abertura, abre com o servidor desligado e se recupera',
 
   await servidor.religar();
   await botaoTentar(page).tap();
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  await anaDentro(page);
+  await expect(faixa(page)).toHaveCount(0);
 });
 
 test('com o celular em modo sem internet, abre e mostra "Sem conexão"', async ({ page, context }) => {
@@ -64,18 +68,19 @@ test('com o celular em modo sem internet, abre e mostra "Sem conexão"', async (
   await page.close();
   const outra = await context.newPage();
   await outra.goto(servidor.url);
-  await expect(situacao(outra)).toHaveText(TEXTOS.semInternet);
+  await anaDentro(outra);
+  await expect(faixa(outra)).toContainText(TEXTOS.semInternet);
 });
 
 test('depois de usar o app, nenhum cache contém endereço de /api', async ({ page }) => {
   await abrir(page);
   await page.reload();
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  await anaDentro(page);
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   await page.evaluate(() => Promise.all(['/api/nao-existe', '/api/health', '/api/sessao'].map((url) => fetch(url))));
   await servidor.desligar();
   await page.reload();
-  await expect(situacao(page)).toHaveText(TEXTOS.semInternet);
+  await expect(faixa(page)).toContainText(TEXTOS.semInternet);
 
   const enderecos = await page.evaluate(async () => {
     const nomes = await window.caches.keys();
@@ -107,13 +112,35 @@ test('versão nova: avisa sem recarregar, troca ao tocar e apaga o cache antigo'
   page.on('load', () => (recargas += 1));
   await atualizar.tap();
   await expect(page.locator('html')).toHaveAttribute('data-versao', 'nova');
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  await anaDentro(page);
   await expect(aviso(page)).toHaveCount(0);
   await expect.poll(async () => (await caches(page)).length).toBe(2);
   const depois = await caches(page);
   expect(depois).toContain('de-outro-app');
   expect(depois).not.toContain(cacheAntigo);
   expect(recargas).toBe(1);
+});
+
+test('versão nova publicada com a antiga aberta: o menu continua funcionando, sem recarregar nem misturar versões', async ({ page }) => {
+  await abrir(page);
+  // Aberta de novo, já pelo service worker.
+  await page.reload();
+  await anaDentro(page);
+  await esperarApp(page);
+  const falhas = [];
+  page.on('response', (res) => res.status() >= 400 && falhas.push(res.url()));
+  await marcar(page);
+  publicarVersao(servidor.pasta, 'nova');
+  await voltarParaFrente(page);
+  await expect(aviso(page)).toBeVisible();
+  for (const tela of [...MENUS.funcionario].reverse()) {
+    await item(page, tela[0]).tap();
+    await estaNaTela(page, 'funcionario', tela);
+  }
+  expect(await marcada(page)).toBe(true);
+  expect(await versaoNaTela(page)).toBeNull();
+  await expect(aviso(page)).toBeVisible();
+  expect(falhas).toEqual([]);
 });
 
 test('quem não toca em "Atualizar" recebe a versão nova ao fechar e abrir', async ({ page, context }) => {
@@ -191,7 +218,8 @@ for (const [nome, falhar] of [
     // A versão antiga ainda abre, até sem internet.
     await servidor.desligar();
     await page.reload();
-    await expect(situacao(page)).toHaveText(TEXTOS.semInternet);
+    await anaDentro(page);
+    await expect(faixa(page)).toContainText(TEXTOS.semInternet);
     expect(await versaoNaTela(page)).toBeNull();
 
     // Quando a rede volta, a próxima tentativa baixa tudo.

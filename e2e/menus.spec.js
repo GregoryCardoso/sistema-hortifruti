@@ -1,0 +1,287 @@
+// Fatia 0.4, critérios 10 a 18: o menu de cada perfil, telas alheias, tamanhos, foco, histórico e o endereço para voltar.
+const { test, expect } = require('@playwright/test');
+const { abrirServidor, conferirTamanhos, esperarApp, quemEntrou } = require('./helpers');
+const { abrirContas, entrar, estaDentro, estaFora } = require('./contas');
+const { MENUS, DENTRO_DE_MAIS, telasDe, alheiasA, inicioDe, menu, item, titulo, estaNaTela, estaNoInicio, anotarQuadros } = require('./telas');
+
+const PAPEIS = Object.keys(MENUS);
+const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
+const CONTA = ['Conta', '/conta/'];
+
+let contas;
+let servidor;
+const pessoas = {};
+test.beforeAll(async () => {
+  contas = await abrirContas();
+  servidor = await abrirServidor({ pool: contas.banco.pool });
+  for (const papel of PAPEIS) {
+    pessoas[papel] = papel === 'admin' ? { ...contas.admin, caminho: await contas.novoLinkDoAdmin() } : await contas.convidar(`Pessoa ${papel}`, papel);
+    await contas.criarPelaApi(servidor.url, pessoas[papel]);
+  }
+});
+// O servidor é o mesmo para o arquivo todo.
+test.afterEach(() => {
+  servidor.antes = null;
+});
+test.afterAll(async () => {
+  await servidor?.fechar();
+  await contas?.banco.apagar();
+});
+// Entra direto pela API, para o teste começar já dentro.
+const comoPapel = (context, papel) => contas.entrarPelaApi(context, servidor.url, pessoas[papel]);
+
+for (const papel of PAPEIS) {
+  test(`10, 12, 14 a 16: ${papel} percorre todas as telas pelo menu, sem recarregar e sem erro`, async ({ page, context }) => {
+    await comoPapel(context, papel);
+    const erros = [];
+    page.on('pageerror', (err) => erros.push(err.message));
+    page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
+    page.on('requestfailed', (req) => erros.push(`falhou ${req.url()}`));
+    await page.goto(servidor.url);
+    await estaNoInicio(page, papel);
+    // Na primeira abertura, o foco fica onde o navegador põe.
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.evaluate(() => (window.semRecarregar = true));
+
+    const conferir = async (tela, ativo) => {
+      const [nome] = tela;
+      await estaNaTela(page, papel, tela);
+      await expect(page).toHaveTitle(`${nome} | Pedidos`);
+      await expect(titulo(page)).toBeFocused();
+      const marcados = await menu(page).getByRole('link').evaluateAll((links) => links.filter((a) => a.ariaCurrent).map((a) => [a.innerText.trim(), a.getAttribute('aria-current')]));
+      expect(marcados).toEqual(ativo);
+      if (tela !== CONTA) await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+      expect(await page.evaluate(() => window.semRecarregar)).toBe(true);
+    };
+
+    // O primeiro item é a tela atual: começa pelo segundo e termina nele.
+    const [primeiro, ...outros] = MENUS[papel];
+    for (const tela of [...outros, primeiro]) {
+      await item(page, tela[0]).tap();
+      await conferir(tela, [[tela[0], 'page']]);
+      if (tela[0] !== 'Mais') await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
+    }
+    if (papel === 'admin') {
+      await item(page, 'Mais').tap();
+      const links = page.getByRole('main').getByRole('link');
+      await expect(links).toHaveText(DENTRO_DE_MAIS.map(([nome]) => nome));
+      for (const tela of DENTRO_DE_MAIS) {
+        await page.getByRole('main').getByRole('link', { name: tela[0], exact: true }).tap();
+        await conferir(tela, [['Mais', 'true']]);
+        await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
+        await page.getByRole('link', { name: 'Voltar', exact: true }).tap();
+        await conferir(['Mais', '/equipe/mais/'], [['Mais', 'page']]);
+      }
+    }
+    await page.getByRole('link', { name: 'Conta', exact: true }).tap();
+    await conferir(CONTA, []);
+    expect(erros).toEqual([]);
+  });
+
+  test(`11: ${papel} abre pelo endereço as telas dos outros e não vê nenhum quadro delas`, async ({ page, context }) => {
+    await comoPapel(context, papel);
+    const vistos = await anotarQuadros(context);
+    await page.goto(servidor.url);
+    await estaNoInicio(page, papel);
+    // Dá tempo de o último quadro ser anotado.
+    const inicio = await page.evaluate(() => document.body.innerText);
+    await expect.poll(() => vistos.at(-1)).toBe(inicio);
+    const alheias = alheiasA(papel);
+    expect(alheias).toHaveLength({ cliente: 13, funcionario: 13, admin: 5 }[papel]);
+    for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
+      vistos.length = 0;
+      await page.goto(servidor.url + caminho);
+      await estaNoInicio(page, papel);
+      await expect.poll(() => vistos.at(-1)).toBe(inicio);
+      // Só estes três quadros podem existir: nada, "Verificando" e a própria tela inicial.
+      const estranhos = vistos.filter((texto) => texto.trim() !== '' && texto !== inicio && !/^Pedidos\s+Pedidos e entregas de hortifruti\s+Verificando o sistema\.\.\.$/.test(texto.trim()));
+      expect([caminho, estranhos]).toEqual([caminho, []]);
+      // `replace`: a tela alheia não fica no histórico.
+      await page.goBack();
+      await expect(page).not.toHaveURL((url) => url.pathname === caminho.split('?')[0]);
+      await page.goForward();
+    }
+  });
+
+  test(`13: ${papel}: tamanhos, menu sempre à vista e letra em 200% em todas as telas`, async ({ page, context }) => {
+    await comoPapel(context, papel);
+    for (const tela of [...telasDe(papel), CONTA]) {
+      await page.goto(servidor.url + tela[1]);
+      await estaNaTela(page, papel, tela);
+      await conferirTamanhos(page, { semRolar: tela[0] !== 'Mais' });
+      expect([tela[0], await problemasDaMoldura(page)]).toEqual([tela[0], []]);
+      await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+      expect([tela[0], await problemasDaMoldura(page)]).toEqual([tela[0], []]);
+    }
+  });
+}
+
+// Nada de rolagem lateral, texto cortado ou menu por cima do conteúdo, no começo e no fim da página.
+const problemasDaMoldura = (page) =>
+  page.evaluate(async () => {
+    const problemas = [];
+    const raiz = document.documentElement;
+    const nav = document.querySelector('nav');
+    const conferirMenu = (quando) => {
+      const { bottom, top } = nav.getBoundingClientRect();
+      if (Math.abs(bottom - innerHeight) > 1 || top < 0) problemas.push(`menu fora do lugar ${quando}: ${top} a ${bottom}`);
+    };
+    if (raiz.scrollWidth > innerWidth) problemas.push(`rolagem lateral: ${raiz.scrollWidth}`);
+    for (const el of document.querySelectorAll('h1, a, p, button')) {
+      const texto = document.createRange();
+      texto.selectNodeContents(el);
+      const caixa = el.getBoundingClientRect();
+      for (const { left, right } of texto.getClientRects()) {
+        if (left < Math.max(0, caixa.left) - 1 || right > Math.min(innerWidth, caixa.right) + 1) problemas.push(`cortado: ${el.innerText}`);
+      }
+    }
+    scrollTo(0, 0);
+    conferirMenu('no começo');
+    scrollTo(0, raiz.scrollHeight);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    conferirMenu('no fim');
+    const ultimo = [...document.querySelectorAll('main *')].reduce((max, el) => Math.max(max, el.getBoundingClientRect().bottom), 0);
+    if (ultimo > nav.getBoundingClientRect().top + 1) problemas.push('o menu cobre o fim do conteúdo');
+    scrollTo(0, 0);
+    return problemas;
+  });
+
+test('14: o item ativo se distingue sem cores: negrito, traço em cima e claro sobre escuro', async ({ page, context }) => {
+  await comoPapel(context, 'admin');
+  await page.goto(`${servidor.url}/equipe/coleta/`);
+  await estaNaTela(page, 'admin', ['Coleta', '/equipe/coleta/']);
+  const estilos = await menu(page).getByRole('link').evaluateAll((links) => {
+    const luz = (cor) => {
+      const [r, g, b] = cor.match(/[\d.]+/g).slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const verde = getComputedStyle(document.querySelector('nav')).backgroundColor;
+    return links.map((a) => {
+      const e = getComputedStyle(a);
+      const transparente = (cor) => cor === 'rgba(0, 0, 0, 0)';
+      const fundo = luz(transparente(e.backgroundColor) ? verde : e.backgroundColor);
+      const contraste = (x, y) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      return {
+        nome: a.innerText.trim(), peso: Number(e.fontWeight), traco: !transparente(e.borderTopColor) && parseFloat(e.borderTopWidth) >= 3,
+        contrasteDoTexto: contraste(luz(e.color), fundo), contrasteComOMenu: contraste(fundo, luz(verde)),
+      };
+    });
+  });
+  const ativo = estilos.find((e) => e.nome === 'Coleta');
+  expect(ativo.traco).toBe(true);
+  expect(ativo.contrasteComOMenu).toBeGreaterThan(3);
+  for (const e of estilos) {
+    expect(e.contrasteDoTexto).toBeGreaterThan(4.5);
+    if (e !== ativo) expect([e.traco, e.peso < ativo.peso, e.contrasteComOMenu]).toEqual([false, true, 1]);
+  }
+});
+
+test('15: voltar leva à tela anterior e, da inicial, sai do app sem passar por / nem /entrar', async ({ page }) => {
+  const passou = [];
+  await page.goto(servidor.url);
+  await estaFora(page);
+  await entrar(page, pessoas.cliente.telefone);
+  await estaDentro(page, pessoas.cliente);
+  await item(page, 'Notas').tap();
+  await estaNaTela(page, 'cliente', ['Notas', '/cliente/notas/']);
+  await item(page, 'Catálogo').tap();
+  await estaNaTela(page, 'cliente', ['Catálogo', '/cliente/catalogo/']);
+  page.on('framenavigated', (frame) => frame.url() !== passou.at(-1) && passou.push(frame.url()));
+  await page.goBack();
+  await estaNaTela(page, 'cliente', ['Notas', '/cliente/notas/']);
+  await expect(titulo(page)).toBeFocused();
+  await page.goBack();
+  await estaNoInicio(page, 'cliente');
+  await page.goBack();
+  expect(page.url()).toBe('about:blank');
+  expect(passou).toEqual([`${servidor.url}/cliente/notas/`, `${servidor.url}/cliente/inicio/`, 'about:blank']);
+});
+
+test('17: sem sessão, volta para o endereço pedido depois de entrar; outro perfil vai para a própria tela inicial', async ({ page, browser }) => {
+  await page.goto(`${servidor.url}/cliente/notas/?id=5`);
+  await expect(titulo(page)).toHaveText('Entrar');
+  await expect(page).toHaveURL(`${servidor.url}/entrar/?voltar=%2Fcliente%2Fnotas%2F%3Fid%3D5`);
+  await conferirTamanhos(page);
+  // Errar a senha não perde o endereço.
+  await entrar(page, pessoas.cliente.telefone, 'senha errada');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Telefone ou senha errados.');
+  await entrar(page, pessoas.cliente.telefone);
+  await expect(page).toHaveURL(`${servidor.url}/cliente/notas/?id=5`);
+  await estaNaTela(page, 'cliente', ['Notas', '/cliente/notas/']);
+
+  for (const papel of ['funcionario', 'admin']) {
+    const outro = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    const vistos = await anotarQuadros(outro);
+    const celular = await outro.newPage();
+    await celular.goto(`${servidor.url}/cliente/catalogo/?id=5`);
+    await expect(titulo(celular)).toHaveText('Entrar');
+    await entrar(celular, pessoas[papel].telefone);
+    await estaDentro(celular, pessoas[papel]);
+    expect(vistos.join('\n')).not.toMatch(/Catálogo|Início/);
+    await outro.close();
+  }
+});
+
+const MALICIOSOS = [
+  '//site.exemplo', '//site.exemplo/cliente/notas/', '/\\site.exemplo', '/\\site.exemplo/cliente/notas/', '\\\\site.exemplo', 'https://site.exemplo/cliente/notas/',
+  'https:site.exemplo', 'javascript:document.title="invadido"', 'java\nscript:document.title="invadido"', 'data:text/html,x', '/cliente/../entrar/', '/cliente/%2e%2e/api/sessao',
+  '/api/sessao', '/entrar/?voltar=//site.exemplo', '/convite/#x', '\t//site.exemplo', 'http://', '/cliente/nada/', '%', 'http://usuario@site.exemplo/cliente/notas/',
+];
+test('18: endereço malicioso em ?voltar nunca sai do sistema', async ({ page, context }) => {
+  const fora = [];
+  await context.route((url) => url.origin !== servidor.url, (route) => {
+    fora.push(route.request().url());
+    return route.abort();
+  });
+  page.on('framenavigated', (frame) => new URL(frame.url()).origin !== servidor.url && fora.push(frame.url()));
+  page.on('dialog', (dialogo) => fora.push(dialogo.message()));
+  // Entrando.
+  for (const texto of ['//site.exemplo/cliente/notas/', 'javascript:document.title="invadido"', '/cliente/../entrar/']) {
+    await context.clearCookies();
+    await page.goto(`${servidor.url}/entrar/?voltar=${encodeURIComponent(texto)}`);
+    await entrar(page, pessoas.cliente.telefone);
+    await estaDentro(page, pessoas.cliente);
+  }
+  // Já dentro.
+  for (const texto of MALICIOSOS) {
+    await page.goto(`${servidor.url}/entrar/?voltar=${encodeURIComponent(texto)}`);
+    await estaDentro(page, pessoas.cliente);
+    await expect(page).toHaveTitle('Início | Pedidos');
+  }
+  // Repetido: vale o primeiro.
+  await page.goto(`${servidor.url}/entrar/?voltar=/cliente/notas/&voltar=//site.exemplo`);
+  await estaNaTela(page, 'cliente', ['Notas', '/cliente/notas/']);
+  await page.goto(`${servidor.url}/entrar/?voltar=//site.exemplo&voltar=/cliente/notas/`);
+  await estaDentro(page, pessoas.cliente);
+  expect(fora).toEqual([]);
+});
+
+test('11 e 21: papel adulterado no aparelho mostra só telas vazias, e a resposta do servidor corrige', async ({ page, context }) => {
+  await comoPapel(context, 'cliente');
+  await page.goto(servidor.url);
+  await estaDentro(page, pessoas.cliente);
+  await esperarApp(page);
+  await context.setOffline(true);
+  await page.evaluate(() => {
+    const guardado = JSON.parse(localStorage.getItem('quem-entrou'));
+    guardado.usuario.papel = 'admin';
+    localStorage.setItem('quem-entrou', JSON.stringify(guardado));
+  });
+  await page.goto(`${servidor.url}/equipe/mais/financeiro/`);
+  await estaNaTela(page, 'admin', ['Financeiro', '/equipe/mais/financeiro/']);
+  await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
+  // Ao reconectar, o app consulta sozinho. A resposta fica presa para a tela continuar adulterada.
+  const presas = [];
+  servidor.antes = (req, res) => req.method === 'GET' && req.url === '/api/sessao' && presas.push([req, res]) > 0;
+  await context.setOffline(false);
+  await expect.poll(() => presas.length).toBe(1);
+  // A API recusa, mesmo com o menu de admin na tela.
+  const recusado = await page.evaluate(async () => (await fetch('/api/convites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status);
+  expect(recusado).toBe(403);
+  await estaNaTela(page, 'admin', ['Financeiro', '/equipe/mais/financeiro/']);
+  servidor.antes = null;
+  servidor.responder(...presas[0]);
+  await estaNoInicio(page, 'cliente');
+  expect((await quemEntrou(page)).usuario.papel).toBe('cliente');
+  expect(inicioDe('cliente')[1]).toBe('/cliente/inicio/');
+});

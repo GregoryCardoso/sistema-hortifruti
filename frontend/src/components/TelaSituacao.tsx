@@ -4,7 +4,7 @@ import CaixaHortifruti from '@/components/CaixaHortifruti';
 import { semResposta } from '@/services/api';
 import styles from './TelaSituacao.module.css';
 
-export type Situacao = { texto: ReactNode; Icone: LucideIcon; cor: 'neutro' | 'erro' | 'alerta' | 'folha'; gira?: boolean };
+export type Situacao = { texto: ReactNode; Icone: LucideIcon; cor: 'neutro' | 'erro' | 'alerta'; gira?: boolean };
 
 export const VERIFICANDO: Situacao = { texto: 'Verificando o sistema...', Icone: LoaderCircle, cor: 'neutro', gira: true };
 const FORA_DO_AR: Situacao = {
@@ -22,14 +22,13 @@ export function situacaoDoErro(error: Error): Situacao {
   return semResposta(error) ? SEM_INTERNET : FORA_DO_AR;
 }
 
-type Props = { titulo?: string; resumo?: string; situacao: Situacao; cheia?: boolean; children?: ReactNode };
+type Props = { titulo?: string; resumo?: string; situacao: Situacao; children?: ReactNode };
 
 // Tela sem formulário: nome, caixa, uma situação escrita e a ação embaixo.
 export default function TelaSituacao({
   titulo = 'Pedidos',
   resumo = 'Pedidos e entregas de hortifruti',
   situacao: { texto, Icone, cor, gira },
-  cheia = false,
   children,
 }: Props) {
   return (
@@ -39,7 +38,7 @@ export default function TelaSituacao({
           <h1 className={styles.nome}>{titulo}</h1>
           {resumo && <p className={styles.resumo}>{resumo}</p>}
         </div>
-        <CaixaHortifruti cheia={cheia} />
+        <CaixaHortifruti cheia={false} />
       </header>
 
       <div className={styles.situacao} aria-live="polite">

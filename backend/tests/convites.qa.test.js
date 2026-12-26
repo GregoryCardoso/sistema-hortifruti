@@ -1,4 +1,4 @@
-// Fatia 0.3 pela API e direto no banco: critérios 12 a 19, sobre convites, permissões e origem. O que acesso.test.js já prova não se repete aqui.
+// Fatia 0.3 pela API e direto no banco: critérios 12 a 19, sobre convites, permissões e origem. No fim, a RN52, da 0.4. O que acesso.test.js já prova não se repete aqui.
 const request = require('supertest');
 const { lerComo } = require('../src/config/transacao');
 const { criarBanco } = require('./bancoTemporario');
@@ -167,4 +167,103 @@ test('19: sem Origin, com "null" ou de outro endereço, nenhuma das seis escrita
     }
   }
   expect(await foto()).toEqual(antes);
+});
+
+describe('RN52: cliente desativado', () => {
+  const ligarCliente = ({ clienteId }, ativo) => sql('update clientes set ativo = $2 where id = $1', [clienteId, ativo]);
+  const abrir = (convite) => sistema.navegador().chamar('post', '/convites/abrir', { token: tokenDe(convite) });
+  // Tudo que o acesso grava.
+  const foto = () => sql(`select 'c' t, to_jsonb(c) l from convites c union all select 's', to_jsonb(s) from sessoes s
+    union all select 'p', to_jsonb(p) from perfis p union all select 'k', to_jsonb(k) from credenciais k order by 1, 2`);
+  let admin;
+  let joao;
+  let maria;
+  beforeEach(async () => {
+    admin = await sistema.admin();
+    joao = await sistema.comoCliente('João', '10900000004');
+    maria = await sistema.comoCliente('Maria', '10900000005');
+  });
+
+  test('derruba na chamada seguinte também nas rotas com permissão e no banco, em todos os aparelhos, e só desse cliente', async () => {
+    const deJoao = [await sistema.dentro(joao), await sistema.dentro({ ...joao, nome: 'Rita', telefone: '10900000006' }), sistema.navegador()];
+    await deJoao[2].entrar(joao.telefone);
+    const outros = [await sistema.dentro(maria), await sistema.dentro(FUNCIONARIO), admin];
+    const tentar = (aparelho) => aparelho.chamar('post', '/convites', {});
+    const clientesLidos = async (telefone) =>
+      (await lerComo(banco.pool, await sistema.idDe(telefone), (db) => db.query('select nome from clientes'))).rowCount;
+    expect((await Promise.all(deJoao.map(tentar))).map((r) => r.status)).toEqual([403, 403, 403]);
+
+    await ligarCliente(joao, false);
+    expect((await Promise.all(deJoao.map(tentar))).map(codigo)).toEqual(Array(3).fill([401, 'SEM_SESSAO']));
+    expect((await Promise.all(outros.map(tentar))).map((r) => r.status)).toEqual([403, 403, 400]);
+    expect(await Promise.all([joao, maria, FUNCIONARIO].map((p) => clientesLidos(p.telefone)))).toEqual([0, 1, 2]);
+
+    await ligarCliente(joao, true);
+    expect((await Promise.all(deJoao.map(tentar))).map((r) => r.status)).toEqual([403, 403, 403]);
+    expect(await clientesLidos(joao.telefone)).toBe(1);
+  });
+
+  test('desativado, nada é gravado: nem ao consultar, entrar, abrir e usar links, nem ao gerar', async () => {
+    const aparelho = await sistema.dentro(joao);
+    const senhaNova = (await novoLinkPara(admin, joao.telefone)).body.data;
+    await aparelho.entrar(joao.telefone);
+    const pessoaNova = await sistema.convidar({ ...joao, nome: 'Novo', telefone: '10900000007' });
+    await ligarCliente(joao, false);
+    // Dois dias depois, a consulta renovaria a sessão de quem pode entrar.
+    relogio.agora += 2 * DIA;
+    const antes = await foto();
+
+    for (const convite of [senhaNova, pessoaNova]) {
+      expect(codigo(await abrir(convite))).toEqual([410, 'CONVITE_INVALIDO']);
+      const usos = await Promise.all(Array.from({ length: 3 }, () => sistema.navegador().usar(convite)));
+      expect(usos.map(codigo)).toEqual(Array(3).fill([410, 'CONVITE_INVALIDO']));
+    }
+    expect(codigo(await admin.chamar('post', '/convites', { ...joao, telefone: '10900000008' }))).toEqual([409, 'CLIENTE_INATIVO']);
+    expect(codigo(await novoLinkPara(admin, joao.telefone))).toEqual([409, 'PERFIL_INATIVO']);
+    const certa = await sistema.navegador().entrar(joao.telefone);
+    const errada = await sistema.navegador().entrar(joao.telefone, 'senha errada');
+    expect([certa.status, certa.body]).toEqual([401, errada.body]);
+    expect(await aparelho.quem()).toBeNull();
+    // O aparelho perdeu o cookie: depois de reativar, entra de novo com a mesma senha.
+    expect(aparelho.cookies.sessao).toBeUndefined();
+    expect(await foto()).toEqual(antes);
+
+    await ligarCliente(joao, true);
+    expect(await aparelho.quem()).toBeNull();
+    expect((await aparelho.entrar(joao.telefone)).status).toBe(200);
+    expect((await abrir(senhaNova)).body.data.trocaDeSenha).toBe(true);
+    expect((await sistema.navegador().usar(pessoaNova)).status).toBe(200);
+  });
+
+  test('o prazo do convite e da sessão continua correndo com o cliente desativado', async () => {
+    const aparelho = await sistema.dentro(joao);
+    const convite = await sistema.convidar({ ...joao, nome: 'Novo', telefone: '10900000007' });
+    await ligarCliente(joao, false);
+    relogio.agora += 7 * DIA;
+    await ligarCliente(joao, true);
+    expect(codigo(await abrir(convite))).toEqual([410, 'CONVITE_INVALIDO']);
+    await ligarCliente(joao, false);
+    relogio.agora += 23 * DIA;
+    await ligarCliente(joao, true);
+    expect(codigo(await aparelho.chamar('post', '/convites', {}))).toEqual([401, 'SEM_SESSAO']);
+  });
+
+  test('convite de outro cliente e da equipe continua valendo', async () => {
+    const convites = [await sistema.convidar(maria), await sistema.convidar(FUNCIONARIO)];
+    await ligarCliente(joao, false);
+    for (const convite of convites) expect((await sistema.navegador().usar(convite)).status).toBe(200);
+    expect((await admin.chamar('post', '/convites', { ...maria, telefone: '10900000009' })).status).toBe(201);
+  });
+
+  test('desativado enquanto várias pessoas entram e usam o link: nenhuma sessão vale, e reativar devolve', async () => {
+    await sistema.dentro(joao);
+    const convite = await sistema.convidar({ ...joao, nome: 'Novo', telefone: '10900000007' });
+    const aparelhos = Array.from({ length: 5 }, () => sistema.navegador());
+    const trabalhos = aparelhos.map((a, i) => (i === 0 ? a.usar(convite) : a.entrar(joao.telefone)));
+    await ligarCliente(joao, false);
+    for (const res of await Promise.all(trabalhos)) expect([200, 401, 410]).toContain(res.status);
+    for (const aparelho of aparelhos) expect(codigo(await aparelho.chamar('post', '/convites', {}))).toEqual([401, 'SEM_SESSAO']);
+    await ligarCliente(joao, true);
+    expect((await sistema.navegador().entrar(joao.telefone)).status).toBe(200);
+  });
 });

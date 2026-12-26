@@ -1,9 +1,9 @@
 // Fatia 0.3 no navegador: os três papéis de ponta a ponta, todos os estados das telas, toque duplo, sem internet e o caminho do token.
 const { test, expect } = require('@playwright/test');
-const { TEXTOS, abrirServidor, conferirTamanhos, esperarApp, situacao, botaoTentar } = require('./helpers');
+const { TEXTOS, abrirServidor, conferirTamanhos, esperarApp, situacao, faixa, quemEntrou, botaoTentar } = require('./helpers');
 const {
-  SENHA, abrirContas, telefoneNaTela, campoSenha, botaoEntrar, botaoSalvar, botaoSair, estaDentro, estaFora, voltarParaFrente,
-  criarSenha, entrar,
+  SENHA, abrirContas, telefoneNaTela, campoSenha, botaoEntrar, botaoSalvar, botaoSair, estaDentro, estaFora, abrirConta, sair,
+  voltarParaFrente, criarSenha, entrar,
 } = require('./contas');
 
 const INVALIDO = 'Este link não vale mais. Peça um novo para quem enviou.';
@@ -45,9 +45,10 @@ for (const papel of ['admin', 'funcionario', 'cliente']) {
     await campoSenha(page).fill(SENHA);
     await botaoSalvar(page).tap();
     await estaDentro(page, pessoa);
-    await expect(page).toHaveURL(`${servidor.url}/`);
     await conferirTamanhos(page);
 
+    await abrirConta(page, pessoa);
+    await conferirTamanhos(page);
     await botaoSair(page).tap();
     await estaFora(page);
     // Do jeito que a pessoa vê o próprio telefone.
@@ -58,6 +59,7 @@ for (const papel of ['admin', 'funcionario', 'cliente']) {
     // Quem já está dentro não vê a tela de entrar.
     await page.goto(`${servidor.url}/entrar/`);
     await estaDentro(page, pessoa);
+    await abrirConta(page, pessoa);
   });
 }
 
@@ -159,8 +161,7 @@ test('/convite: abrindo, usado, inválido, sem token e outro link na mesma aba',
   const pessoa = await contas.convidar('Caio', 'funcionario');
   await criarSenha(page, servidor.url, pessoa.caminho);
   await estaDentro(page, pessoa);
-  await botaoSair(page).tap();
-  await estaFora(page);
+  await sair(page, pessoa);
 
   for (const [caminho, texto] of [[pessoa.caminho, USADO], ['/convite/#inventado', INVALIDO], ['/convite/', INVALIDO]]) {
     await page.goto(servidor.url + caminho);
@@ -251,9 +252,13 @@ test('dois celulares usam o mesmo link ao mesmo tempo: um entra e o outro é avi
       await campoSenha(p).fill(SENHA);
     }
     await Promise.all(paginas.map((p) => botaoSalvar(p).tap()));
-    await Promise.all(paginas.map((p) => expect(situacao(p)).toHaveText(new RegExp(`^${pessoa.nome}Cliente$|^${USADO}$`))));
-    const textos = await Promise.all(paginas.map((p) => situacao(p).innerText()));
-    expect(textos.filter((t) => t === USADO)).toHaveLength(1);
+    const avisado = (p) => p.getByText(USADO);
+    await Promise.all(paginas.map((p) => expect(avisado(p).or(p.getByRole('heading', { name: 'Início' }))).toBeVisible()));
+    const avisados = await Promise.all(paginas.map((p) => avisado(p).count()));
+    expect([...avisados].sort()).toEqual([0, 1]);
+    const dentro = paginas[avisados.indexOf(0)];
+    await estaDentro(dentro, pessoa);
+    await abrirConta(dentro, pessoa);
     const { rows } = await contas.banco.pool.query(
       `select count(*)::int as perfis, (select count(*)::int from sessoes s where s.perfil_id = min(p.id::text)::uuid) as sessoes
        from perfis p where telefone = $1`, [pessoa.telefone]);
@@ -287,6 +292,7 @@ test('toque duplo e Enter repetido enviam uma vez só: criar senha, sair e entra
   await campoSenha(page).fill(SENHA);
   await repetir(botaoSalvar(page));
   await estaDentro(page, pessoa);
+  await abrirConta(page, pessoa);
   await repetir(botaoSair(page));
   await estaFora(page);
   await telefoneDigitado(page).fill(pessoa.telefone);
@@ -296,28 +302,30 @@ test('toque duplo e Enter repetido enviam uma vez só: criar senha, sair e entra
   expect([pedidosDe('POST', '/api/convites/usar'), pedidosDe('DELETE', '/api/sessao'), pedidosDe('POST', '/api/sessao')].map((l) => l.length)).toEqual([1, 1, 1]);
 });
 
-test('sair sem internet avisa e mantém dentro; reabrir sem internet mostra "Sem conexão", sem o nome', async ({ page, context }) => {
+test('sair sem internet avisa e mantém dentro; reabrir sem internet abre o menu e, com a internet de volta, dá para sair', async ({ page, context }) => {
   const pessoa = await contas.convidar('Júlia', 'cliente');
   await criarSenha(page, servidor.url, pessoa.caminho);
   await estaDentro(page, pessoa);
   await esperarApp(page);
   await context.setOffline(true);
+  await abrirConta(page, pessoa);
   await botaoSair(page).tap();
   await expect(alerta(page)).toHaveText('Não foi possível sair. Confira sua internet e tente de novo.');
-  await estaDentro(page, pessoa);
+  await expect(page.getByRole('main')).toContainText(pessoa.nome);
+  expect((await quemEntrou(page)).usuario.nome).toBe(pessoa.nome);
   await conferirTamanhos(page);
 
   await page.close();
   const outra = await context.newPage();
   await outra.goto(servidor.url);
-  await expect(situacao(outra)).toHaveText(TEXTOS.semInternet);
-  await expect(outra.getByText(pessoa.nome)).toHaveCount(0);
-  await conferirTamanhos(outra);
-  await context.setOffline(false);
-  await botaoTentar(outra).tap();
   await estaDentro(outra, pessoa);
-  await botaoSair(outra).tap();
-  await estaFora(outra);
+  await expect(faixa(outra)).toContainText(TEXTOS.semInternet);
+  await conferirTamanhos(outra);
+  // Reconectado, o app consulta sozinho.
+  await context.setOffline(false);
+  await expect(faixa(outra)).toHaveCount(0);
+  await sair(outra, pessoa);
+  expect(await quemEntrou(outra)).toBeNull();
 });
 
 test('sem internet, "Ir para Entrar" abre a tela de entrar guardada no aparelho', async ({ page, context }) => {
@@ -371,6 +379,7 @@ test('o token não sai do aparelho por endereço, Referer, histórico nem cache,
   page.on('console', (msg) => console_.push(msg.text()));
   await criarSenha(page, servidor.url, pessoa.caminho);
   await estaDentro(page, pessoa);
+  await abrirConta(page, pessoa);
 
   expect(pedidosDe('POST', '/api/convites/abrir').length).toBeGreaterThan(0);
   expect(JSON.stringify(servidor.pedidos)).not.toContain(token);
@@ -378,7 +387,8 @@ test('o token não sai do aparelho por endereço, Referer, histórico nem cache,
   expect(page.url()).not.toContain(token);
   const guardado = await page.evaluate(async () => {
     const nomes = await window.caches.keys();
-    const partes = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), JSON.stringify(history.state), document.cookie];
+    const { 'quem-entrou': quem, ...outros } = { ...localStorage };
+    const partes = [JSON.stringify(outros), JSON.stringify(await indexedDB.databases()), JSON.stringify({ ...sessionStorage }), JSON.stringify(history.state), document.cookie];
     let respostas = 0;
     for (const nome of nomes) {
       const cache = await window.caches.open(nome);
@@ -387,10 +397,14 @@ test('o token não sai do aparelho por endereço, Referer, histórico nem cache,
         partes.push(req.url, req.referrer, await (await cache.match(req)).text());
       }
     }
-    return { respostas, texto: partes.join('\n') };
+    return { respostas, quem: JSON.parse(quem), texto: partes.join('\n') };
   });
   expect(guardado.respostas).toBeGreaterThan(10);
-  for (const segredo of [token, SENHA, pessoa.nome, pessoa.telefone]) expect(guardado.texto).not.toContain(segredo);
+  const { rows: [{ id }] } = await contas.banco.pool.query('select id from perfis where telefone = $1', [pessoa.telefone]);
+  const sessao = (await page.context().cookies()).find((c) => c.name === 'sessao').value;
+  for (const segredo of [token, SENHA, sessao, pessoa.nome, pessoa.telefone, id]) expect(guardado.texto).not.toContain(segredo);
+  // Nome, id e papel ficam só aqui, e mais nada.
+  expect(guardado.quem).toEqual({ usuario: { id, nome: pessoa.nome, papel: 'cliente' }, em: expect.any(Number) });
   // O cookie da sessão não é visível para a página.
   expect((await page.context().cookies()).filter((c) => c.name === 'sessao')).toMatchObject([{ httpOnly: true, sameSite: 'Lax', secure: false, path: '/' }]);
   // Voltar não reabre o link.

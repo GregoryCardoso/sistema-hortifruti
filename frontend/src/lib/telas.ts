@@ -1,0 +1,77 @@
+import {
+  CalendarDays,
+  Carrot,
+  ClipboardList,
+  HandCoins,
+  House,
+  Menu,
+  ReceiptText,
+  ShoppingBasket,
+  Truck,
+  type LucideIcon,
+} from 'lucide-react';
+import type { Papel } from '@/types/api';
+
+export const MAIS = '/equipe/mais/';
+
+// `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela do menu que leva até ela.
+export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string };
+
+const CLIENTE: Papel[] = ['cliente'];
+const EQUIPE: Papel[] = ['admin', 'funcionario'];
+const FUNCIONARIO: Papel[] = ['funcionario'];
+const ADMIN: Papel[] = ['admin'];
+
+// Quem vê qual tela, na ordem dos menus. Tela fora daqui não abre para ninguém.
+// É só o que aparece: quem protege os dados é a API.
+export const TELAS: Tela[] = [
+  { caminho: '/cliente/inicio/', titulo: 'Início', papeis: CLIENTE, Icone: House },
+  { caminho: '/cliente/catalogo/', titulo: 'Catálogo', papeis: CLIENTE, Icone: Carrot },
+  { caminho: '/cliente/pedidos/', titulo: 'Pedidos', papeis: CLIENTE, Icone: ShoppingBasket },
+  { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
+  { caminho: '/equipe/hoje/', titulo: 'Hoje', papeis: EQUIPE, Icone: CalendarDays },
+  { caminho: '/equipe/coleta/', titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
+  { caminho: '/equipe/entregas/', titulo: 'Entregas', papeis: EQUIPE, Icone: Truck },
+  { caminho: '/equipe/notas/', titulo: 'Notas', papeis: ADMIN, Icone: ReceiptText },
+  { caminho: '/equipe/receber/', titulo: 'Receber', papeis: FUNCIONARIO, Icone: HandCoins },
+  { caminho: MAIS, titulo: 'Mais', papeis: ADMIN, Icone: Menu },
+  { caminho: '/equipe/mais/financeiro/', titulo: 'Financeiro', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: '/equipe/mais/produtos/', titulo: 'Produtos', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: '/equipe/mais/unidades/', titulo: 'Unidades', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: '/equipe/mais/precos/', titulo: 'Preços do dia', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: '/equipe/mais/clientes/', titulo: 'Clientes', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: '/equipe/mais/equipe/', titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: '/equipe/mais/configuracoes/', titulo: 'Configurações', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: '/conta/', titulo: 'Conta', papeis: ['admin', 'funcionario', 'cliente'] },
+];
+
+// Aceita o endereço com ou sem a barra do fim.
+export function telaDe(caminho: string): Tela | undefined {
+  const comBarra = caminho.endsWith('/') ? caminho : `${caminho}/`;
+  return TELAS.find((tela) => tela.caminho === comBarra);
+}
+
+export function podeVer(papel: Papel, tela: Tela | undefined): tela is Tela {
+  return tela !== undefined && tela.papeis.includes(papel);
+}
+
+export type ItemDoMenu = Tela & { Icone: LucideIcon };
+
+export function menuDe(papel: Papel): ItemDoMenu[] {
+  return TELAS.filter((tela): tela is ItemDoMenu => podeVer(papel, tela) && tela.Icone !== undefined);
+}
+
+export function telaInicial(papel: Papel): string {
+  return menuDe(papel)[0].caminho;
+}
+
+// `voltar` vem do endereço, que qualquer um pode montar. Só serve se for uma tela daqui; o resto vira `/`.
+export function destinoSeguro(texto: string | null): string {
+  try {
+    const url = new URL(texto ?? '', window.location.origin);
+    const tela = url.origin === window.location.origin ? telaDe(url.pathname) : undefined;
+    return tela ? `${tela.caminho}${url.search}` : '/';
+  } catch {
+    return '/';
+  }
+}

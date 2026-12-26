@@ -1,0 +1,55 @@
+// O que cada perfil vê, escrito de novo a partir da seção 5 do PROJETO.md, sem copiar o lib/telas.ts.
+const { expect } = require('@playwright/test');
+
+const MENUS = {
+  cliente: [['Início', '/cliente/inicio/'], ['Catálogo', '/cliente/catalogo/'], ['Pedidos', '/cliente/pedidos/'], ['Notas', '/cliente/notas/']],
+  admin: [['Hoje', '/equipe/hoje/'], ['Coleta', '/equipe/coleta/'], ['Entregas', '/equipe/entregas/'], ['Notas', '/equipe/notas/'], ['Mais', '/equipe/mais/']],
+  funcionario: [['Hoje', '/equipe/hoje/'], ['Coleta', '/equipe/coleta/'], ['Entregas', '/equipe/entregas/'], ['Receber', '/equipe/receber/']],
+};
+const DENTRO_DE_MAIS = [
+  ['Financeiro', '/equipe/mais/financeiro/'], ['Produtos', '/equipe/mais/produtos/'], ['Unidades', '/equipe/mais/unidades/'],
+  ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Equipe', '/equipe/mais/equipe/'],
+  ['Configurações', '/equipe/mais/configuracoes/'],
+];
+// Todas as telas de cada perfil, menos Conta, que é de todos.
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? DENTRO_DE_MAIS : [])];
+const alheiasA = (papel) => {
+  const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
+  const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
+  return [...new Set(todas)].filter((caminho) => !minhas.has(caminho));
+};
+const inicioDe = (papel) => MENUS[papel][0];
+
+const menu = (page) => page.getByRole('navigation', { name: 'Menu' });
+const item = (page, nome) => menu(page).getByRole('link', { name: nome, exact: true });
+const titulo = (page) => page.getByRole('heading', { level: 1 });
+const temMenu = (page, papel) => expect(menu(page).getByRole('link')).toHaveText(MENUS[papel].map(([nome]) => nome));
+
+// A tela aberta, com o título, o endereço e exatamente o menu do perfil.
+async function estaNaTela(page, papel, [nome, caminho]) {
+  await expect(titulo(page)).toHaveText(nome);
+  await expect(page).toHaveURL((url) => url.pathname === caminho);
+  await temMenu(page, papel);
+}
+const estaNoInicio = (page, papel) => estaNaTela(page, papel, inicioDe(papel));
+
+// Anota tudo que aparece a cada quadro desenhado, em todas as páginas do contexto.
+async function anotarQuadros(context) {
+  const vistos = [];
+  await context.exposeBinding('anotar', (_origem, texto) => void vistos.push(texto));
+  await context.addInitScript(() => {
+    let ultimo;
+    const olhar = () => {
+      const { body, documentElement } = document;
+      const texto = body && getComputedStyle(documentElement).visibility !== 'hidden' ? body.innerText : '';
+      if (texto !== ultimo) window.anotar((ultimo = texto));
+      requestAnimationFrame(olhar);
+    };
+    requestAnimationFrame(olhar);
+  });
+  return vistos;
+}
+
+module.exports = {
+  MENUS, DENTRO_DE_MAIS, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+};

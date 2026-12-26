@@ -27,6 +27,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   login.mockReset();
@@ -65,7 +67,7 @@ test('erro geral e erro de campo mantêm o que foi digitado', async () => {
   login.mockResolvedValueOnce(recusa({ code: 'TELEFONE_INVALIDO', message: 'Digite o telefone com DDD.', field: 'telefone' }, 400));
   enviar();
   await waitFor(() => expect(telefone()).toHaveAccessibleDescription('Digite o telefone com DDD.'));
-  expect(telefone()).toHaveFocus();
+  await waitFor(() => expect(telefone()).toHaveFocus());
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect([telefone().value, senha().value]).toEqual(['(10) 90000-0001', 'errada']);
 });
@@ -89,4 +91,35 @@ test('"Mostrar senha" mostra e esconde', () => {
   expect(senha().type).toBe('text');
   fireEvent.click(screen.getByRole('button', { name: 'Esconder senha' }));
   expect(senha().type).toBe('password');
+});
+
+test('volta para a tela pedida, só se for daqui', async () => {
+  window.history.replaceState(null, '', `/entrar/?voltar=${encodeURIComponent('/cliente/notas/?id=5')}&voltar=//site.com`);
+  login.mockResolvedValue(resposta({ success: true, data: { usuario: ANA } }));
+  abrir();
+  preencher();
+  enviar();
+  await waitFor(() => expect(abrirDoZero).toHaveBeenCalledWith('/cliente/notas/?id=5'));
+
+  cleanup();
+  sessao = ANA;
+  window.history.replaceState(null, '', '/entrar/?voltar=//site.com');
+  abrir();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+});
+
+test('esquece quem estava guardado antes de enviar, mesmo que a resposta se perca', async () => {
+  localStorage.setItem('quem-entrou', 'x');
+  login.mockImplementationOnce(async () => {
+    expect(localStorage.length).toBe(0);
+    localStorage.setItem('quem-entrou', 'de uma consulta durante o envio');
+    throw new TypeError('Failed to fetch');
+  });
+  // A consulta da abertura fica sem resposta.
+  sessao = new Promise(() => {});
+  abrir();
+  preencher();
+  enviar();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o sistema. Confira sua internet.');
+  expect(localStorage.length).toBe(0);
 });

@@ -1,5 +1,6 @@
 const { AppError, ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
 const { escrever } = require('../config/transacao');
+const { PAPEIS } = require('../lib/papeis');
 const { gerarHash, validarSenha } = require('../lib/senha');
 const { normalizarTelefone } = require('../lib/telefone');
 const { gerarToken, hashDoToken } = require('../lib/token');
@@ -11,7 +12,6 @@ const sessaoModel = require('../models/sessaoModel');
 const { abrirSessao, paraTela } = require('./sessaoService');
 
 const VALIDADE_MS = 7 * 24 * 60 * 60 * 1000;
-const PAPEIS = ['admin', 'funcionario', 'cliente'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const conviteUsado = () => new AppError(410, 'CONVITE_USADO', 'Este link já foi usado. Entre com seu telefone e senha.');
@@ -47,8 +47,12 @@ async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascar
 
   return escrever(pool, async (db) => {
     await perfilModel.travarTelefone(db, telefone);
-    if (clienteId && !(await clienteModel.existe(db, clienteId))) {
-      throw new NotFoundError('CLIENTE_NAO_ENCONTRADO', 'Cliente não encontrado.');
+    if (clienteId) {
+      const cliente = await clienteModel.buscar(db, clienteId);
+      if (!cliente) throw new NotFoundError('CLIENTE_NAO_ENCONTRADO', 'Cliente não encontrado.');
+      if (!cliente.ativo) {
+        throw new ConflictError('CLIENTE_INATIVO', 'Este cliente está desativado. Reative o cadastro para enviar o link.');
+      }
     }
     if (await perfilModel.buscarAcessoPorTelefone(db, telefone)) {
       throw new ConflictError('TELEFONE_JA_CADASTRADO', 'Este telefone já tem acesso. Gere um novo link de senha.');
@@ -105,7 +109,8 @@ function serveParaPerfil(convite, acesso) {
 async function buscarAberto(db, tokenHash, agora) {
   const convite = await conviteModel.buscarPorToken(db, tokenHash);
   if (convite?.usadoEm) throw conviteUsado();
-  if (!convite || convite.expiraEm <= agora) throw conviteInvalido();
+  // Com o cliente desativado o convite não é gasto: volta a valer se o cadastro for reativado no prazo.
+  if (!convite || convite.expiraEm <= agora || !convite.clienteAtivo) throw conviteInvalido();
   const acesso = await perfilModel.buscarAcessoPorTelefone(db, convite.telefone);
   if (!serveParaPerfil(convite, acesso)) throw conviteInvalido();
   return { convite, acesso };

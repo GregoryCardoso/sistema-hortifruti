@@ -10,7 +10,7 @@ import botao from '@/components/ui/Button.module.css';
 import Button from '@/components/ui/Button';
 import Campo from '@/components/ui/Campo';
 import { useEnvio } from '@/lib/envio';
-import { pararConsultaDaSessao, trocarDeConta } from '@/lib/sessao';
+import { entrarComo } from '@/lib/sessao';
 import { formatarTelefone } from '@/lib/telefone';
 import { abrirConvite, ApiRequestError, semResposta, usarConvite } from '@/services/api';
 import type { ConviteAberto } from '@/types/api';
@@ -52,12 +52,7 @@ function CriarSenha({ token, convite }: { token: string; convite: ConviteAberto 
 
   if (erro && linkAcabou(erro)) return <LinkAcabou mensagem={erro.message} />;
 
-  const aoEnviar = () =>
-    enviar(async () => {
-      await pararConsultaDaSessao(client);
-      await usarConvite({ token, senha });
-      trocarDeConta(client, '/');
-    });
+  const aoEnviar = () => enviar(() => entrarComo(client, () => usarConvite({ token, senha }), () => '/'));
 
   return (
     <TelaFormulario

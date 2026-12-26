@@ -1,5 +1,8 @@
-async function existe(db, id) {
-  return (await db.query('select 1 from clientes where id = $1', [id])).rowCount > 0;
+const { mapRow } = require('./modelHelpers');
+
+async function buscar(db, id) {
+  const { rows } = await db.query('select id, ativo from clientes where id = $1', [id]);
+  return mapRow(rows[0]);
 }
 
-module.exports = { existe };
+module.exports = { buscar };

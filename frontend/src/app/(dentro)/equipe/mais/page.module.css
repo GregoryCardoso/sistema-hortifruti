@@ -1,0 +1,32 @@
+.lista {
+  margin: calc(-1 * var(--espaco-3)) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista li + li {
+  border-top: 1px solid var(--cor-borda);
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+  min-height: var(--toque-principal);
+  padding: var(--espaco-2) 0;
+  color: var(--cor-texto);
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.link svg {
+  flex: none;
+  color: var(--cor-folha);
+}
+
+.link:active {
+  background: var(--cor-campo-fixo);
+}

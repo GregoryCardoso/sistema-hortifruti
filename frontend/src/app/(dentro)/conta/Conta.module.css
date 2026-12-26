@@ -1,0 +1,21 @@
+.nome {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.papel {
+  font-size: var(--letra-media);
+}
+
+.acao {
+  margin-top: auto;
+  padding-top: var(--espaco-5);
+}
+
+.falha {
+  margin-bottom: var(--espaco-3);
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}

@@ -1,7 +1,9 @@
-// Critério 29: depois da troca, o nome da pessoa anterior não aparece em nenhum quadro desenhado na tela.
+// Critério 29 da 0.3 e 22 da 0.4: depois da troca, nem o nome nem o menu da pessoa anterior aparecem em nenhum quadro desenhado.
+// O nome só aparece em Conta, por isso os testes passam por lá. Quem troca tem sempre outro papel, para o menu denunciar.
 const { test, expect } = require('@playwright/test');
 const { abrirServidor, conferirTamanhos, esperarApp } = require('./helpers');
-const { SENHA, abrirContas, campoSenha, botaoSalvar, botaoSair, estaDentro, estaFora, voltarParaFrente, criarSenha, entrar } = require('./contas');
+const { SENHA, abrirContas, campoSenha, botaoSalvar, estaDentro, estaFora, abrirConta, sair, voltarParaFrente, criarSenha, entrar } = require('./contas');
+const { anotarQuadros, item } = require('./telas');
 
 // O Playwright não deixa o navegador guardar a página para o botão voltar. Esse caso está em TrocaDeConta.test.tsx.
 let contas;
@@ -13,39 +15,31 @@ test.beforeAll(async () => {
 test.afterAll(() => contas.banco.apagar());
 test.beforeEach(async ({ context }) => {
   servidor = await abrirServidor({ pool: contas.banco.pool });
-  vistos = [];
-  await context.exposeBinding('anotar', (_origem, texto) => void vistos.push(texto));
-  // Anota o que está visível a cada quadro.
-  await context.addInitScript(() => {
-    let ultimo;
-    const olhar = () => {
-      const { body, documentElement } = document;
-      const texto = body && getComputedStyle(documentElement).visibility !== 'hidden' ? body.innerText : '';
-      if (texto !== ultimo) window.anotar((ultimo = texto));
-      requestAnimationFrame(olhar);
-    };
-    requestAnimationFrame(olhar);
-  });
+  vistos = await anotarQuadros(context);
 });
 test.afterEach(async ({ context }) => {
   await context.close();
   await servidor.fechar();
 });
 const tudo = () => vistos.join('\n---\n');
+// Um item que só o menu daquele papel tem.
+const SO_DO_MENU = { cliente: 'Catálogo', funcionario: 'Receber' };
+function nadaDe({ nome, papel }) {
+  expect(tudo()).not.toContain(nome);
+  expect(tudo()).not.toContain(SO_DO_MENU[papel]);
+}
 
 test('na mesma aba: sair, entrar com outra pessoa e voltar pelo histórico', async ({ page }) => {
   const [ana, bento] = [await contas.convidar('Antônia', 'funcionario'), await contas.convidar('Bento', 'cliente')];
   await criarSenha(page, servidor.url, bento.caminho);
   await estaDentro(page, bento);
-  await botaoSair(page).tap();
-  await estaFora(page);
+  await sair(page, bento);
   await criarSenha(page, servidor.url, ana.caminho);
   await estaDentro(page, ana);
   await conferirTamanhos(page);
+  await item(page, 'Receber').tap();
+  await sair(page, ana);
   expect(tudo()).toContain('Antônia');
-
-  await botaoSair(page).tap();
-  await estaFora(page);
   vistos.length = 0;
   await entrar(page, bento.telefone);
   await estaDentro(page, bento);
@@ -55,14 +49,16 @@ test('na mesma aba: sair, entrar com outra pessoa e voltar pelo histórico', asy
   }
   await page.goto(servidor.url);
   await estaDentro(page, bento);
+  await abrirConta(page, bento);
   expect(tudo()).toContain('Bento');
-  expect(tudo()).not.toContain('Antônia');
+  nadaDe(ana);
 });
 
 test('quem está dentro abre o link de outra pessoa; o botão voltar não mostra o nome anterior', async ({ page }) => {
   const [carla, dora] = [await contas.convidar('Carla', 'funcionario'), await contas.convidar('Dora', 'cliente')];
   await criarSenha(page, servidor.url, carla.caminho);
   await estaDentro(page, carla);
+  await abrirConta(page, carla);
   const cookieDaCarla = (await page.context().cookies()).find((c) => c.name === 'sessao').value;
 
   await page.goto(servidor.url + dora.caminho);
@@ -71,9 +67,11 @@ test('quem está dentro abre o link de outra pessoa; o botão voltar não mostra
   vistos.length = 0;
   await botaoSalvar(page).tap();
   await estaDentro(page, dora);
+  // A página anterior no histórico é a Conta da Carla: agora mostra a da Dora.
   await page.goBack({ waitUntil: 'commit' });
-  await estaDentro(page, dora);
-  expect(tudo()).not.toContain('Carla');
+  await expect(page).toHaveURL(`${servidor.url}/conta/`);
+  await abrirConta(page, dora);
+  nadaDe(carla);
   // A sessão anterior foi encerrada no servidor, e não só na tela.
   const res = await page.request.fetch(`${servidor.url}/api/sessao`, { headers: { Cookie: `sessao=${cookieDaCarla}` } });
   expect((await res.json()).data.usuario).toBeNull();
@@ -83,28 +81,29 @@ test('em outra aba: sair e trocar de pessoa atualizam as duas', async ({ page, c
   const [elisa, fred] = [await contas.convidar('Elisa', 'cliente'), await contas.convidar('Fred', 'funcionario')];
   await criarSenha(page, servidor.url, fred.caminho);
   await estaDentro(page, fred);
-  await botaoSair(page).tap();
-  await estaFora(page);
+  await sair(page, fred);
   await criarSenha(page, servidor.url, elisa.caminho);
   await estaDentro(page, elisa);
   const outra = await context.newPage();
   await outra.goto(servidor.url);
   await estaDentro(outra, elisa);
+  await abrirConta(page, elisa);
 
-  await botaoSair(outra).tap();
-  await estaFora(outra);
+  await sair(outra, elisa);
   await estaFora(page);
   vistos.length = 0;
   await entrar(outra, fred.telefone);
   await estaDentro(outra, fred);
   await estaDentro(page, fred);
-  expect(tudo()).not.toContain('Elisa');
+  await abrirConta(page, fred);
+  nadaDe(elisa);
 });
 
 test('reabrir o app depois da troca, com e sem internet, não mostra a pessoa anterior', async ({ page, context }) => {
   const [gina, heitor] = [await contas.convidar('Gina', 'cliente'), await contas.convidar('Heitor', 'funcionario')];
   await criarSenha(page, servidor.url, gina.caminho);
   await estaDentro(page, gina);
+  await abrirConta(page, gina);
   await esperarApp(page);
   vistos.length = 0;
   await criarSenha(page, servidor.url, heitor.caminho);
@@ -119,8 +118,9 @@ test('reabrir o app depois da troca, com e sem internet, não mostra a pessoa an
   const semRede = await context.newPage();
   await semRede.goto(servidor.url);
   await expect(semRede.getByText('Sem conexão com o sistema. Confira sua internet.')).toBeVisible();
-  expect(tudo()).toContain('Heitor');
-  expect(tudo()).not.toContain('Gina');
+  await estaDentro(semRede, heitor);
+  await abrirConta(semRede, heitor);
+  nadaDe(gina);
 });
 
 test('resposta atrasada da consulta da sessão não traz a pessoa anterior de volta', async ({ page }) => {
@@ -145,5 +145,58 @@ test('resposta atrasada da consulta da sessão não traz a pessoa anterior de vo
   await estaDentro(page, jade);
   await page.waitForTimeout(1300);
   await estaDentro(page, jade);
-  expect(tudo()).not.toContain('Ivo');
+  await abrirConta(page, jade);
+  nadaDe(ivo);
+});
+
+test('sem internet, no botão voltar e em outra aba, só aparece quem entrou por último', async ({ page, context }) => {
+  const [lia, nico] = [await contas.convidar('Lia', 'cliente'), await contas.convidar('Nico', 'funcionario')];
+  await criarSenha(page, servidor.url, lia.caminho);
+  await estaDentro(page, lia);
+  await esperarApp(page);
+  await item(page, 'Catálogo').tap();
+  await abrirConta(page, lia);
+  const outra = await context.newPage();
+  await outra.goto(`${servidor.url}/cliente/pedidos/`);
+  await expect(outra.getByRole('heading', { name: 'Pedidos' })).toBeVisible();
+
+  await page.goto(servidor.url + nico.caminho);
+  await campoSenha(page).fill(SENHA);
+  await expect(outra.getByRole('heading', { name: 'Pedidos' })).toBeVisible();
+  vistos.length = 0;
+  await botaoSalvar(page).tap();
+  await estaDentro(page, nico);
+  await estaDentro(outra, nico);
+  await context.setOffline(true);
+  // Volta para a Conta e para o Catálogo que eram da Lia.
+  await page.goBack({ waitUntil: 'commit' });
+  await abrirConta(page, nico);
+  await page.goto(`${servidor.url}/cliente/catalogo/`);
+  await estaDentro(page, nico);
+  await outra.reload();
+  await abrirConta(outra, nico);
+  nadaDe(lia);
+});
+
+test('resposta do login perdida: sem internet, não aparece quem estava antes nem quem tentou', async ({ page, context }) => {
+  const [olga, paulo] = [await contas.convidar('Olga', 'cliente'), await contas.convidar('Paulo', 'funcionario')];
+  await criarSenha(page, servidor.url, olga.caminho);
+  await estaDentro(page, olga);
+  await esperarApp(page);
+  await page.goto(servidor.url + paulo.caminho);
+  await campoSenha(page).fill(SENHA);
+  // O servidor grava, mas a resposta não chega.
+  servidor.antes = (req, res) => {
+    if (req.url === '/api/convites/usar') res.end = () => res.destroy();
+    return false;
+  };
+  vistos.length = 0;
+  await botaoSalvar(page).tap();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Sem conexão com o sistema. Confira sua internet.');
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  await context.setOffline(true);
+  await page.goto(servidor.url);
+  await expect(page.getByText('Sem conexão com o sistema. Confira sua internet.')).toBeVisible();
+  expect(tudo()).not.toContain('Olga');
+  for (const nome of Object.values(SO_DO_MENU)) expect(tudo()).not.toContain(nome);
 });

@@ -3,7 +3,8 @@
 const v001 = require('./v001_papel_leitura');
 const v002 = require('./v002_tabelas');
 const v003 = require('./v003_seguranca');
+const v004 = require('./v004_cliente_desativado');
 
-const MIGRATIONS = Object.freeze([v001, v002, v003]);
+const MIGRATIONS = Object.freeze([v001, v002, v003, v004]);
 
 module.exports = { MIGRATIONS };

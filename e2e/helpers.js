@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { createApp } = require('../backend/src/app');
+const { estaNoInicio } = require('./telas');
 
 const RAIZ = path.join(__dirname, '..');
 const OUT = path.join(RAIZ, 'frontend', 'out');
@@ -17,11 +18,12 @@ const TEXTOS = {
 
 // Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta.
 const ANA = { id: '00000000-0000-4000-8000-000000000001', nome: 'Ana de Teste', papel: 'funcionario' };
-const ANA_NA_TELA = `${ANA.nome}Funcionário`;
 const bancoNoAr = {
   query: async () => ({ rows: [{ ...ANA, cliente_id: null, sessao_id: ANA.id, expira_em: new Date('2999-01-01') }] }),
 };
 const entrarComoAna = (context, url) => context.addCookies([{ name: 'sessao', value: 'de-teste', url, httpOnly: true, sameSite: 'Lax' }]);
+
+const anaDentro = (page) => estaNoInicio(page, ANA.papel);
 
 // Servidor só deste teste, em porta livre, com uma cópia do build que pode ser alterada.
 // `antes` recebe cada requisição e devolve true quando já respondeu. `pedidos` guarda o endereço e os cabeçalhos de todas.
@@ -29,7 +31,8 @@ async function abrirServidor({ pool = bancoNoAr } = {}) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'pedidos e2e '));
   fs.cpSync(OUT, pasta, { recursive: true });
   const app = createApp({ pool, staticDir: pasta });
-  const local = { antes: null, pasta, pedidos: [] };
+  // `responder` atende uma requisição que `antes` segurou.
+  const local = { antes: null, responder: app, pasta, pedidos: [] };
 
   const servidor = require('http').createServer((req, res) => {
     local.pedidos.push({ metodo: req.method, url: req.url, headers: req.headers });
@@ -56,11 +59,13 @@ async function abrirServidor({ pool = bancoNoAr } = {}) {
   });
 }
 
-// Muda um atributo do <html>, que o React não altera, e monta o sw.js de novo.
+// Muda um atributo do <html> de todas as páginas, que o React não altera, e monta o sw.js de novo.
 function publicarVersao(pasta, nome) {
-  const arquivo = path.join(pasta, 'index.html');
-  const html = fs.readFileSync(arquivo, 'utf8').replace(/<html(?: data-versao="[^"]*")?/, `<html data-versao="${nome}"`);
-  fs.writeFileSync(arquivo, html);
+  for (const relativo of fs.readdirSync(pasta, { recursive: true }).filter((nomeDoArquivo) => nomeDoArquivo.endsWith('.html'))) {
+    const arquivo = path.join(pasta, relativo);
+    const html = fs.readFileSync(arquivo, 'utf8').replace(/<html(?: data-versao="[^"]*")?/, `<html data-versao="${nome}"`);
+    fs.writeFileSync(arquivo, html);
+  }
   const { status, stderr } = spawnSync(
     process.execPath,
     [path.join(RAIZ, 'frontend', 'scripts', 'gerar-sw.mjs'), pasta],
@@ -111,10 +116,14 @@ async function conferirTamanhos(page, { semRolar = true } = {}) {
   }
 }
 
+// Tela inteira, de quando não se sabe quem entrou. Com a pessoa conhecida, a falha aparece na faixa.
 const situacao = (page) => page.locator('[aria-live="polite"]');
+const faixa = (page) => page.getByRole('status').filter({ has: page.getByRole('button', { name: 'Tentar de novo' }) });
+const quemEntrou = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('quem-entrou')));
 const botaoTentar = (page) => page.getByRole('button', { name: 'Tentar de novo' });
 const aviso = (page) => page.getByText('Há uma versão nova.');
 
 module.exports = {
-  SESSAO, TEXTOS, ANA, ANA_NA_TELA, abrirServidor, entrarComoAna, publicarVersao, esperarApp, conferirTamanhos, situacao, botaoTentar, aviso,
+  SESSAO, TEXTOS, ANA, anaDentro, abrirServidor, entrarComoAna, publicarVersao, esperarApp, conferirTamanhos, situacao, faixa, quemEntrou,
+  botaoTentar, aviso,
 };

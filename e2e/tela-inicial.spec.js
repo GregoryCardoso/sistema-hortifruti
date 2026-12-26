@@ -2,15 +2,16 @@ const net = require('net');
 const { test, expect } = require('@playwright/test');
 const { createPool } = require('../backend/src/config/database');
 const {
-  SESSAO, TEXTOS, ANA, ANA_NA_TELA, abrirServidor, entrarComoAna, conferirTamanhos, situacao, botaoTentar,
+  SESSAO, TEXTOS, ANA, anaDentro, abrirServidor, entrarComoAna, conferirTamanhos, situacao, botaoTentar,
 } = require('./helpers');
+const { abrirConta } = require('./contas');
+const { menu } = require('./telas');
 
 // Aqui interessa a tela. O service worker é testado em pwa.spec.js, e o login de verdade, em login.spec.js.
 test.use({ serviceWorkers: 'block' });
 
 const OK = { success: true, data: { usuario: ANA } };
 const FORA = { success: false, error: { code: 'ERRO_INTERNO', message: 'x' } };
-const botaoSair = (page) => page.getByRole('button', { name: 'Sair' });
 
 // Responde só quando o teste mandar.
 async function segurarSessao(page) {
@@ -42,16 +43,18 @@ test('com o servidor e o banco de verdade, sem sessão, vai para "Entrar"', asyn
   expect((await (await request.get('/api/health')).json()).data).toMatchObject({ status: 'ok', banco: 'ok' });
 });
 
-test('enquanto consulta, mostra "Verificando"; depois, quem entrou', async ({ page }) => {
+test('enquanto consulta, mostra "Verificando"; depois, a tela inicial, e quem entrou em Conta', async ({ page }) => {
   const sessao = await segurarSessao(page);
   await page.goto('/');
   await expect(situacao(page)).toHaveText(TEXTOS.verificando);
   await expect(situacao(page).locator('svg')).toBeVisible();
   await expect(page.getByRole('button')).toHaveCount(0);
+  await expect(menu(page)).toHaveCount(0);
   sessao.soltar();
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
-  await expect(situacao(page).locator('svg')).toBeVisible();
-  await expect(botaoSair(page)).toBeVisible();
+  await anaDentro(page);
+  await conferirTamanhos(page);
+  await abrirConta(page, ANA);
+  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible();
   await conferirTamanhos(page);
 });
 
@@ -100,7 +103,7 @@ test('sem rede: "Sem conexão", e "Tentar de novo" recupera', async ({ page }) =
   await page.unroute(SESSAO);
   await page.route(SESSAO, (route) => route.fulfill({ json: OK }));
   await botaoTentar(page).tap();
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  await anaDentro(page);
 });
 
 test('servidor que não responde em 15 s: "Sem conexão"', async ({ page }) => {
@@ -124,11 +127,14 @@ test('dois toques rápidos em "Tentar de novo" geram uma consulta só', async ({
   const { x, y, width, height } = await botaoTentar(page).boundingBox();
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   await page.touchscreen.tap(x + width / 2, y + height / 2);
-  // Durante a consulta, a tela inteira volta a "Verificando".
-  await expect(situacao(page)).toHaveText(TEXTOS.verificando);
-  sessao.soltar();
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  // Durante a consulta, o aviso continua, e o botão mostra que está carregando.
+  await expect(botaoTentar(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(situacao(page)).toHaveText(TEXTOS.foraDoAr);
+  // Antes de soltar: ao abrir, a tela inicial faz a própria consulta. A espera dá tempo de uma segunda aparecer.
+  await page.waitForTimeout(200);
   expect(sessao.consultas).toBe(1);
+  sessao.soltar();
+  await anaDentro(page);
 });
 
 test('dois cliques no mesmo instante geram uma consulta só, e depois um toque novo volta a consultar', async ({ page }) => {
@@ -157,7 +163,7 @@ test('página que não existe: status 404, tela em português e volta ao início
   await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toBeVisible();
   await conferirTamanhos(page);
   await page.getByRole('link', { name: 'Ir para o início' }).tap();
-  await expect(situacao(page)).toHaveText(ANA_NA_TELA);
+  await anaDentro(page);
 });
 
 test('a página está em português e não bloqueia o zoom', async ({ page }) => {

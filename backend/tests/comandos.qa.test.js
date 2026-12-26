@@ -2,10 +2,12 @@
 const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const { migracoesPendentes } = require('../src/config/migrar');
+const { MIGRATIONS } = require('../src/config/migrations');
 const { paraCentavos, paraNumeric } = require('../src/models/modelHelpers');
 const { criarBanco } = require('./bancoTemporario');
 const { closedPort } = require('./helpers');
 
+const ULTIMA = MIGRATIONS.length;
 const BACKEND = path.join(__dirname, '..');
 
 const abertos = [];
@@ -62,9 +64,9 @@ describe('9: servidor e comandos', () => {
 
   test('com só a última pendente, também avisa e não aplica', async () => {
     const banco = await novoBanco();
-    await banco.pool.query('delete from migracoes where versao = 3');
+    await banco.pool.query('delete from migracoes where versao = $1', [ULTIMA]);
     await ligarServidor(banco.nome, AVISO);
-    expect(await migracoesPendentes(banco.pool)).toEqual([3]);
+    expect(await migracoesPendentes(banco.pool)).toEqual([ULTIMA]);
   });
 
   test('28: com tudo aplicado, não avisa, e nem o servidor nem a migração criam dados de exemplo', async () => {
@@ -86,9 +88,9 @@ describe('9: servidor e comandos', () => {
   test('migrar.js mostra o banco e as versões; repetido, não aplica nada', async () => {
     const banco = await novoBanco({ migrar: false });
     const primeira = rodar('migrar.js', banco.nome);
-    expect([primeira.status, primeira.stdout.trim()]).toEqual([0, `Banco ${banco.nome}: migrações aplicadas: 1, 2, 3. Versão atual: 3.`]);
+    expect([primeira.status, primeira.stdout.trim()]).toEqual([0, `Banco ${banco.nome}: migrações aplicadas: ${MIGRATIONS.map((m) => m.version).join(', ')}. Versão atual: ${ULTIMA}.`]);
     const segunda = rodar('migrar.js', banco.nome);
-    expect([segunda.status, segunda.stdout.trim()]).toEqual([0, `Banco ${banco.nome}: nada a migrar. Versão atual: 3.`]);
+    expect([segunda.status, segunda.stdout.trim()]).toEqual([0, `Banco ${banco.nome}: nada a migrar. Versão atual: ${ULTIMA}.`]);
   });
 
   test('migrar.js com o banco fora do ar: explica, sai com 1 e não mostra a senha', async () => {

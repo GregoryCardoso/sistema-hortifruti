@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import { idDoCodigo } from './scripts/id-do-codigo.mjs';
 
 const API = 'http://127.0.0.1:3001';
 
@@ -24,5 +25,5 @@ export default function nextConfig(phase: string): NextConfig {
     };
   }
 
-  return { ...base, output: 'export' };
+  return { ...base, output: 'export', generateBuildId: () => idDoCodigo() };
 }

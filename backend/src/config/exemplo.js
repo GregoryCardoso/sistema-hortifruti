@@ -4,6 +4,7 @@ const { createPool } = require('./database');
 const { isTestDatabase } = require('./env');
 const { AVISO_PENDENTES, migracoesPendentes } = require('./migrar');
 const { escrever } = require('./transacao');
+const { PODE_ENTRAR } = require('../models/perfilModel');
 const { criarLinkDoPerfil } = require('../services/conviteService');
 
 const HOSTS_LOCAIS = ['127.0.0.1', 'localhost', '::1'];
@@ -345,7 +346,7 @@ async function criarLancamentos(db, hoje) {
 async function criarLinks(db, { todas, now }) {
   const { rows } = await db.query(
     `select p.id from perfis p
-     where p.id = any($1::uuid[]) and p.ativo
+     where p.id = any($1::uuid[]) and ${PODE_ENTRAR}
        and ($2 or not exists (select 1 from credenciais c where c.perfil_id = p.id))
      order by p.telefone`,
     [PERFIS.map((perfil) => perfil.id), todas]

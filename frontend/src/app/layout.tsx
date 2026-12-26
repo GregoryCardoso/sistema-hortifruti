@@ -8,7 +8,7 @@ import QueryProvider from '@/components/QueryProvider';
 import TrocaDeConta from '@/components/TrocaDeConta';
 
 export const metadata: Metadata = {
-  title: 'Pedidos',
+  title: { default: 'Pedidos', template: '%s | Pedidos' },
   description: 'Pedidos e entregas de hortifruti',
   manifest: '/manifest.webmanifest',
   icons: { icon: '/icons/icon.svg', apple: '/icons/apple-touch-icon.png' },

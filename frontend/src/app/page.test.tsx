@@ -3,18 +3,17 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import QueryProvider from '@/components/QueryProvider';
-import { abrirDoZero } from '@/lib/navegar';
 import PaginaInicial from './page';
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
-vi.mock('@/lib/navegar', () => ({ abrirDoZero: vi.fn() }));
 
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => vi.stubGlobal('fetch', fetchMock));
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   fetchMock.mockReset();
@@ -23,21 +22,26 @@ afterEach(() => {
 const abrir = () => render(<PaginaInicial />, { wrapper: QueryProvider });
 const responder = (usuario: unknown) => new Response(JSON.stringify({ success: true, data: { usuario } }), { status: 200 });
 const ANA = { id: '1', nome: 'Ana', papel: 'funcionario' };
+const guardarAna = () => localStorage.setItem('quem-entrou', JSON.stringify({ usuario: ANA, em: Date.now() }));
 
-test('mostra "Verificando" e depois o nome e o papel', async () => {
+test('mostra "Verificando" e depois encaminha para a tela inicial, sem mostrar o nome', async () => {
   let soltar: (response: Response) => void = () => {};
   fetchMock.mockReturnValue(new Promise((resolve) => (soltar = resolve)));
   abrir();
   expect(screen.getByText('Verificando o sistema...')).toBeInTheDocument();
+  expect(router.replace).not.toHaveBeenCalled();
   soltar(responder(ANA));
-  expect(await screen.findByText('Ana')).toBeInTheDocument();
-  expect(screen.getByText('Funcionário')).toBeInTheDocument();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/hoje/'));
+  expect(screen.getByText('Verificando o sistema...')).toBeInTheDocument();
+  expect(screen.queryByText('Ana')).not.toBeInTheDocument();
 });
 
-test('sem sessão, vai para /entrar', async () => {
+test('sem sessão, esquece quem estava guardado e vai para Entrar', async () => {
+  guardarAna();
   fetchMock.mockResolvedValue(responder(null));
   abrir();
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/entrar'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/entrar/'));
+  expect(localStorage.length).toBe(0);
 });
 
 test('5xx mostra que o sistema está fora do ar', async () => {
@@ -49,31 +53,21 @@ test('5xx mostra que o sistema está fora do ar', async () => {
 });
 
 test('sem internet mostra "Sem conexão", e dois toques em "Tentar de novo" fazem uma consulta só', async () => {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   abrir();
   expect(await screen.findByText('Sem conexão com o sistema. Confira sua internet.')).toBeInTheDocument();
-  vi.restoreAllMocks();
 
   fetchMock.mockImplementation(async () => responder(ANA));
   const botao = screen.getByRole('button', { name: 'Tentar de novo' });
   fireEvent.click(botao);
   fireEvent.click(botao);
-  expect(await screen.findByText('Ana')).toBeInTheDocument();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/hoje/'));
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-test('sair: falha avisa e mantém dentro; sucesso recomeça em /entrar', async () => {
-  fetchMock.mockResolvedValueOnce(responder(ANA));
+test('sem internet, com alguém guardado, encaminha com o guardado', async () => {
+  guardarAna();
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
   abrir();
-  const botao = await screen.findByRole('button', { name: 'Sair' });
-  fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-  fireEvent.click(botao);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível sair. Confira sua internet e tente de novo.');
-  expect(screen.getByText('Ana')).toBeInTheDocument();
-  expect(abrirDoZero).not.toHaveBeenCalled();
-
-  fetchMock.mockResolvedValueOnce(responder(null));
-  fireEvent.click(botao);
-  await waitFor(() => expect(abrirDoZero).toHaveBeenCalledWith('/entrar/'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/hoje/'));
 });

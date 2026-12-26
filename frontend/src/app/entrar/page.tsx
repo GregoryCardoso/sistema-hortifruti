@@ -6,10 +6,14 @@ import { useEffect, useRef, useState } from 'react';
 import TelaFormulario from '@/components/TelaFormulario';
 import Campo from '@/components/ui/Campo';
 import { useEnvio } from '@/lib/envio';
-import { pararConsultaDaSessao, trocarDeConta, useSessao } from '@/lib/sessao';
+import { entrarComo, useSessao } from '@/lib/sessao';
+import { destinoSeguro } from '@/lib/telas';
 import { entrar } from '@/services/api';
 
 const CAMPO_VAZIO = 'Preencha este campo.';
+
+// A tela pedida antes de entrar, se for daqui. Lida na hora de usar.
+const destino = () => destinoSeguro(new URLSearchParams(window.location.search).get('voltar'));
 
 export default function PaginaEntrar() {
   const router = useRouter();
@@ -23,7 +27,7 @@ export default function PaginaEntrar() {
   const campoSenha = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (usuario) router.replace('/');
+    if (usuario) router.replace(destino());
   }, [usuario, router]);
 
   // O foco faz o leitor de tela anunciar o erro ligado ao campo.
@@ -40,11 +44,7 @@ export default function PaginaEntrar() {
       return;
     }
     // O telefone vai como foi digitado. Quem normaliza é a API.
-    enviar(async () => {
-      await pararConsultaDaSessao(client);
-      await entrar({ telefone, senha });
-      trocarDeConta(client, '/');
-    });
+    enviar(() => entrarComo(client, () => entrar({ telefone, senha }), destino));
   }
 
   const erroDe = (campo: string, valor: string) => {

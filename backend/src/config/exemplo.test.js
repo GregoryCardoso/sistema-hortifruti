@@ -109,3 +109,10 @@ test('recusa migração pendente', async () => {
   await banco.pool.query('delete from migracoes where versao = 3');
   await expect(criarExemplo(config)).rejects.toThrow('npm run migrar');
 });
+
+test('cliente de exemplo desativado fica sem link, e os outros recebem o deles', async () => {
+  await criarExemplo(config, { now: hoje });
+  await banco.pool.query("update clientes set ativo = false where telefone = '10900000004'");
+  const { links } = await criarExemplo(config, { now: hoje, linksParaTodas: true });
+  expect(links.map((link) => link.telefone)).toEqual(['10900000001', '10900000002', '10900000003', '10900000005']);
+});

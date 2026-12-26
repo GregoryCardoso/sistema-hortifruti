@@ -7,10 +7,13 @@ import { abrirDoZero } from '@/lib/navegar';
 import { trocarDeConta } from '@/lib/sessao';
 import TrocaDeConta from './TrocaDeConta';
 
+const endereco = vi.hoisted(() => ({ atual: '/conta/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => endereco.atual }));
 vi.mock('@/lib/navegar', () => ({ abrirDoZero: vi.fn() }));
 
 let usuario: { id: string } | null;
-const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { usuario } }), { status: 200 }));
+const responder = async () => new Response(JSON.stringify({ success: true, data: { usuario } }), { status: 200 });
+const fetchMock = vi.fn(responder);
 
 beforeEach(() => {
   usuario = { id: 'a' };
@@ -18,6 +21,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  endereco.atual = '/conta/';
   focusManager.setFocused(undefined);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -66,4 +71,29 @@ test('recomeça quando a página volta guardada do histórico', async () => {
   evento('pageshow', true);
   expect(abrirDoZero).toHaveBeenCalledWith('/');
   document.documentElement.style.visibility = '';
+});
+
+const guardar = (id: string) =>
+  localStorage.setItem('quem-entrou', JSON.stringify({ usuario: { id, nome: 'Ana', papel: 'cliente' }, em: Date.now() }));
+
+test('compara também com a pessoa guardada, que foi mostrada sem internet', async () => {
+  guardar('a');
+  fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await abrir();
+  await voltarParaOApp(2);
+  expect(abrirDoZero).not.toHaveBeenCalled();
+  usuario = { id: 'b' };
+  await voltarParaOApp(3);
+  await waitFor(() => expect(abrirDoZero).toHaveBeenCalledWith('/'));
+});
+
+test('em Entrar, quem está só guardado não foi mostrado: a resposta não apaga o que está sendo digitado', async () => {
+  endereco.atual = '/entrar/';
+  guardar('a');
+  fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await abrir();
+  usuario = null;
+  await voltarParaOApp(2);
+  await waitFor(() => expect(localStorage.length).toBe(0));
+  expect(abrirDoZero).not.toHaveBeenCalled();
 });

@@ -1,7 +1,8 @@
-// Critérios 7, 8 e 14 a 20 da fatia 0.2: quem lê o quê, linha a linha, direto no banco.
+// Critérios 7, 8 e 14 a 20 da fatia 0.2, e 6 e 26 da 0.4: quem lê o quê, linha a linha, direto no banco.
 const { criarBanco } = require('./bancoTemporario');
 const { REGRAS, PROIBIDAS, DIAS, STATUS, chaveDe, criarCenario, deveVer } = require('./cenario');
 const { escrever, lerComo } = require('../src/config/transacao');
+const v003 = require('../src/config/migrations/v003_seguranca');
 
 let banco;
 let pool;
@@ -122,19 +123,19 @@ test('o cenário tem dados em todas as tabelas, também nas proibidas', async ()
 });
 
 test('14 a 20: cada pessoa lê exatamente as linhas que pode, em todas as tabelas', async () => {
-  expect(cenario.viewers).toHaveLength(13);
+  expect(cenario.viewers).toHaveLength(14);
   expect(await conferirLeituras(ler)).toEqual([]);
 });
 
-test('14: cliente A não acha dado do cliente B nem procurando pelo id', async () => {
+test('14: cliente A não acha dado dos outros clientes nem procurando pelo id', async () => {
   const { clienteA } = cenario.viewer;
-  const comDono = TABELAS.filter((t) => cenario.linhas[t].some((l) => l.dono === 'B'));
+  const comDono = TABELAS.filter((t) => cenario.linhas[t].some((l) => l.dono === 'B') && cenario.linhas[t].some((l) => l.dono === 'C'));
   expect(comDono.sort()).toEqual([
     'clientes', 'coletas', 'enderecos', 'nota_edicoes', 'nota_fotos', 'nota_historico', 'notas', 'notas_resumo',
     'pagamento_notas', 'pagamentos', 'pedido_itens', 'pedido_versoes', 'pedidos', 'precos',
   ]);
   for (const tabela of comDono) {
-    const ids = cenario.linhas[tabela].filter((l) => l.dono === 'B').map((l) => l.chave);
+    const ids = cenario.linhas[tabela].filter((l) => l.dono && l.dono !== 'A').map((l) => l.chave);
     const { rowCount } = await ler(clienteA, (db) => db.query(`select 1 from ${tabela} where id = any($1::uuid[])`, [ids]));
     expect([tabela, rowCount]).toEqual([tabela, 0]);
   }
@@ -216,6 +217,41 @@ test('19: ao ser desativada, a pessoa para de ler na consulta seguinte', async (
   }
 });
 
+// RN52, sobre todas as tabelas. O caminho pela API está em convites.qa.test.js.
+describe('0.4, 6: cliente desativado com pessoa ativa', () => {
+  const nome = 'cliente-desativado';
+  const lidas = async (tabela) => (await ler(cenario.viewer[nome], (db) => db.query(`select 1 from ${tabela}`))).rowCount;
+
+  test('não lê nenhuma linha de nenhuma tabela, nem o próprio perfil, e o admin continua vendo tudo dele', async () => {
+    for (const tabela of TABELAS) expect([tabela, await lidas(tabela)]).toEqual([tabela, 0]);
+    const doC = (tabela) => cenario.linhas[tabela].filter((l) => l.dono === 'C').map((l) => l.chave);
+    for (const tabela of ['clientes', 'notas', 'pedidos', 'pagamentos', 'pagamento_notas']) {
+      expect(doC(tabela).length).toBeGreaterThan(0);
+      const { rowCount } = await ler(cenario.viewer.admin, (db) => db.query(`select 1 from ${tabela} where id = any($1::uuid[])`, [doC(tabela)]));
+      expect([tabela, rowCount]).toEqual([tabela, doC(tabela).length]);
+    }
+    const { rows } = await ler(cenario.viewer.admin, (db) => db.query('select distinct saldo from notas_resumo where id = any($1::uuid[])', [doC('notas')]));
+    expect(rows).toEqual([{ saldo: '50.00' }]);
+  });
+
+  test('desativar para a leitura na consulta seguinte, só desse cliente, e reativar devolve', async () => {
+    const quantas = () => Promise.all(['clienteA', 'clienteA-segundo-usuario', 'clienteB', nome, 'funcionario1'].map(async (quem) =>
+      (await ler(cenario.viewer[quem], (db) => db.query(LER_TUDO))).rowCount));
+    const antes = await quantas();
+    const ligar = (cliente, ativo) => pool.query('update clientes set ativo = $2 where nome = $1', [cliente, ativo]);
+    try {
+      await ligar('A', false);
+      await ligar('C', true);
+      // A e C têm os mesmos dados, menos a segunda e a terceira pessoa de A, que ninguém dele lê.
+      expect(await quantas()).toEqual([0, 0, antes[2], antes[0], antes[4]]);
+    } finally {
+      await ligar('A', true);
+      await ligar('C', false);
+    }
+    expect(await quantas()).toEqual(antes);
+  });
+});
+
 // Prova de que as conferências acima pegam erro: estraga o banco em uma transação, confere e desfaz.
 describe('as conferências falham quando a proteção é estragada', () => {
   async function estragando(sql, fn) {
@@ -242,6 +278,21 @@ describe('as conferências falham quando a proteção é estragada', () => {
       expect(await conferirEstrutura(db)).toEqual([`${tabela} sem RLS`]);
       expect(await conferirLeituras(lerNaTransacao(db), [cenario.viewer['nao-definido']])).toContainEqual(expect.stringMatching(`nao-definido LEU ${tabela} `));
     });
+  });
+
+  // Cada parte da v004 volta sozinha ao que era na v003.
+  const funcaoAntiga = (nome) => new RegExp(`create function ${nome}\\(\\)[\\s\\S]*?\\$\\$[\\s\\S]*?\\$\\$;`).exec(v003.sql)[0].replace('create', 'create or replace');
+  test.each([
+    ['meu_papel()', () => funcaoAntiga('meu_papel'), ['configuracoes', 'perfis', 'precos', 'produto_unidades', 'produtos', 'unidades']],
+    ['meu_cliente()', () => funcaoAntiga('meu_cliente'), [
+      'clientes', 'enderecos', 'nota_edicoes', 'nota_fotos', 'nota_historico', 'notas', 'notas_resumo', 'pagamento_notas', 'pagamentos',
+      'pedido_itens', 'pedido_versoes', 'pedidos',
+    ]],
+    ['a política de perfis', () => trocar('perfis', "(id = (select usuario_atual()) and ativo) or (select meu_papel()) = 'admin'"), ['perfis']],
+  ])('sem a v004 em %s, o cliente desativado lê', async (_nome, sql, esperadas) => {
+    const erros = await estragando(sql(), (db) => conferirLeituras(lerNaTransacao(db)));
+    const tabelas = new Set(erros.map((erro) => /^cliente-desativado LEU (\w+) /.exec(erro)?.[1] ?? erro));
+    expect([...tabelas].sort()).toEqual(esperadas);
   });
 
   test.each([

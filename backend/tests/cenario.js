@@ -1,7 +1,9 @@
-// Cenário completo para os testes de isolamento: dados em todas as tabelas, de dois clientes e três perfis.
+// Cenário completo para os testes de isolamento: dados em todas as tabelas, de três clientes e três perfis.
+// O cliente C está desativado, e a pessoa dele, ativa (RN52).
 // Cada linha guarda de quem é, e `deveVer` diz quem pode lê-la. A regra é escrita aqui de novo, sem copiar o SQL.
 const { randomUUID } = require('crypto');
 
+const DONOS = ['A', 'B', 'C'];
 const DIAS = [-2, -1, 0, 1, 2];
 // Dias, contados de hoje, em que o funcionário vê a nota (seção 2 e critério 15).
 const FUNCIONARIO_VE = {
@@ -61,7 +63,7 @@ const REGRAS = {
 };
 
 function deveVer(viewer, tabela, linha) {
-  if (!viewer.ativo) return false;
+  if (!viewer.ativo || viewer.cliente === 'C') return false;
   return viewer.papel === 'admin' || REGRAS[tabela][viewer.papel](linha, viewer);
 }
 
@@ -84,7 +86,7 @@ function montar(hoje) {
   const futuro = '2999-01-01T00:00:00Z';
 
   const clientes = {};
-  for (const dono of ['A', 'B']) clientes[dono] = criar('clientes', { nome: dono, telefone: dono, ativo: true, criado_em: agora }, { dono });
+  for (const dono of DONOS) clientes[dono] = criar('clientes', { nome: dono, telefone: dono, ativo: dono !== 'C', criado_em: agora }, { dono });
 
   const viewers = {};
   function pessoa(nome, papel, cliente = null, ativo = true) {
@@ -96,7 +98,7 @@ function montar(hoje) {
   pessoa('socio', 'admin');
   const f1 = pessoa('funcionario1', 'funcionario');
   const f2 = pessoa('funcionario2', 'funcionario');
-  const usuarios = { A: pessoa('clienteA', 'cliente', 'A'), B: pessoa('clienteB', 'cliente', 'B') };
+  const usuarios = { A: pessoa('clienteA', 'cliente', 'A'), B: pessoa('clienteB', 'cliente', 'B'), C: pessoa('cliente-desativado', 'cliente', 'C') };
   pessoa('clienteA-segundo-usuario', 'cliente', 'A');
   pessoa('admin-inativo', 'admin', null, false);
   const fInativo = pessoa('funcionario-inativo', 'funcionario', null, false);
@@ -105,18 +107,18 @@ function montar(hoje) {
   viewers['nao-definido'] = { nome: 'nao-definido', id: null, ativo: false };
   viewers.vazio = { nome: 'vazio', id: '', ativo: false };
 
-  for (const perfil of [admin, usuarios.A, usuarios.B]) {
+  for (const perfil of [admin, ...Object.values(usuarios)]) {
     criar('credenciais', { perfil_id: perfil, senha_hash: 'x', atualizada_em: agora });
     criar('sessoes', { perfil_id: perfil, token_hash: randomUUID(), criada_em: agora, expira_em: futuro });
   }
-  for (const dono of ['A', 'B']) {
+  for (const dono of DONOS) {
     criar('convites', { token_hash: randomUUID(), nome: dono, telefone: dono, papel: 'cliente', cliente_id: clientes[dono], criado_por: admin, expira_em: futuro });
   }
 
   const unidade = criar('unidades', { nome: 'Unidade do cenário', ativo: true });
   const produto = criar('produtos', { nome: 'Tomate', disponivel: true, ativo: true });
   const produtoUnidade = criar('produto_unidades', { produto_id: produto, unidade_id: unidade, principal: true, ativo: true });
-  for (const [dono, valor] of [[null, '10.00'], ['A', '9.00'], ['B', '8.00']]) {
+  for (const [dono, valor] of [[null, '10.00'], ['A', '9.00'], ['B', '8.00'], ['C', '7.00']]) {
     criar('precos', { produto_unidade_id: produtoUnidade, cliente_id: clientes[dono] ?? null, valor, valido_desde: agora, definido_por: admin }, { dono });
   }
 
@@ -132,7 +134,7 @@ function montar(hoje) {
       { dono, recebidoPor }
     );
 
-  for (const dono of ['A', 'B']) {
+  for (const dono of DONOS) {
     // Um endereço por status, porque só cabe uma nota ativa por endereço e dia.
     for (const status of STATUS) {
       const endereco = criar('enderecos', { cliente_id: clientes[dono], descricao: status, ativo: true }, { dono });

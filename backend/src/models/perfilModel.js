@@ -1,7 +1,8 @@
 const { mapRow } = require('./modelHelpers');
 
-// Quem pode entrar, em um só lugar. Se mudar, mudar também `meu_papel()` e `meu_cliente()`, por migração.
-const PODE_ENTRAR = 'p.ativo';
+// Quem pode entrar, em um só lugar: pessoa ativa e, se for de um cliente, cliente ativo (RN52).
+// Se mudar, mudar também `meu_papel()` e `meu_cliente()`, por migração.
+const PODE_ENTRAR = '(p.ativo and not exists (select 1 from clientes c where c.id = p.cliente_id and not c.ativo))';
 
 // Quaisquer números servem, desde que nunca mudem.
 const CLASSE_DA_TRAVA = 20261228;

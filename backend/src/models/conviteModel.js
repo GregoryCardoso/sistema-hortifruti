@@ -10,8 +10,13 @@ async function criar(db, { tokenHash, nome, telefone, papel, clienteId, criadoPo
   );
 }
 
+// `clienteAtivo` é verdadeiro também para convite da equipe, que não tem cliente.
 async function buscarPorToken(db, tokenHash) {
-  const { rows } = await db.query(`select ${COLUNAS} from convites where token_hash = $1`, [tokenHash]);
+  const { rows } = await db.query(
+    `select ${COLUNAS}, not exists (select 1 from clientes c where c.id = convites.cliente_id and not c.ativo) as cliente_ativo
+     from convites where token_hash = $1`,
+    [tokenHash]
+  );
   return mapRow(rows[0]);
 }
 

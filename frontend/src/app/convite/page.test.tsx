@@ -42,7 +42,7 @@ test('primeira senha: mostra nome e telefone, e o erro da senha fica no campo', 
   fireEvent.click(screen.getByRole('button', { name: 'Salvar e entrar' }));
   await waitFor(() => expect(senha).toHaveAccessibleDescription(/^Esta senha é fácil de adivinhar/));
   expect(senha).toHaveValue('12345678');
-  expect(senha).toHaveFocus();
+  await waitFor(() => expect(senha).toHaveFocus());
 
   fetchMock.mockResolvedValueOnce(sucesso({ usuario: { id: '1', nome: 'João', papel: 'cliente' } }));
   fireEvent.click(screen.getByRole('button', { name: 'Salvar e entrar' }));

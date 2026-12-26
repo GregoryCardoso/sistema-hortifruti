@@ -4,9 +4,11 @@ const { Pool } = require('pg');
 const env = require('../src/config/env');
 const { createClient, createPool } = require('../src/config/database');
 const { migrar, migrarBanco } = require('../src/config/migrar');
+const { MIGRATIONS } = require('../src/config/migrations');
 const { escrever, lerComo } = require('../src/config/transacao');
 const { criarBanco } = require('./bancoTemporario');
 
+const TODAS = MIGRATIONS.map((m) => m.version);
 const abertos = [];
 async function novoBanco(opcoes) {
   const banco = await criarBanco(opcoes);
@@ -64,7 +66,7 @@ describe('6: dono sem superusuário', () => {
     expect(comando).toBe(`grant app_leitura to ${dono} with inherit false, set true;`);
 
     await comoAdmin((db) => db.query(comando));
-    expect((await migrarBanco(config)).aplicadas).toEqual([1, 2, 3]);
+    expect((await migrarBanco(config)).aplicadas).toEqual(TODAS);
 
     const pool = createPool(config);
     try {
@@ -101,7 +103,7 @@ test('3: migrações simultâneas em quatro bancos terminam sem erro', async () 
       }
     })
   );
-  expect(resultados).toEqual(Array(4).fill([1, 2, 3]));
+  expect(resultados).toEqual(Array(4).fill(TODAS));
 });
 
 describe('11: a conexão volta limpa e as leituras não se misturam', () => {
