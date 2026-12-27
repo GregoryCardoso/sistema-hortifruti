@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listarProdutos, listarUnidades } from '@/services/api';
 
 // Lista já vista continua na memória até fechar ou recarregar, para abrir sem internet.
-const LISTA = { gcTime: Infinity, refetchOnReconnect: true };
+export const LISTA = { gcTime: Infinity, refetchOnReconnect: true };
 const PRODUTOS = ['produtos'];
 const UNIDADES = ['unidades'];
 

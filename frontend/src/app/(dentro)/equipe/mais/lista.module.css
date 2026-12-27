@@ -4,12 +4,6 @@
   gap: var(--espaco-4);
 }
 
-.secao {
-  margin-top: var(--espaco-4);
-  font-size: var(--letra-grande);
-  font-weight: var(--peso-forte);
-}
-
 .vazia {
   font-size: var(--letra-media);
   overflow-wrap: anywhere;

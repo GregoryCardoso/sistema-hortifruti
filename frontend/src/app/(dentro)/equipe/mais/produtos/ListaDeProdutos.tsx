@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
+import AtivosEDesativados from '@/components/AtivosEDesativados';
 import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
@@ -41,8 +42,6 @@ function ProdutosComBusca({ produtos }: { produtos: Produto[] }) {
   if (produtos.length === 0) return <p className={styles.vazia}>Nenhum produto cadastrado.</p>;
 
   const achados = produtos.filter(({ nome, categoria }) => combina(busca, nome, categoria));
-  const ativos = achados.filter((produto) => produto.ativo);
-  const desativados = achados.filter((produto) => !produto.ativo);
   return (
     <div className={styles.lista}>
       <Campo
@@ -58,13 +57,9 @@ function ProdutosComBusca({ produtos }: { produtos: Produto[] }) {
         }}
       />
       {achados.length === 0 && <p className={styles.vazia}>{`Nenhum produto encontrado para “${busca.trim()}”.`}</p>}
-      {ativos.length > 0 && <Lista produtos={ativos} />}
-      {desativados.length > 0 && (
-        <>
-          <h2 className={styles.secao}>Desativados</h2>
-          <Lista produtos={desativados} />
-        </>
-      )}
+      <AtivosEDesativados itens={achados} titulo="Desativados">
+        {(grupo) => <Lista produtos={grupo} />}
+      </AtivosEDesativados>
     </div>
   );
 }

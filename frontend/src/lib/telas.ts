@@ -15,9 +15,12 @@ import type { Papel } from '@/types/api';
 export const MAIS = '/equipe/mais/';
 export const PRODUTOS = '/equipe/mais/produtos/';
 export const UNIDADES = '/equipe/mais/unidades/';
+export const CLIENTES = '/equipe/mais/clientes/';
+const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 
 // `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai.
-export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string };
+// `voltarCom` é o nome, no endereço, do id que a tela de `dentroDe` precisa receber de volta.
+export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; voltarCom?: string };
 
 const CLIENTE: Papel[] = ['cliente'];
 const EQUIPE: Papel[] = ['admin', 'funcionario'];
@@ -45,11 +48,18 @@ export const TELAS: Tela[] = [
   { caminho: `${UNIDADES}nova/`, titulo: 'Nova unidade', papeis: ADMIN, dentroDe: UNIDADES },
   { caminho: `${UNIDADES}editar/`, titulo: 'Editar unidade', papeis: ADMIN, dentroDe: UNIDADES },
   { caminho: '/equipe/mais/precos/', titulo: 'Preços do dia', papeis: ADMIN, dentroDe: MAIS },
-  { caminho: '/equipe/mais/clientes/', titulo: 'Clientes', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: CLIENTES, titulo: 'Clientes', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: `${CLIENTES}novo/`, titulo: 'Novo cliente', papeis: ADMIN, dentroDe: CLIENTES },
+  { caminho: CLIENTE_ABERTO, titulo: 'Cliente', papeis: ADMIN, dentroDe: CLIENTES },
+  { caminho: `${CLIENTES}editar/`, titulo: 'Editar cliente', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
+  { caminho: `${CLIENTES}endereco-novo/`, titulo: 'Novo endereço', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
+  { caminho: `${CLIENTES}endereco/`, titulo: 'Editar endereço', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
   { caminho: '/equipe/mais/equipe/', titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
   { caminho: '/equipe/mais/configuracoes/', titulo: 'Configurações', papeis: ADMIN, dentroDe: MAIS },
   { caminho: '/conta/', titulo: 'Conta', papeis: ['admin', 'funcionario', 'cliente'] },
 ];
+
+export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.
 export function telaDe(caminho: string): Tela | undefined {

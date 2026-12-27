@@ -1,19 +1,43 @@
 const { ConflictError } = require('../errors/AppError');
 
 const REPETIDO = '23505';
+// `ativo` e `desativado` são as mensagens, conforme a situação do que já existe.
 const COISAS = {
-  produto: { um: 'um produto', desativado: 'desativado', outro: 'outro', indices: ['produtos_nome_unico'] },
-  // A v002 já barrava o nome idêntico.
-  unidade: { um: 'uma unidade', desativado: 'desativada', outro: 'outra', indices: ['unidades_nome_unico', 'unidades_nome_key'] },
+  produto: {
+    code: 'NOME_REPETIDO',
+    field: 'nome',
+    ativo: 'Já existe um produto com este nome.',
+    desativado: 'Já existe um produto desativado com este nome. Reative em vez de criar outro.',
+    indices: ['produtos_nome_unico'],
+  },
+  unidade: {
+    code: 'NOME_REPETIDO',
+    field: 'nome',
+    ativo: 'Já existe uma unidade com este nome.',
+    desativado: 'Já existe uma unidade desativada com este nome. Reative em vez de criar outra.',
+    // A v002 já barrava o nome idêntico.
+    indices: ['unidades_nome_unico', 'unidades_nome_key'],
+  },
+  cliente: {
+    code: 'NOME_REPETIDO',
+    field: 'nome',
+    ativo: 'Já existe um cliente com este nome.',
+    desativado: 'Já existe um cliente desativado com este nome. Reative em vez de criar outro.',
+    indices: ['clientes_nome_unico'],
+  },
+  endereco: {
+    code: 'ENDERECO_REPETIDO',
+    field: 'descricao',
+    ativo: 'Este cliente já tem este endereço.',
+    desativado: 'Este cliente tem este endereço desativado. Reative em vez de criar outro.',
+    indices: ['enderecos_descricao_unica'],
+  },
 };
 
-// `coisa` é 'produto' ou 'unidade', e `outro`, o que já tem o nome.
+// `coisa` é uma das chaves acima, e `outro`, o que já tem o nome (no endereço, a descrição).
 function erroDeNome(coisa, outro) {
-  const { um, desativado, outro: criarOutro } = COISAS[coisa];
-  const message = outro.ativo
-    ? `Já existe ${um} com este nome.`
-    : `Já existe ${um} ${desativado} com este nome. Reative em vez de criar ${criarOutro}.`;
-  return new ConflictError('NOME_REPETIDO', message, { field: 'nome' });
+  const { code, field, ativo, desativado } = COISAS[coisa];
+  return new ConflictError(code, outro.ativo ? ativo : desativado, { field });
 }
 
 // Quem chega junto passa pela consulta e é barrado pelo índice.

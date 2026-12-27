@@ -10,7 +10,7 @@ import { abrirDoZero } from '@/lib/navegar';
 import Area from './Area';
 import TrocaDeConta from './TrocaDeConta';
 
-const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => window.location.pathname }));
 vi.mock('@/lib/navegar', () => ({ abrirDoZero: vi.fn() }));
 
@@ -58,6 +58,23 @@ test('dentro de Mais, o item Mais fica marcado e há "Voltar"', async () => {
   abrir('/equipe/mais/precos/');
   expect(await screen.findByRole('link', { name: 'Voltar' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/mais\/?$/));
   expect(screen.getByRole('link', { name: 'Mais' })).toHaveAttribute('aria-current', 'true');
+});
+
+test('"Voltar" leva ao cliente que está no endereço; sem ele, à tela de cima', async () => {
+  fetchMock.mockImplementation(async () => responder({ ...ANA, papel: 'admin' }));
+  abrir('/equipe/mais/clientes/endereco/?cliente=a%26b&id=e1');
+  const voltar = await screen.findByRole('link', { name: 'Voltar' });
+  // Só o `id` muda, sem a tela ser montada de novo: vale o endereço do momento do toque.
+  fireEvent.click(voltar);
+  window.history.replaceState(null, '', '/equipe/mais/clientes/endereco/?cliente=c2&id=e2');
+  fireEvent.click(voltar);
+  expect(router.push.mock.calls).toEqual([['/equipe/mais/clientes/ver/?id=a%26b'], ['/equipe/mais/clientes/ver/?id=c2']]);
+  window.history.replaceState(null, '', '/equipe/mais/clientes/endereco/');
+  // O navegador simulado não sabe abrir outra página.
+  window.addEventListener('click', (event) => event.preventDefault(), { once: true });
+  fireEvent.click(voltar);
+  expect(router.push).toHaveBeenCalledTimes(2);
+  expect(voltar).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/mais\/clientes\/ver\/?$/));
 });
 
 test('ao trocar de tela, o foco vai para o título', async () => {

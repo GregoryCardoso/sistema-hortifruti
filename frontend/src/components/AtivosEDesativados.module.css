@@ -1,0 +1,10 @@
+.titulo {
+  margin-top: var(--espaco-4);
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+}
+
+h3.titulo {
+  margin: var(--espaco-2) 0 0;
+  font-size: var(--letra-media);
+}

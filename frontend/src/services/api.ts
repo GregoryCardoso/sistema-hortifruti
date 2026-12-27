@@ -1,4 +1,6 @@
-import type { ApiFailure, ApiSuccess, ConviteAberto, DadosDoProduto, Produto, Sessao, Unidade, Usuario } from '@/types/api';
+import type {
+  ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDoCliente, DadosDoEndereco, DadosDoProduto, Endereco, Produto, Sessao, Unidade, Usuario,
+} from '@/types/api';
 
 const BASE = '/api';
 const TIMEOUT_MS = 15_000;
@@ -173,4 +175,40 @@ export async function enviarFoto(id: string, foto: Blob): Promise<Produto> {
 
 export async function tirarFoto(id: string): Promise<Produto> {
   return (await request<{ produto: Produto }>(`${doProduto(id)}/foto`, { method: 'DELETE' })).produto;
+}
+
+export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {
+  return (await request<{ clientes: ClienteDaLista[] }>('/clientes', { signal })).clientes;
+}
+
+const doCliente = (id: string) => `/clientes/${encodeURIComponent(id)}`;
+
+export async function buscarCliente(id: string, signal?: AbortSignal): Promise<Cliente> {
+  return (await request<{ cliente: Cliente }>(doCliente(id), { signal })).cliente;
+}
+
+export async function criarCliente(dados: DadosDoCliente): Promise<Cliente> {
+  return (await request<{ cliente: Cliente }>('/clientes', { method: 'POST', body: dados })).cliente;
+}
+
+export async function alterarCliente(id: string, dados: DadosDoCliente & { versao: number }): Promise<Cliente> {
+  return (await request<{ cliente: Cliente }>(doCliente(id), { method: 'PUT', body: dados })).cliente;
+}
+
+export async function ligarCliente(id: string, ativo: boolean): Promise<Cliente> {
+  return (await request<{ cliente: Cliente }>(doCliente(id), { method: 'PATCH', body: { ativo } })).cliente;
+}
+
+const doEndereco = (clienteId: string, id: string) => `${doCliente(clienteId)}/enderecos/${encodeURIComponent(id)}`;
+
+export async function criarEndereco(clienteId: string, dados: DadosDoEndereco): Promise<Endereco> {
+  return (await request<{ endereco: Endereco }>(`${doCliente(clienteId)}/enderecos`, { method: 'POST', body: dados })).endereco;
+}
+
+export async function alterarEndereco(clienteId: string, id: string, dados: DadosDoEndereco & { versao: number }): Promise<Endereco> {
+  return (await request<{ endereco: Endereco }>(doEndereco(clienteId, id), { method: 'PUT', body: dados })).endereco;
+}
+
+export async function ligarEndereco(clienteId: string, id: string, ativo: boolean): Promise<Endereco> {
+  return (await request<{ endereco: Endereco }>(doEndereco(clienteId, id), { method: 'PATCH', body: { ativo } })).endereco;
 }

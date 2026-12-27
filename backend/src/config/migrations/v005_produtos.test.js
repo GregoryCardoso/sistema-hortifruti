@@ -21,11 +21,12 @@ async function comCliente(fn) {
     await client.end();
   }
 }
-// Desfaz a v005, para chegar a um banco na v004 com os dados de exemplo.
+// Desfaz a v006 e a v005, para chegar a um banco na v004 com os dados de exemplo.
 const voltarParaV004 = () =>
   banco.pool.query(`
-    drop index unidades_nome_unico, produtos_nome_unico; drop function chave_do_nome(text);
-    alter table produtos drop column versao; delete from migracoes where versao = 5`);
+    drop index clientes_nome_unico, enderecos_descricao_unica, unidades_nome_unico, produtos_nome_unico; drop function chave_do_nome(text);
+    alter table clientes drop column versao; alter table enderecos drop column versao; alter table perfis drop column versao;
+    alter table produtos drop column versao; delete from migracoes where versao >= 5`);
 
 test('entra sobre a v004 com os dados de exemplo e não dá a função a ninguém', async () => {
   await criarExemplo({ ...env.db, database: banco.nome });

@@ -44,11 +44,11 @@ test('cria os dados descritos e nenhuma credencial', async () => {
 
 test('repetir no mesmo dia não duplica nem desfaz edição; em outro dia, acrescenta notas', async () => {
   await criarExemplo(config, { now: hoje });
-  await banco.pool.query("update clientes set nome = 'Editado'; update unidades set nome = nome || ' 2'; update categorias_financeiras set nome = nome || ' 2'");
+  await banco.pool.query("update clientes set nome = 'Editado ' || telefone; update unidades set nome = nome || ' 2'; update categorias_financeiras set nome = nome || ' 2'");
   const antes = await contagens();
   expect((await criarExemplo(config, { now: hoje })).notasCriadas).toBe(0);
   expect(await contagens()).toEqual(antes);
-  expect((await banco.pool.query('select distinct nome from clientes')).rows).toEqual([{ nome: 'Editado' }]);
+  expect((await banco.pool.query('select nome from clientes order by nome')).rows).toEqual([{ nome: 'Editado 10900000004' }, { nome: 'Editado 10900000005' }]);
 
   expect((await criarExemplo(config, { now: amanha })).notasCriadas).toBe(7);
   expect(await contagens()).toMatchObject({ notas: 14, pagamentos: 6, clientes: 2, vendas_pedra: 1, lancamentos: 3 });

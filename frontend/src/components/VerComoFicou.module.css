@@ -1,0 +1,4 @@
+.falha {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}

@@ -29,8 +29,3 @@
   font-size: var(--letra-media);
   font-weight: var(--peso-forte);
 }
-
-.falha {
-  color: var(--cor-erro);
-  font-weight: var(--peso-forte);
-}

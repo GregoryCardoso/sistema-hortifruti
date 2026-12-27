@@ -3,7 +3,7 @@
 import { ArrowLeft, CircleAlert, CircleCheck, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { LugarDaAcao } from '@/components/AcaoDaTela';
 import SemPessoa from '@/components/SemPessoa';
 import { situacaoDoErro } from '@/components/TelaSituacao';
@@ -37,10 +37,18 @@ function MenuDeBaixo({ papel, tela }: { papel: Papel; tela: Tela }) {
 }
 
 function Topo({ tela, titulo }: { tela: Tela; titulo: Ref<HTMLHeadingElement> }) {
+  const router = useRouter();
+  // Lido só no toque: `useSearchParams` aqui exigiria Suspense em todas as telas.
+  const voltar = (event: MouseEvent) => {
+    const id = tela.voltarCom && new URLSearchParams(window.location.search).get(tela.voltarCom);
+    if (!id) return;
+    event.preventDefault();
+    router.push(`${tela.dentroDe}?id=${encodeURIComponent(id)}`);
+  };
   return (
     <header className={styles.topo}>
       {tela.dentroDe && (
-        <Link href={tela.dentroDe} prefetch={false} className={`${styles.atalho} ${styles.voltar}`}>
+        <Link href={tela.dentroDe} prefetch={false} onClick={voltar} className={`${styles.atalho} ${styles.voltar}`}>
           <ArrowLeft aria-hidden="true" />
           Voltar
         </Link>

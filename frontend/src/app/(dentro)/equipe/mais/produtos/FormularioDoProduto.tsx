@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import LigarDesligar from '@/components/LigarDesligar';
-import Button from '@/components/ui/Button';
+import VerComoFicou from '@/components/VerComoFicou';
 import Campo from '@/components/ui/Campo';
 import { ErroDoCampo } from '@/components/ui/CampoBase';
 import Formulario from '@/components/ui/Formulario';
@@ -170,18 +170,7 @@ export default function FormularioDoProduto({ produto, unidades, categorias, onV
         erro={erroGeral}
         saida={
           erro?.code === 'PRODUTO_MUDOU' &&
-          salvo && (
-            <>
-              {recarga.erro && (
-                <p role="alert" className={styles.falha}>
-                  {`Não foi possível ver como ficou. ${recarga.erro.message}`}
-                </p>
-              )}
-              <Button variant="secundaria" loading={recarga.enviando} onClick={() => recarga.enviar(() => onVerComoFicou(salvo.id))}>
-                Ver como ficou
-              </Button>
-            </>
-          )
+          salvo && <VerComoFicou recarga={recarga} buscar={() => onVerComoFicou(salvo.id)} />
         }
         botao="Salvar"
         enviando={enviando}

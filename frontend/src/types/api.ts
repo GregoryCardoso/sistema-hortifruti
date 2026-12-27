@@ -22,4 +22,17 @@ export type DadosDoProduto = {
   disponivel: boolean;
   unidades: { unidadeId: string; conteudo: string; principal: boolean }[];
 };
+export type ClienteDaLista = { id: string; nome: string; telefone: string; ativo: boolean; enderecosAtivos: number };
+export type Endereco = { id: string; descricao: string; referencia: string | null; ativo: boolean; versao: number };
+export type Cliente = {
+  id: string;
+  nome: string;
+  telefone: string;
+  documento: string | null;
+  ativo: boolean;
+  versao: number;
+  enderecos: Endereco[];
+};
+export type DadosDoCliente = { nome: string; telefone: string; documento: string };
+export type DadosDoEndereco = { descricao: string; referencia: string };
 export type ConviteAberto = { nome: string; telefone: string; trocaDeSenha: boolean };

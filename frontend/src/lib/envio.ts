@@ -53,13 +53,15 @@ export function esquecerListas(client: QueryClient, listas: QueryKey[]): void {
   }
 }
 
-type Gravar = {
-  acao: () => Promise<unknown>;
+type Gravar<T> = {
+  acao: () => Promise<T>;
   // Na lista, depois de dar certo: "Unidade salva."
   aviso: string;
   // Para quem saiu antes da resposta: "A unidade Caixa" e "salva" formam o aviso, de sucesso ou de falha.
   sujeito: string;
   feito: string;
+  // Outra tela no lugar da `lista`, conforme o que foi gravado.
+  irPara?: (resultado: T) => string;
 };
 export type Gravacao = ReturnType<typeof useGravacao>;
 
@@ -79,10 +81,11 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
     };
   }, []);
 
-  const gravar = ({ acao, aviso, sujeito, feito }: Gravar) =>
+  const gravar = <T>({ acao, aviso, sujeito, feito, irPara }: Gravar<T>) =>
     enviar(async () => {
+      let resultado: T;
       try {
-        await acao();
+        resultado = await acao();
       } catch (err) {
         if (!aberto.current) {
           // Pode ter gravado sem a resposta chegar.
@@ -96,8 +99,9 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
       }
       esquecerListas(client, muda);
       if (aberto.current) {
-        avisar({ texto: aviso, tela: lista });
-        router.replace(lista);
+        const destino = irPara ? irPara(resultado) : lista;
+        avisar({ texto: aviso, tela: destino.split('?')[0] });
+        router.replace(destino);
       } else {
         avisar({ texto: `${sujeito} foi ${feito}.`, tela: null });
       }
