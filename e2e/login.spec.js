@@ -157,6 +157,19 @@ test('/convite: senha recusada fica no campo e a troca de senha explica que a an
   await conferirTamanhos(page);
 });
 
+test('/entrar e /convite: letra a 200% não corta nem rola de lado, com a senha escondida ou à mostra', async ({ page }) => {
+  const pessoa = await contas.convidar('Lia', 'funcionario');
+  for (const caminho of ['/entrar/', pessoa.caminho]) {
+    await page.goto(servidor.url + caminho);
+    await expect(campoSenha(page)).toBeVisible();
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await conferirTamanhos(page, { semRolar: false });
+    await page.getByRole('button', { name: 'Mostrar senha' }).tap();
+    await expect(page.getByRole('button', { name: 'Esconder senha' })).toBeVisible();
+    await conferirTamanhos(page, { semRolar: false });
+  }
+});
+
 test('/convite: abrindo, usado, inválido, sem token e outro link na mesma aba', async ({ page }) => {
   const pessoa = await contas.convidar('Caio', 'funcionario');
   await criarSenha(page, servidor.url, pessoa.caminho);

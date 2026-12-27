@@ -82,6 +82,11 @@ export function conferirSessao(client: QueryClient, err: unknown): void {
   if (sessaoPerdida(err)) void client.refetchQueries({ queryKey: CHAVE }, { cancelRefetch: false });
 }
 
+// Usar depois de mudar o próprio cadastro, para a tela Conta não mostrar o nome antigo.
+export function reverSessao(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: CHAVE });
+}
+
 // Um canal só por página: quem avisa não recebe o próprio aviso.
 let canal: BroadcastChannel | undefined;
 function abrirCanal(): BroadcastChannel | undefined {

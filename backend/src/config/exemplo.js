@@ -4,7 +4,7 @@ const { createPool } = require('./database');
 const { isTestDatabase } = require('./env');
 const { AVISO_PENDENTES, migracoesPendentes } = require('./migrar');
 const { escrever } = require('./transacao');
-const { PODE_ENTRAR } = require('../models/perfilModel');
+const { PODE_ENTRAR, travarAdmins } = require('../models/perfilModel');
 const { criarLinkDoPerfil } = require('../services/conviteService');
 
 const HOSTS_LOCAIS = ['127.0.0.1', 'localhost', '::1'];
@@ -373,6 +373,8 @@ async function criarExemplo(config, { nodeEnv = process.env.NODE_ENV, now = () =
 
     return await escrever(pool, async (db) => {
       await db.query('select pg_advisory_xact_lock($1)', [CHAVE_DA_TRAVA]);
+      // Antes de gravar qualquer linha: sem isto, os links e a edição de uma pessoa de exemplo esperariam um pelo outro.
+      await travarAdmins(db);
       await conferirConteudo(db);
       const hoje = diaEmSaoPaulo(now());
       await criarCadastros(db, hoje);

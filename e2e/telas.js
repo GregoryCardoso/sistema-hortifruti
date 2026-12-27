@@ -11,12 +11,14 @@ const DENTRO_DE_MAIS = [
   ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Equipe', '/equipe/mais/equipe/'],
   ['Configurações', '/equipe/mais/configuracoes/'],
 ];
-// Abertas a partir de Produtos, de Unidades e de Clientes, só pelo admin.
+// Abertas a partir de Produtos, de Unidades, de Clientes e de Equipe, só pelo admin.
 const CADASTROS = [
   ['Novo produto', '/equipe/mais/produtos/novo/'], ['Editar produto', '/equipe/mais/produtos/editar/'],
   ['Nova unidade', '/equipe/mais/unidades/nova/'], ['Editar unidade', '/equipe/mais/unidades/editar/'],
   ['Novo cliente', '/equipe/mais/clientes/novo/'], ['Cliente', '/equipe/mais/clientes/ver/'], ['Editar cliente', '/equipe/mais/clientes/editar/'],
   ['Novo endereço', '/equipe/mais/clientes/endereco-novo/'], ['Editar endereço', '/equipe/mais/clientes/endereco/'],
+  ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
+  ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
 const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS] : [])];

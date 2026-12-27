@@ -1,0 +1,51 @@
+.tela,
+.dados,
+.acoes {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  flex: 1;
+  gap: var(--espaco-5);
+  font-size: var(--letra-media);
+}
+
+.dados,
+.acoes {
+  gap: var(--espaco-3);
+}
+
+.dados {
+  overflow-wrap: anywhere;
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.aviso {
+  padding: var(--espaco-3);
+  border-radius: var(--raio-campo);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+.copiado {
+  color: var(--cor-folha);
+  font-weight: var(--peso-forte);
+}
+
+.falha {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}
+
+/* Separado do resto, para não sair da tela por engano: o link não volta. */
+.pronto {
+  margin-top: auto;
+  padding-top: var(--espaco-5);
+  border-top: 1px solid var(--cor-borda);
+}

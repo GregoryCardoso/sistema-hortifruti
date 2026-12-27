@@ -87,20 +87,29 @@ test('dois usos ao mesmo tempo criam um acesso só', async () => {
 
 test('convite vencido, substituído, inexistente ou para outro papel não vale nem é gasto', async () => {
   const admin = await entrarComoAdmin();
-  const [a, b] = await Promise.all([convidar(admin, FUNCIONARIO), convidar(admin, FUNCIONARIO)]);
+  const primeiro = await convidar(admin, FUNCIONARIO);
+  const { rows } = await banco.pool.query("select id from perfis where telefone = '10900000002'");
+  const novoLink = async () => (await chamar('post', `/perfis/${rows[0].id}/convite`, null, { cookies: admin }).expect(201)).body.data;
+  const [a, b] = await Promise.all([novoLink(), novoLink()]);
   const abrir = async (c) => (await chamar('post', '/convites/abrir', { token: tokenDe(c) })).status;
+  expect(await abrir(primeiro)).toBe(410);
   expect([await abrir(a), await abrir(b)].sort()).toEqual([200, 410]);
   const valido = (await abrir(a)) === 200 ? a : b;
   expect((await usar('inventado')).body.error.code).toBe('CONVITE_INVALIDO');
 
-  await banco.pool.query("insert into perfis (nome, telefone, papel) values ('Outro', '10900000002', 'admin')");
+  await banco.pool.query("update perfis set papel = 'admin' where telefone = '10900000002'");
   expect((await usar(tokenDe(valido))).body.error.code).toBe('CONVITE_INVALIDO');
   expect((await chamar('post', '/convites', FUNCIONARIO, { cookies: admin })).body.error.code).toBe('TELEFONE_JA_CADASTRADO');
-  await banco.pool.query("delete from perfis where telefone = '10900000002'");
+  await banco.pool.query("update perfis set papel = 'funcionario' where telefone = '10900000002'");
   expect(await abrir(valido)).toBe(200);
   agora += 7 * DIA;
   expect((await usar(tokenDe(valido))).body.error.code).toBe('CONVITE_INVALIDO');
 });
+
+async function temSenha(telefone) {
+  const { rowCount } = await banco.pool.query('select 1 from credenciais c join perfis p on p.id = c.perfil_id where p.telefone = $1', [telefone]);
+  return rowCount > 0;
+}
 
 // Alguém deste banco esperando a trava de um telefone.
 async function esperarFila() {
@@ -126,7 +135,7 @@ test('link substituído enquanto o uso espera a trava não vale', async () => {
     await conviteModel.expirarAbertos(db, { telefone: convite.telefone, agora: now() });
   });
   expect((await uso).body.error?.code).toBe('CONVITE_INVALIDO');
-  expect((await banco.pool.query('select 1 from perfis where telefone = $1', [convite.telefone])).rowCount).toBe(0);
+  expect(await temSenha(convite.telefone)).toBe(false);
 });
 
 test('login com a senha antiga, trocada durante o cálculo, dá 401 e não abre sessão', async () => {
@@ -196,7 +205,7 @@ test('desativar o cliente derruba as pessoas dele, e reativar devolve o acesso',
   await banco.pool.query("update perfis set ativo = false where nome = 'Desligada'");
   const todos = () => Promise.all([joao, rita, maria, saiuDaEquipe, admin].map(quem));
 
-  // Convites pendentes: de quem ainda não tem perfil e de quem já tem.
+  // Convites pendentes: de quem ainda não tem senha e de quem já tem.
   const novo = await convidar(admin, pessoa('Novo', 8, mercado));
   const { rows } = await banco.pool.query("select id from perfis where nome = 'Rita'");
   const linkDaRita = () => chamar('post', `/perfis/${rows[0].id}/convite`, null, { cookies: admin });
@@ -213,7 +222,7 @@ test('desativar o cliente derruba as pessoas dele, e reativar devolve o acesso',
       expect([res.status, res.body.error.code]).toEqual([410, 'CONVITE_INVALIDO']);
     }
   }
-  expect((await banco.pool.query("select 1 from perfis where telefone = '10900000008'")).rowCount).toBe(0);
+  expect(await temSenha('10900000008')).toBe(false);
   const recusado = await chamar('post', '/convites', pessoa('Outro', 9, mercado), { cookies: admin });
   expect([recusado.status, recusado.body.error]).toEqual([
     409,
@@ -232,7 +241,7 @@ test('desativar o cliente derruba as pessoas dele, e reativar devolve o acesso',
   await convidar(admin, pessoa('Outro', 9, mercado));
 });
 
-test('cliente desativado durante o cálculo da senha: o convite não é gasto nem cria perfil', async () => {
+test('cliente desativado durante o cálculo da senha: o convite não é gasto nem cria senha', async () => {
   const admin = await entrarComoAdmin();
   const { rows } = await banco.pool.query("insert into clientes (nome, telefone) values ('Mercado', '1') returning id");
   const convite = await convidar(admin, { nome: 'João', telefone: '10900000004', papel: 'cliente', clienteId: rows[0].id });
@@ -244,7 +253,7 @@ test('cliente desativado durante o cálculo da senha: o convite não é gasto ne
     await db.query('update clientes set ativo = false');
   });
   expect((await uso).body.error?.code).toBe('CONVITE_INVALIDO');
-  expect((await banco.pool.query("select 1 from perfis where papel = 'cliente'")).rowCount).toBe(0);
+  expect(await temSenha('10900000004')).toBe(false);
   expect((await banco.pool.query('select 1 from convites where usado_em is null')).rowCount).toBe(1);
 });
 

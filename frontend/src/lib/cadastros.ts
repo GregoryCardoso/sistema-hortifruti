@@ -1,12 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { LISTA } from '@/lib/catalogo';
-import { buscarCliente, listarClientes } from '@/services/api';
+import { buscarCliente, listarClientes, listarEquipe, listarPessoasDoCliente } from '@/services/api';
 
 const CLIENTES = ['clientes'];
+const EQUIPE = ['equipe'];
 
 export const useClientes = () => useQuery({ queryKey: CLIENTES, queryFn: ({ signal }) => listarClientes(signal), ...LISTA });
 export const useCliente = (id: string) =>
   useQuery({ queryKey: [...CLIENTES, id], queryFn: ({ signal }) => buscarCliente(id, signal), ...LISTA });
 
-// Vale para a lista e para cada cliente aberto, que começa pela mesma chave. O endereço aparece nos dois.
+export const useEquipe = () => useQuery({ queryKey: EQUIPE, queryFn: ({ signal }) => listarEquipe(signal), ...LISTA });
+export const usePessoasDoCliente = (id: string) =>
+  useQuery({ queryKey: [...CLIENTES, id, 'pessoas'], queryFn: ({ signal }) => listarPessoasDoCliente(id, signal), ...LISTA });
+
+// Vale para a lista, cada cliente aberto e as pessoas dele, que começam pela mesma chave.
 export const MUDA_COM_CLIENTE = [CLIENTES];
+export const MUDA_COM_EQUIPE = [EQUIPE];

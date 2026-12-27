@@ -79,6 +79,7 @@
   background: var(--cor-campo-fixo);
   font-size: var(--letra-media);
   font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
 }
 
 .aviso svg {

@@ -1,6 +1,9 @@
 const env = require('./env');
 const { criarExemplo } = require('./exemplo');
+const { escrever } = require('./transacao');
+const perfilModel = require('../models/perfilModel');
 const { abrirConvite, usarConvite } = require('../services/conviteService');
+const perfilService = require('../services/perfilService');
 const { criarBanco } = require('../../tests/bancoTemporario');
 
 const hoje = () => new Date('2026-12-26T15:00:00Z');
@@ -96,6 +99,38 @@ test.each([
   ['outro banco', { database: 'loja' }, 'test', 'só roda nos bancos'],
 ])('recusa %s', async (_nome, mudanca, nodeEnv, mensagem) => {
   await expect(criarExemplo({ ...config, ...mudanca }, { nodeEnv })).rejects.toThrow(mensagem);
+});
+
+test('gerar os links enquanto o admin muda o próprio telefone: um espera o outro, sem deadlock', async () => {
+  await criarExemplo(config, { now: hoje });
+  const { pool } = banco;
+  // Por último na ordem dos links: quando chega a vez dele, os outros já foram criados em nome dele.
+  await pool.query("update perfis set telefone = '99999999998' where papel = 'admin'");
+  const { rows } = await pool.query('select id, nome, telefone, versao from perfis order by telefone');
+  const { id, ...dados } = rows.at(-1);
+  const esperar = async (quantos) => {
+    const limite = Date.now() + 5000;
+    while (Date.now() < limite) {
+      const { rowCount } = await pool.query('select 1 from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0');
+      if (rowCount >= quantos) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(`Não chegaram ${quantos} à fila.`);
+  };
+  let feitos;
+  await escrever(pool, async (db) => {
+    await perfilModel.travarTelefone(db, rows[1].telefone);
+    const links = criarExemplo(config, { now: hoje, linksParaTodas: true });
+    feitos = Promise.allSettled([links]);
+    await esperar(1);
+    const edicao = perfilService.alterar({ pool, now: hoje }, id, id, { ...dados, telefone: '99999999999' });
+    feitos = Promise.allSettled([links, edicao]);
+    await esperar(2);
+  });
+  const [links, edicao] = await feitos;
+  expect([links.reason, edicao.reason]).toEqual([undefined, undefined]);
+  expect(links.value.links).toHaveLength(5);
+  expect(edicao.value).toMatchObject({ telefone: '99999999999', linkAte: null });
 });
 
 test('recusa banco com pessoas que não são de exemplo, sem gravar', async () => {

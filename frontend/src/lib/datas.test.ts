@@ -1,0 +1,10 @@
+import { expect, test } from 'vitest';
+import { data, dataEHora, diaEHora } from './datas';
+
+test('no horário de São Paulo, com dois dígitos, também na virada do dia e do ano', () => {
+  expect([diaEHora('2027-01-02T18:00:00.000Z'), data('2027-01-02T18:00:00.000Z'), dataEHora('2027-01-02T18:00:00.000Z')]).toEqual([
+    '02/01, 15:00', '02/01/2027', '02/01/2027, 15:00',
+  ]);
+  expect(dataEHora('2027-01-01T02:59:00.000Z')).toBe('31/12/2026, 23:59');
+  expect(dataEHora('2027-01-01T03:05:00.000Z')).toBe('01/01/2027, 00:05');
+});

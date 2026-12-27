@@ -11,6 +11,7 @@ const conviteModel = require('../models/conviteModel');
 const credencialModel = require('../models/credencialModel');
 const perfilModel = require('../models/perfilModel');
 const sessaoModel = require('../models/sessaoModel');
+const { MAXIMO_DO_NOME, naoEncontrado, proprioAcesso, recusarTelefoneRepetido, travarComoAdmin } = require('./perfilService');
 const { abrirSessao, paraTela } = require('./sessaoService');
 
 const VALIDADE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -30,9 +31,9 @@ async function criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, a
   return { nome, telefone, papel, expiraEm, caminho: `/convite/#${token}` };
 }
 
-// Para quem ainda não tem acesso.
+// Cadastra a pessoa, ainda sem senha, e gera o link dela: os dois ou nenhum. Sem senha, ela não entra.
 async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascara, papel, clienteId = null }, criadoPor) {
-  const nome = limparTexto(digitado, { field: 'nome' });
+  const nome = limparTexto(digitado, { field: 'nome', maximo: MAXIMO_DO_NOME, comLetra: true });
   const telefone = normalizarTelefone(comMascara);
   if (!PAPEIS.includes(papel)) throw campoInvalido('papel');
   if (papel === 'cliente' && !clienteId) throw campoObrigatorio('clienteId');
@@ -40,6 +41,7 @@ async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascar
   if (clienteId !== null && !ehUuid(clienteId)) throw campoInvalido('clienteId');
 
   return escrever(pool, async (db) => {
+    await travarComoAdmin(db, criadoPor);
     await perfilModel.travarTelefone(db, telefone);
     if (clienteId) {
       const cliente = await clienteModel.buscar(db, clienteId);
@@ -48,21 +50,20 @@ async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascar
         throw new ConflictError('CLIENTE_INATIVO', 'Este cliente está desativado. Reative o cadastro para enviar o link.');
       }
     }
-    if (await perfilModel.buscarAcessoPorTelefone(db, telefone)) {
-      throw new ConflictError('TELEFONE_JA_CADASTRADO', 'Este telefone já tem acesso. Gere um novo link de senha.');
-    }
+    await recusarTelefoneRepetido(db, telefone);
+    await perfilModel.criar(db, { nome, telefone, papel, clienteId });
     return criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, agora: now() });
   });
 }
 
 // Novo link para quem já tem perfil, com ou sem senha. Encerra as sessões da pessoa.
-// Dentro da transação de quem chama: a rota e os comandos do terminal.
+// Dentro da transação de quem chama (a rota e os comandos do terminal), já com `travarAdmins`: sem ela, o telefone
+// poderia mudar durante a espera.
 async function criarLinkDoPerfil(db, { perfilId, criadoPor, now }) {
-  const naoEncontrado = () => new NotFoundError('PERFIL_NAO_ENCONTRADO', 'Pessoa não encontrada.');
   const encontrado = await perfilModel.buscarAcessoPorId(db, perfilId);
   if (!encontrado) throw naoEncontrado();
   await perfilModel.travarTelefone(db, encontrado.telefone);
-  // Lê de novo: algo pode ter mudado enquanto esperava a trava.
+  // Lê de novo: o cliente dela pode ter sido desativado enquanto esperava a trava.
   const { nome, telefone, papel, clienteId, podeEntrar } = await perfilModel.buscarAcessoPorId(db, perfilId);
   if (!podeEntrar) throw new ConflictError('PERFIL_INATIVO', 'Esta pessoa está desativada.');
   const agora = now();
@@ -71,15 +72,20 @@ async function criarLinkDoPerfil(db, { perfilId, criadoPor, now }) {
 }
 
 async function gerarNovoLink({ pool, now }, perfilId, criadoPor) {
-  if (!ehUuid(perfilId)) throw new NotFoundError('PERFIL_NAO_ENCONTRADO', 'Pessoa não encontrada.');
-  return escrever(pool, (db) => criarLinkDoPerfil(db, { perfilId, criadoPor, now }));
+  if (!ehUuid(perfilId)) throw naoEncontrado();
+  // O id do endereço pode vir em maiúscula.
+  if (perfilId.toLowerCase() === criadoPor) throw proprioAcesso('gerar um link para você mesmo');
+  return escrever(pool, async (db) => {
+    await travarComoAdmin(db, criadoPor);
+    return criarLinkDoPerfil(db, { perfilId, criadoPor, now });
+  });
 }
 
 // Comando do terminal: cria o primeiro admin ou gera novo link para um admin que já existe.
 async function gerarLinkDoAdmin({ pool, now }, { telefone: digitado, nome }) {
   const telefone = normalizarTelefone(digitado);
   return escrever(pool, async (db) => {
-    await perfilModel.travarPrimeiroAdmin(db);
+    await perfilModel.travarAdmins(db);
     await perfilModel.travarTelefone(db, telefone);
     let perfil = await perfilModel.buscarAcessoPorTelefone(db, telefone);
     if (perfil && perfil.papel !== 'admin') throw new ConflictError('NAO_E_ADMIN', 'Este telefone é de uma pessoa que não é administradora.');
@@ -95,9 +101,9 @@ async function gerarLinkDoAdmin({ pool, now }, { telefone: digitado, nome }) {
   });
 }
 
-// Se já há perfil, o convite só serve para a mesma pessoa, no mesmo papel, e ativa.
+// O convite só serve para quem já está cadastrado, no mesmo papel, e ativo. Usar o link nunca cria perfil.
 function serveParaPerfil(convite, acesso) {
-  return !acesso || (acesso.podeEntrar && acesso.papel === convite.papel && acesso.clienteId === convite.clienteId);
+  return Boolean(acesso?.podeEntrar) && acesso.papel === convite.papel && acesso.clienteId === convite.clienteId;
 }
 
 async function buscarAberto(db, tokenHash, agora) {
@@ -113,7 +119,7 @@ async function buscarAberto(db, tokenHash, agora) {
 // Não gasta o convite.
 async function abrirConvite({ pool, now }, token) {
   const { convite, acesso } = await buscarAberto(pool, hashDoToken(token), now());
-  return { nome: acesso?.nome ?? convite.nome, telefone: convite.telefone, trocaDeSenha: Boolean(acesso?.senhaHash) };
+  return { nome: acesso.nome, telefone: convite.telefone, trocaDeSenha: Boolean(acesso.senhaHash) };
 }
 
 async function usarConvite({ pool, now }, { token, senha, tokenAtual }) {
@@ -130,10 +136,9 @@ async function usarConvite({ pool, now }, { token, senha, tokenAtual }) {
     // Outro uso ou um link novo pode ter chegado antes. Confere tudo de novo, com o telefone travado.
     const { acesso } = await buscarAberto(db, tokenHash, agora);
     if (!(await conviteModel.marcarUsado(db, { tokenHash, agora }))) throw conviteInvalido();
-    const perfil = acesso ?? (await perfilModel.criar(db, convite));
-    await credencialModel.gravar(db, { perfilId: perfil.id, senhaHash, agora });
-    await sessaoModel.revogar(db, { perfilId: perfil.id, tokenHash: tokenAtual ? hashDoToken(tokenAtual) : null, agora });
-    return { usuario: paraTela(perfil), token: await abrirSessao(db, { perfilId: perfil.id, agora }) };
+    await credencialModel.gravar(db, { perfilId: acesso.id, senhaHash, agora });
+    await sessaoModel.revogar(db, { perfilId: acesso.id, tokenHash: tokenAtual ? hashDoToken(tokenAtual) : null, agora });
+    return { usuario: paraTela(acesso), token: await abrirSessao(db, { perfilId: acesso.id, agora }) };
   });
 }
 

@@ -1,6 +1,7 @@
 const { Router } = require('express');
 const controller = require('../controllers/clienteController');
 const enderecoController = require('../controllers/enderecoController');
+const perfilController = require('../controllers/perfilController');
 const { exigirPapel } = require('../middlewares/sessao');
 const { validarCorpo } = require('../middlewares/validarCorpo');
 
@@ -16,6 +17,7 @@ router.post('/', exigirPapel('admin'), validarCorpo(CLIENTE, { opcionais: ['docu
 router.get('/:id', exigirPapel('admin'), controller.buscar);
 router.put('/:id', exigirPapel('admin'), validarCorpo([...CLIENTE, 'versao'], { opcionais: ['documento'], tipos: VERSAO }), controller.alterar);
 router.patch('/:id', exigirPapel('admin'), validarAtivo, controller.mudarAtivo);
+router.get('/:id/pessoas', exigirPapel('admin'), perfilController.listarDoCliente);
 router.post('/:id/enderecos', exigirPapel('admin'), validarCorpo(ENDERECO, { opcionais: ['referencia'] }), enderecoController.criar);
 router.put(
   '/:id/enderecos/:enderecoId',

@@ -61,7 +61,7 @@ function todasAsChamadas({ id, endereco }) {
   const dados = { nome: 'Invasor', telefone: '10900000077' };
   const rua = { descricao: 'Rua Invadida, 1' };
   return [
-    ['get', '/clientes'], ['get', `/clientes/${id}`], ['post', '/clientes', dados], ['put', `/clientes/${id}`, { ...dados, versao: 1 }],
+    ['get', '/clientes'], ['get', `/clientes/${id}`], ['get', `/clientes/${id}/pessoas`], ['post', '/clientes', dados], ['put', `/clientes/${id}`, { ...dados, versao: 1 }],
     ['patch', `/clientes/${id}`, { ativo: false }], ['post', `/clientes/${id}/enderecos`, rua],
     ['put', `/clientes/${id}/enderecos/${endereco.id}`, { ...rua, versao: 1 }], ['patch', `/clientes/${id}/enderecos/${endereco.id}`, { ativo: false }],
   ];
@@ -87,7 +87,7 @@ describe('permissões', () => {
     const [, router] = ROTAS.find(([caminho]) => caminho === '/clientes');
     const rotas = router.stack.flatMap(({ route }) => [...new Set(route.stack.map(({ method }) => method))].map((m) => `${m} ${route.path}`));
     expect(rotas.sort()).toEqual([
-      'get /', 'get /:id', 'patch /:id', 'patch /:id/enderecos/:enderecoId', 'post /', 'post /:id/enderecos', 'put /:id', 'put /:id/enderecos/:enderecoId',
+      'get /', 'get /:id', 'get /:id/pessoas', 'patch /:id', 'patch /:id/enderecos/:enderecoId', 'post /', 'post /:id/enderecos', 'put /:id', 'put /:id/enderecos/:enderecoId',
     ]);
     const antes = await fotografia();
     const { id, endereco } = lojas.A;

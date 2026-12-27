@@ -90,15 +90,22 @@ test('15: vários links novos ao mesmo tempo para a mesma pessoa deixam só um v
   expect(abertos.filter((r) => r.status === 200)).toHaveLength(1);
 });
 
-test('16: telefone que ganhou perfil com outro cliente: recusa e não muda nada', async () => {
+test('16: telefone que passou a ser de pessoa de outro cliente, ou de ninguém: recusa e não muda nada', async () => {
   await sistema.admin();
   const [joao, maria] = [await sistema.comoCliente('João', '10900000004'), await sistema.comoCliente('Maria', '10900000005')];
   const convite = await sistema.convidar(joao);
-  await sql("insert into perfis (nome, telefone, papel, cliente_id) values ('Outro', $1, 'cliente', $2)", [joao.telefone, maria.clienteId]);
+  await sql('update perfis set cliente_id = $2 where telefone = $1', [joao.telefone, maria.clienteId]);
   const foto = () => sql('select to_jsonb(p) p, (select count(*) from credenciais) c, (select count(*) from convites where usado_em is not null) u from perfis p order by p.id');
   const antes = await foto();
   expect(codigo(await sistema.navegador().usar(convite))).toEqual([410, 'CONVITE_INVALIDO']);
   expect(await foto()).toEqual(antes);
+  await sql('delete from perfis where telefone = $1', [joao.telefone]);
+  const semPessoa = await foto();
+  for (const caminho of ['abrir', 'usar']) {
+    const corpo = { token: tokenDe(convite), ...(caminho === 'usar' && { senha: SENHA }) };
+    expect(codigo(await sistema.navegador().chamar('post', `/convites/${caminho}`, corpo))).toEqual([410, 'CONVITE_INVALIDO']);
+  }
+  expect(await foto()).toEqual(semPessoa);
 });
 
 test('17: novo link para quem nunca teve senha', async () => {

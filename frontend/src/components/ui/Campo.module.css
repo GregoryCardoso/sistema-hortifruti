@@ -1,8 +1,10 @@
+/* Com letra ampliada, "Mostrar senha" passa para a linha de baixo. */
 .topo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--espaco-2);
+  gap: 0 var(--espaco-2);
   min-height: var(--toque);
 }
 
@@ -13,7 +15,6 @@
 
 .mostrar {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: var(--espaco-2);
   min-height: var(--toque);
@@ -24,7 +25,12 @@
   background: none;
   color: var(--cor-folha);
   font-weight: var(--peso-forte);
+  text-align: left;
   cursor: pointer;
+}
+
+.mostrar svg {
+  flex: none;
 }
 
 .entrada {
@@ -56,6 +62,7 @@ input.entrada:read-only {
   margin-top: var(--espaco-2);
   color: var(--cor-erro);
   font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
 }
 
 .erro svg {

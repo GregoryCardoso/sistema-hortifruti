@@ -16,6 +16,7 @@ export const MAIS = '/equipe/mais/';
 export const PRODUTOS = '/equipe/mais/produtos/';
 export const UNIDADES = '/equipe/mais/unidades/';
 export const CLIENTES = '/equipe/mais/clientes/';
+export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 
 // `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai.
@@ -54,7 +55,11 @@ export const TELAS: Tela[] = [
   { caminho: `${CLIENTES}editar/`, titulo: 'Editar cliente', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
   { caminho: `${CLIENTES}endereco-novo/`, titulo: 'Novo endereço', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
   { caminho: `${CLIENTES}endereco/`, titulo: 'Editar endereço', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
-  { caminho: '/equipe/mais/equipe/', titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: `${CLIENTES}pessoa-nova/`, titulo: 'Nova pessoa', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
+  { caminho: `${CLIENTES}pessoa/`, titulo: 'Editar pessoa', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
+  { caminho: PESSOAS_DA_EQUIPE, titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: `${PESSOAS_DA_EQUIPE}nova/`, titulo: 'Nova pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
+  { caminho: `${PESSOAS_DA_EQUIPE}editar/`, titulo: 'Editar pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
   { caminho: '/equipe/mais/configuracoes/', titulo: 'Configurações', papeis: ADMIN, dentroDe: MAIS },
   { caminho: '/conta/', titulo: 'Conta', papeis: ['admin', 'funcionario', 'cliente'] },
 ];

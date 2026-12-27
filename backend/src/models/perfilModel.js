@@ -12,14 +12,16 @@ const ACESSO = `
   select p.id, p.nome, p.telefone, p.papel, p.cliente_id, ${PODE_ENTRAR} as pode_entrar, c.senha_hash
   from perfis p
   left join credenciais c on c.perfil_id = p.id`;
+const PESSOA = 'select id, nome, telefone, papel, cliente_id, ativo, versao from perfis';
 
 // Entrar, gerar link e criar senha do mesmo telefone acontecem um de cada vez. Solta no fim da transação.
 async function travarTelefone(db, telefone) {
   await db.query('select pg_advisory_xact_lock($1, hashtext($2))', [CLASSE_DA_TRAVA, telefone]);
 }
 
-// Dois comandos ao mesmo tempo não podem criar dois primeiros admins.
-async function travarPrimeiroAdmin(db) {
+// Vem antes da trava do telefone. Serve ao comando que cria o primeiro admin e a quem cadastra, edita, desativa ou gera link:
+// dois admins se desativando ao mesmo tempo deixariam o sistema sem nenhum.
+async function travarAdmins(db) {
   await db.query('select pg_advisory_xact_lock($1)', [TRAVA_DO_ADMIN]);
 }
 
@@ -31,6 +33,54 @@ async function buscarAcessoPorTelefone(db, telefone) {
 async function buscarAcessoPorId(db, id) {
   const { rows } = await db.query(`${ACESSO} where p.id = $1`, [id]);
   return mapRow(rows[0]);
+}
+
+// Sem senha nem hash: é o que a tela pode ver.
+async function listarEquipe(db) {
+  const { rows } = await db.query(`${PESSOA} where cliente_id is null`);
+  return rows.map((row) => mapRow(row));
+}
+
+async function listarDoCliente(db, clienteId) {
+  const { rows } = await db.query(`${PESSOA} where cliente_id = $1`, [clienteId]);
+  return rows.map((row) => mapRow(row));
+}
+
+async function buscar(db, id) {
+  const { rows } = await db.query(`${PESSOA} where id = $1`, [id]);
+  return mapRow(rows[0]);
+}
+
+// Se tem senha e até quando vale o link aberto, sem mostrar nenhum dos dois. Só o papel dono lê essas tabelas.
+async function buscarSituacoes(db, { ids, agora }) {
+  const { rows } = await db.query(
+    `select p.id,
+            exists (select 1 from credenciais c where c.perfil_id = p.id) as tem_senha,
+            (select max(v.expira_em) from convites v
+             where v.telefone = p.telefone and v.usado_em is null and v.expira_em > $2) as link_ate
+     from perfis p where p.id = any($1::uuid[])`,
+    [ids, agora]
+  );
+  return rows.map((row) => mapRow(row));
+}
+
+// De quem é o telefone, para o aviso de telefone repetido. Vale também para pessoa desativada.
+async function buscarDono(db, telefone) {
+  const { rows } = await db.query(
+    `select p.id, p.nome, p.ativo, c.nome as cliente_nome
+     from perfis p left join clientes c on c.id = p.cliente_id
+     where p.telefone = $1`,
+    [telefone]
+  );
+  return mapRow(rows[0]);
+}
+
+async function alterar(db, { id, nome, telefone, papel }) {
+  await db.query('update perfis set nome = $2, telefone = $3, papel = $4, versao = versao + 1 where id = $1', [id, nome, telefone, papel]);
+}
+
+async function mudarAtivo(db, id, ativo) {
+  await db.query('update perfis set ativo = $2 where id = $1', [id, ativo]);
 }
 
 async function existeAdmin(db) {
@@ -46,4 +96,19 @@ async function criar(db, { nome, telefone, papel, clienteId }) {
   return mapRow(rows[0]);
 }
 
-module.exports = { PODE_ENTRAR, travarTelefone, travarPrimeiroAdmin, buscarAcessoPorTelefone, buscarAcessoPorId, existeAdmin, criar };
+module.exports = {
+  PODE_ENTRAR,
+  alterar,
+  buscar,
+  buscarAcessoPorId,
+  buscarAcessoPorTelefone,
+  buscarDono,
+  buscarSituacoes,
+  criar,
+  existeAdmin,
+  listarDoCliente,
+  listarEquipe,
+  mudarAtivo,
+  travarAdmins,
+  travarTelefone,
+};

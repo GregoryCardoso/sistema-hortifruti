@@ -76,7 +76,9 @@ test('link pendente: não vale com o cliente desativado, nem se a tela já estav
     const doZe = await celular.newPage();
     await doZe.goto(servidor.url + ze.caminho);
     await expect(situacao(doZe)).toHaveText(INVALIDO);
-    const { rowCount } = await contas.banco.pool.query('select 1 from perfis where telefone = any($1)', [[vera.telefone, ze.telefone]]);
+    const { rowCount } = await contas.banco.pool.query(
+      'select 1 from credenciais c join perfis p on p.id = c.perfil_id where p.telefone = any($1)', [[vera.telefone, ze.telefone]]
+    );
     expect(rowCount).toBe(0);
 
     await contas.ligarCliente(vera, true);

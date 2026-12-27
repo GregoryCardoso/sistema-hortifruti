@@ -55,14 +55,23 @@ export function esquecerListas(client: QueryClient, listas: QueryKey[]): void {
 
 type Gravar<T> = {
   acao: () => Promise<T>;
-  // Na lista, depois de dar certo: "Unidade salva."
-  aviso: string;
   // Para quem saiu antes da resposta: "A unidade Caixa" e "salva" formam o aviso, de sucesso ou de falha.
   sujeito: string;
   feito: string;
-  // Outra tela no lugar da `lista`, conforme o que foi gravado.
-  irPara?: (resultado: T) => string;
-};
+} & (
+  | {
+      // Na lista, depois de dar certo: "Unidade salva."
+      aviso: string;
+      // Outra tela no lugar da `lista`, conforme o que foi gravado.
+      irPara?: (resultado: T) => string;
+    }
+  | {
+      // Em vez de trocar de tela, entrega o resultado a quem chamou. Ele não é guardado em lugar nenhum daqui.
+      mostrar: (resultado: T) => void;
+      // Para quem saiu antes da resposta: o resultado foi descartado, e este texto diz o que fazer.
+      perdido: (resultado: T) => string;
+    }
+);
 export type Gravacao = ReturnType<typeof useGravacao>;
 
 // Envio de um formulário que grava e volta para a `lista`. Se a pessoa sai antes da resposta, a gravação continua
@@ -81,7 +90,7 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
     };
   }, []);
 
-  const gravar = <T>({ acao, aviso, sujeito, feito, irPara }: Gravar<T>) =>
+  const gravar = <T>({ acao, sujeito, feito, ...fim }: Gravar<T>) =>
     enviar(async () => {
       let resultado: T;
       try {
@@ -98,9 +107,12 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
         throw err;
       }
       esquecerListas(client, muda);
-      if (aberto.current) {
-        const destino = irPara ? irPara(resultado) : lista;
-        avisar({ texto: aviso, tela: destino.split('?')[0] });
+      if ('mostrar' in fim) {
+        if (aberto.current) fim.mostrar(resultado);
+        else avisarFalha(fim.perdido(resultado));
+      } else if (aberto.current) {
+        const destino = fim.irPara ? fim.irPara(resultado) : lista;
+        avisar({ texto: fim.aviso, tela: destino.split('?')[0] });
         router.replace(destino);
       } else {
         avisar({ texto: `${sujeito} foi ${feito}.`, tela: null });

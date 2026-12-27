@@ -1,5 +1,6 @@
 import type {
-  ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDoCliente, DadosDoEndereco, DadosDoProduto, Endereco, Produto, Sessao, Unidade, Usuario,
+  ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoProduto, Endereco, LinkGerado,
+  Pessoa, Produto, Sessao, Unidade, Usuario,
 } from '@/types/api';
 
 const BASE = '/api';
@@ -211,4 +212,35 @@ export async function alterarEndereco(clienteId: string, id: string, dados: Dado
 
 export async function ligarEndereco(clienteId: string, id: string, ativo: boolean): Promise<Endereco> {
   return (await request<{ endereco: Endereco }>(doEndereco(clienteId, id), { method: 'PATCH', body: { ativo } })).endereco;
+}
+
+export async function listarEquipe(signal?: AbortSignal): Promise<Pessoa[]> {
+  return (await request<{ pessoas: Pessoa[] }>('/perfis', { signal })).pessoas;
+}
+
+export async function listarPessoasDoCliente(clienteId: string, signal?: AbortSignal): Promise<Pessoa[]> {
+  return (await request<{ pessoas: Pessoa[] }>(`${doCliente(clienteId)}/pessoas`, { signal })).pessoas;
+}
+
+const daPessoa = (id: string) => `/perfis/${encodeURIComponent(id)}`;
+
+export async function buscarPessoa(id: string, signal?: AbortSignal): Promise<Pessoa> {
+  return (await request<{ pessoa: Pessoa }>(daPessoa(id), { signal })).pessoa;
+}
+
+// Cadastra a pessoa e já devolve o link dela. Sem `clienteId`, é da equipe.
+export function convidarPessoa(dados: DadosDaPessoa & { clienteId?: string }): Promise<LinkGerado> {
+  return request<LinkGerado>('/convites', { method: 'POST', body: dados });
+}
+
+export function gerarNovoLink(id: string): Promise<LinkGerado> {
+  return request<LinkGerado>(`${daPessoa(id)}/convite`, { method: 'POST' });
+}
+
+export async function alterarPessoa(id: string, dados: DadosDaPessoa & { versao: number }): Promise<Pessoa> {
+  return (await request<{ pessoa: Pessoa }>(daPessoa(id), { method: 'PUT', body: dados })).pessoa;
+}
+
+export async function ligarPessoa(id: string, ativo: boolean): Promise<Pessoa> {
+  return (await request<{ pessoa: Pessoa }>(daPessoa(id), { method: 'PATCH', body: { ativo } })).pessoa;
 }

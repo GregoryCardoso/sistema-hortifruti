@@ -1,0 +1,15 @@
+.dono {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
+}
+
+/* Separado de "Salvar", para não ser tocado por engano. */
+.link {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--espaco-6);
+  padding-top: var(--espaco-5);
+  border-top: 1px solid var(--cor-borda);
+  font-size: var(--letra-media);
+}

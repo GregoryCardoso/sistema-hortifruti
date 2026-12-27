@@ -35,4 +35,20 @@ export type Cliente = {
 };
 export type DadosDoCliente = { nome: string; telefone: string; documento: string };
 export type DadosDoEndereco = { descricao: string; referencia: string };
+export type Pessoa = {
+  id: string;
+  nome: string;
+  telefone: string;
+  papel: Papel;
+  clienteId: string | null;
+  ativo: boolean;
+  versao: number;
+  temSenha: boolean;
+  // Até quando vale o link aberto. O link em si só vem em LinkGerado.
+  linkAte: string | null;
+};
+// `papel` vazio é o campo ainda sem escolha: quem recusa é a API.
+export type DadosDaPessoa = { nome: string; telefone: string; papel?: Papel | '' };
+// `caminho` dá acesso à conta. Fica só no estado da tela que mostra: nunca no React Query, no aparelho, no endereço ou em aviso.
+export type LinkGerado = { nome: string; telefone: string; papel: Papel; expiraEm: string; caminho: string };
 export type ConviteAberto = { nome: string; telefone: string; trocaDeSenha: boolean };
