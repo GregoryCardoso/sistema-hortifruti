@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import EmConstrucao from '@/components/EmConstrucao';
+import Catalogo from './Catalogo';
 
 export const metadata: Metadata = { title: 'Catálogo' };
 
-export default EmConstrucao;
+export default Catalogo;

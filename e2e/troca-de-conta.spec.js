@@ -11,6 +11,11 @@ let servidor;
 let vistos;
 test.beforeAll(async () => {
   contas = await abrirContas();
+  await contas.banco.pool.query(
+    `with p as (insert into produtos (nome) values ($1) returning id)
+     insert into produto_unidades (produto_id, unidade_id, principal) select p.id, u.id, true from p, unidades u where u.nome = 'Molho'`,
+    [VERDURA]
+  );
 });
 test.afterAll(() => contas.banco.apagar());
 test.beforeEach(async ({ context }) => {
@@ -24,8 +29,17 @@ test.afterEach(async ({ context }) => {
 const tudo = () => vistos.join('\n---\n');
 // Um item que só o menu daquele papel tem.
 const SO_DO_MENU = { cliente: 'Catálogo', funcionario: 'Receber' };
+const VERDURA = 'Couve do catálogo';
+const catalogoSalvo = (page) => page.evaluate(() => localStorage.getItem('catalogo'));
+// Abre o catálogo, que fica salvo no aparelho.
+async function verCatalogo(page) {
+  await item(page, 'Catálogo').tap();
+  await expect(page.getByRole('heading', { name: VERDURA })).toBeVisible();
+  expect(await catalogoSalvo(page)).toContain(VERDURA);
+}
 function nadaDe({ nome, papel }) {
   expect(tudo()).not.toContain(nome);
+  expect(tudo()).not.toContain(VERDURA);
   expect(tudo()).not.toContain(SO_DO_MENU[papel]);
 }
 
@@ -33,7 +47,9 @@ test('na mesma aba: sair, entrar com outra pessoa e voltar pelo histórico', asy
   const [ana, bento] = [await contas.convidar('Antônia', 'funcionario'), await contas.convidar('Bento', 'cliente')];
   await criarSenha(page, servidor.url, bento.caminho);
   await estaDentro(page, bento);
+  await verCatalogo(page);
   await sair(page, bento);
+  expect(await catalogoSalvo(page)).toBeNull();
   await criarSenha(page, servidor.url, ana.caminho);
   await estaDentro(page, ana);
   await conferirTamanhos(page);
@@ -87,10 +103,12 @@ test('em outra aba: sair e trocar de pessoa atualizam as duas', async ({ page, c
   const outra = await context.newPage();
   await outra.goto(servidor.url);
   await estaDentro(outra, elisa);
+  await verCatalogo(outra);
   await abrirConta(page, elisa);
 
   await sair(outra, elisa);
   await estaFora(page);
+  expect(await catalogoSalvo(page)).toBeNull();
   vistos.length = 0;
   await entrar(outra, fred.telefone);
   await estaDentro(outra, fred);
@@ -103,11 +121,13 @@ test('reabrir o app depois da troca, com e sem internet, não mostra a pessoa an
   const [gina, heitor] = [await contas.convidar('Gina', 'cliente'), await contas.convidar('Heitor', 'funcionario')];
   await criarSenha(page, servidor.url, gina.caminho);
   await estaDentro(page, gina);
+  await verCatalogo(page);
   await abrirConta(page, gina);
   await esperarApp(page);
   vistos.length = 0;
   await criarSenha(page, servidor.url, heitor.caminho);
   await estaDentro(page, heitor);
+  await expect.poll(() => catalogoSalvo(page)).toBeNull();
   await page.close();
 
   const denovo = await context.newPage();
@@ -154,7 +174,7 @@ test('sem internet, no botão voltar e em outra aba, só aparece quem entrou por
   await criarSenha(page, servidor.url, lia.caminho);
   await estaDentro(page, lia);
   await esperarApp(page);
-  await item(page, 'Catálogo').tap();
+  await verCatalogo(page);
   await abrirConta(page, lia);
   const outra = await context.newPage();
   await outra.goto(`${servidor.url}/cliente/pedidos/`);
@@ -175,6 +195,7 @@ test('sem internet, no botão voltar e em outra aba, só aparece quem entrou por
   await estaDentro(page, nico);
   await outra.reload();
   await abrirConta(outra, nico);
+  expect(await catalogoSalvo(outra)).toBeNull();
   nadaDe(lia);
 });
 

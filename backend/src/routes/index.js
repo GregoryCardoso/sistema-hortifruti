@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const catalogoRoutes = require('./catalogoRoutes');
 const clienteRoutes = require('./clienteRoutes');
 const conviteRoutes = require('./conviteRoutes');
 const fotoRoutes = require('./fotoRoutes');
@@ -18,6 +19,7 @@ const ROTAS = [
   ['/unidades', unidadeRoutes],
   ['/produtos', produtoRoutes],
   ['/fotos', fotoRoutes],
+  ['/catalogo', catalogoRoutes],
 ];
 
 const router = Router();

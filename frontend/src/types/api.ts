@@ -22,6 +22,16 @@ export type DadosDoProduto = {
   disponivel: boolean;
   unidades: { unidadeId: string; conteudo: string; principal: boolean }[];
 };
+// O que o cliente vê para pedir. `precoCentavos` vazio é "Preço a confirmar".
+export type UnidadeDoCatalogo = { produtoUnidadeId: string; nome: string; conteudo: string | null; precoCentavos: number | null };
+export type ProdutoDoCatalogo = {
+  id: string;
+  nome: string;
+  categoria: string | null;
+  fotoUrl: string | null;
+  disponivel: boolean;
+  unidades: UnidadeDoCatalogo[];
+};
 export type ClienteDaLista = { id: string; nome: string; telefone: string; ativo: boolean; enderecosAtivos: number };
 export type Endereco = { id: string; descricao: string; referencia: string | null; ativo: boolean; versao: number };
 export type Cliente = {

@@ -24,6 +24,16 @@ test('guarda só id, nome e papel, por 30 dias', () => {
   expect(localStorage.length).toBe(0);
 });
 
+test('guardar mantém o catálogo da mesma pessoa e apaga o de outra', () => {
+  const catalogo = JSON.stringify({ usuarioId: ANA.id, em: Date.now(), valor: [] });
+  localStorage.setItem('catalogo', catalogo);
+  guardar(ANA);
+  esquecer();
+  expect(localStorage.getItem('catalogo')).toBe(catalogo);
+  guardar({ ...ANA, id: '2' });
+  expect(Object.keys(localStorage)).toEqual(['quem-entrou']);
+});
+
 test('ignora o que não tem o formato certo', () => {
   localStorage.setItem('quem-entrou', '{estragado');
   expect(lerGuardado()).toBeNull();

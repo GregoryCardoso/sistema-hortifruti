@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import Button from '@/components/ui/Button';
 import { useEnvio } from '@/lib/envio';
+import { apagarTudo } from '@/lib/aparelho';
 import { NOME_DO_PAPEL } from '@/lib/papeis';
 import { enviarSemConsulta, registrarFalha, trocarDeConta, useQuemEntrou } from '@/lib/sessao';
 import { sair } from '@/services/api';
@@ -17,12 +18,16 @@ export default function Conta() {
 
   const aoSair = () =>
     enviar(async () => {
+      // Já no toque: se a resposta se perder, a sessão pode ter acabado mesmo assim.
+      apagarTudo();
       try {
         await enviarSemConsulta(client, sair);
       } catch (err) {
         registrarFalha(client, err as Error);
         throw err;
       }
+      // Um catálogo que chegou durante a saída foi guardado de novo.
+      apagarTudo();
       trocarDeConta(client, '/entrar/');
     });
 

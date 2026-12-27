@@ -1,6 +1,6 @@
 import type {
   ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoProduto, Endereco, LinkGerado,
-  Pessoa, Produto, Sessao, Unidade, Usuario,
+  Pessoa, Produto, ProdutoDoCatalogo, Sessao, Unidade, Usuario,
 } from '@/types/api';
 
 const BASE = '/api';
@@ -176,6 +176,10 @@ export async function enviarFoto(id: string, foto: Blob): Promise<Produto> {
 
 export async function tirarFoto(id: string): Promise<Produto> {
   return (await request<{ produto: Produto }>(`${doProduto(id)}/foto`, { method: 'DELETE' })).produto;
+}
+
+export async function verCatalogo(signal?: AbortSignal): Promise<ProdutoDoCatalogo[]> {
+  return (await request<{ produtos: ProdutoDoCatalogo[] }>('/catalogo', { signal })).produtos;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

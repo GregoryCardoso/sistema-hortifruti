@@ -8,6 +8,7 @@ const PAPEIS = Object.keys(MENUS);
 const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
 const CONTA = ['Conta', '/conta/'];
 // O banco deste arquivo é novo: só tem as sete unidades da migração, as pessoas de teste e o cliente de uma delas.
+const PRONTAS_DO_CLIENTE = { Catálogo: 'Nenhum produto no catálogo.' };
 const PRONTAS = {
   Produtos: { conteudo: 'Nenhum produto cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo produto') },
   Unidades: { conteudo: 'BandejaCaixaDúziaKgMolhoSacoUnidade', nova: CADASTROS.find(([nome]) => nome === 'Nova unidade') },
@@ -50,7 +51,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -74,7 +75,7 @@ for (const papel of PAPEIS) {
     for (const tela of [...outros, primeiro]) {
       await item(page, tela[0]).tap();
       await conferir(tela, [[tela[0], 'page']]);
-      if (tela[0] !== 'Mais') await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
+      if (tela[0] !== 'Mais') await expect(page.getByRole('main')).toHaveText(PRONTAS_DO_CLIENTE[tela[0]] ?? EM_CONSTRUCAO);
     }
     if (papel === 'admin') {
       await item(page, 'Mais').tap();

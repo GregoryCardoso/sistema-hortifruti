@@ -10,6 +10,8 @@ import botao from '@/components/ui/Button.module.css';
 import { sessaoPerdida } from '@/services/api';
 import styles from './Consulta.module.css';
 
+const LISTA_ANTIGA = 'Não foi possível atualizar. A lista pode estar antiga.';
+
 export const Carregando = () => <p className={styles.situacao}>Carregando...</p>;
 
 // O que a tela pediu não existe. Leva para a lista.
@@ -28,11 +30,12 @@ type Props<T> = {
   consulta: Pick<UseQueryResult<T>, 'data' | 'error' | 'refetch'>;
   // Falhou ao atualizar, mas há o que mostrar: `false` se o próprio conteúdo avisa.
   avisarAntiga?: boolean;
+  textoAntiga?: string;
   children: (dados: T) => ReactNode;
 };
 
 // Carregando, falha com "Tentar de novo" ou o conteúdo de uma consulta.
-export default function Consulta<T>({ consulta, avisarAntiga = true, children }: Props<T>) {
+export default function Consulta<T>({ consulta, avisarAntiga = true, textoAntiga = LISTA_ANTIGA, children }: Props<T>) {
   const { data, error, refetch } = consulta;
   // A consulta perde o erro ao ser refeita. Guardado, o aviso não pisca e o botão não perde o foco.
   const [tentando, setTentando] = useState<Error | null>(null);
@@ -58,7 +61,7 @@ export default function Consulta<T>({ consulta, avisarAntiga = true, children }:
           <div className={styles.antiga}>
             <p role="alert" className={`${styles.texto} ${styles.alerta}`}>
               <WifiOff aria-hidden="true" />
-              Não foi possível atualizar. A lista pode estar antiga.
+              {textoAntiga}
             </p>
             {tentarDeNovo}
           </div>
