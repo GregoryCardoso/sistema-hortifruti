@@ -31,7 +31,8 @@ type Props = {
 };
 
 function dicaDoTelefone(pessoa: Pessoa | undefined, propria: boolean) {
-  if (!pessoa || propria) return undefined;
+  if (!pessoa) return undefined;
+  if (propria) return 'Se mudar o telefone, você continua neste aparelho e sai dos outros. A senha é a mesma.';
   return pessoa.temSenha
     ? 'Se mudar o telefone, a pessoa sai de todos os aparelhos e entra com o número novo e a mesma senha.'
     : 'Se mudar o telefone, o link enviado deixa de valer.';

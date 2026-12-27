@@ -765,7 +765,7 @@ test('novo link com confirmação: tira do aparelho, a etiqueta muda, o link ant
   }
 });
 
-test('20 e 22: a própria conta: sem papel, link nem desativar; o nome novo aparece em Conta, e mudar o telefone não tira ninguém', async ({ page, context, browser }) => {
+test('20 e 22: a própria conta: sem papel, link nem desativar; o nome novo aparece em Conta, e mudar o telefone tira só os outros aparelhos', async ({ page, context, browser }) => {
   const eu = await criarPessoa(novo('Eu mesmo'), { papel: 'admin' });
   const outroCelular = await browser.newContext();
   try {
@@ -785,7 +785,9 @@ test('20 e 22: a própria conta: sem papel, link nem desativar; o nome novo apar
     await avisou(page, 'Pessoa salva.');
     await abrirConta(page, eu);
     await voltarParaFrente(noOutro);
-    await abrirConta(noOutro, eu);
+    await estaFora(noOutro);
+    await page.reload();
+    await abrirConta(page, eu);
     await sair(page, eu);
     await entrar(page, eu.telefone);
     await estaDentro(page, eu);

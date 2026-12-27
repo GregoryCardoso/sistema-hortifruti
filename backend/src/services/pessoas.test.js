@@ -204,7 +204,7 @@ test('trocar o papel encerra as sessões, e ao entrar de novo vale o papel novo,
   }
 });
 
-test('a própria conta: não desativa, não muda o papel nem gera link; muda nome e telefone e continua dentro', async () => {
+test('a própria conta: não desativa, não muda o papel nem gera link; muda nome e telefone e continua dentro só neste aparelho', async () => {
   const eu = await buscar(ADMIN.telefone);
   const maiuscula = { ...eu, id: eu.id.toUpperCase() };
   for (const alvo of [eu, maiuscula]) {
@@ -218,8 +218,18 @@ test('a própria conta: não desativa, não muda o papel nem gera link; muda nom
   }
   expect(await buscar(ADMIN.telefone)).toEqual(eu);
   expect((await ligarPessoa(eu, true)).status).toBe(200);
-  expect(pessoaDe(await editar(maiuscula, { nome: 'Titio', telefone: '10900000008', papel: 'admin' }))).toEqual({ ...eu, nome: 'Titio', telefone: '10900000008', versao: 2 });
+  const outro = sistema.navegador();
+  await outro.entrar(ADMIN.telefone);
+  const ana = await sistema.dentro(FUNCIONARIO);
+  // Só o nome não tira ninguém.
+  expect(pessoaDe(await editar(eu, { nome: 'Tiozão' })).versao).toBe(2);
+  expect(await outro.quem()).toBe('Tiozão');
+  eu.versao = 2;
+  maiuscula.versao = 2;
+  expect(pessoaDe(await editar(maiuscula, { nome: 'Titio', telefone: '10900000008', papel: 'admin' }))).toEqual({ ...eu, nome: 'Titio', telefone: '10900000008', versao: 3 });
   expect(await admin.quem()).toBe('Titio');
+  expect((await outro.chamar('get', '/perfis')).status).toBe(401);
+  expect(await ana.quem()).toBe('Ana');
   expect((await sistema.navegador().entrar(ADMIN.telefone)).status).toBe(401);
   expect((await sistema.navegador().entrar('10900000008')).status).toBe(200);
 });

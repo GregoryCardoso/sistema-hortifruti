@@ -16,7 +16,7 @@ async function buscar(req, res) {
 }
 
 async function alterar(req, res) {
-  const pessoa = await perfilService.alterar(req.app.locals, req.usuario.id, req.params.id, req.body);
+  const pessoa = await perfilService.alterar(req.app.locals, req.usuario.id, req.params.id, req.body, req.sessaoId);
   res.json({ success: true, data: { pessoa } });
 }
 

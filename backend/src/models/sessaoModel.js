@@ -40,18 +40,18 @@ async function renovar(db, { sessaoId, expiraEm, seVenceAntesDe }) {
   return rowCount > 0;
 }
 
-// Encerra as sessões da pessoa e a do token, o que for informado.
+// Encerra as sessões da pessoa e a do token, o que for informado. `menosId` é a única que continua.
 // Trava em ordem, para duas trocas de conta cruzadas não ficarem esperando uma pela outra.
-async function revogar(db, { perfilId = null, tokenHash = null, agora }) {
+async function revogar(db, { perfilId = null, tokenHash = null, menosId = null, agora }) {
   await db.query(
     `update sessoes set revogada_em = $3
      where id in (
        select id from sessoes
-       where revogada_em is null and (perfil_id = $1 or token_hash = $2)
+       where revogada_em is null and (perfil_id = $1 or token_hash = $2) and id is distinct from $4
        order by id
        for update
      )`,
-    [perfilId, tokenHash, agora]
+    [perfilId, tokenHash, agora, menosId]
   );
 }
 

@@ -329,7 +329,7 @@ test('pessoa do cliente: sem papel, dicas de quem não tem senha, e sem link com
 test('a própria conta: só nome e telefone, e salvar consulta a sessão de novo', async () => {
   abrir('equipe/editar/?id=1', <EditarDaEquipe />);
   expect(await screen.findByText('Para trocar o seu papel, a sua senha ou desativar o seu acesso, peça a outro administrador.')).toBeInTheDocument();
-  expect(screen.getByLabelText('Telefone com DDD')).not.toHaveAccessibleDescription();
+  expect(screen.getByLabelText('Telefone com DDD')).toHaveAccessibleDescription('Se mudar o telefone, você continua neste aparelho e sai dos outros. A senha é a mesma.');
   expect(screen.queryByLabelText('Papel')).toBeNull();
   expect(within(screen.getByRole('main')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Salvar']);
   digitar('Nome', 'Titio');

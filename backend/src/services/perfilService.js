@@ -66,7 +66,7 @@ async function travarComoAdmin(db, usuarioId) {
 
 // Editar e desativar.
 // `mudar` recebe a pessoa já travada, grava e devolve se ela perde os links e as sessões (RN54).
-async function mexer({ pool, now }, { usuarioId, id, telefoneNovo }, mudar) {
+async function mexer({ pool, now }, { usuarioId, sessaoId, id, telefoneNovo }, mudar) {
   if (!ehUuid(id)) throw naoEncontrado();
   return escrever(pool, async (db) => {
     await travarComoAdmin(db, usuarioId);
@@ -81,8 +81,9 @@ async function mexer({ pool, now }, { usuarioId, id, telefoneNovo }, mudar) {
     const agora = now();
     if (perdeAcesso) {
       for (const telefone of telefones) await conviteModel.expirarAbertos(db, { telefone, agora });
-      // O admin que muda o próprio telefone continua dentro: se errou um número, ainda consegue corrigir.
-      if (pessoa.id !== usuarioId) await sessaoModel.revogar(db, { perfilId: pessoa.id, agora });
+      // O admin que muda o próprio telefone continua dentro só neste aparelho: se errou um número, ainda consegue corrigir.
+      const menosId = pessoa.id === usuarioId ? sessaoId : null;
+      await sessaoModel.revogar(db, { perfilId: pessoa.id, menosId, agora });
     }
     return (await comSituacao(db, [await perfilModel.buscar(db, id)], agora))[0];
   });
@@ -97,10 +98,11 @@ function conferirPapel(pessoa, papel, usuarioId) {
   return papel;
 }
 
-async function alterar(contexto, usuarioId, id, { nome: digitado, telefone: comMascara, papel: pedido, versao }) {
+// `sessaoId` é a de quem pede, para ele continuar dentro ao mudar o próprio telefone.
+async function alterar(contexto, usuarioId, id, { nome: digitado, telefone: comMascara, papel: pedido, versao }, sessaoId) {
   const nome = limparTexto(digitado, { field: 'nome', maximo: MAXIMO_DO_NOME, comLetra: true });
   const telefone = normalizarTelefone(comMascara);
-  return mexer(contexto, { usuarioId, id, telefoneNovo: telefone }, async (db, pessoa) => {
+  return mexer(contexto, { usuarioId, sessaoId, id, telefoneNovo: telefone }, async (db, pessoa) => {
     if (pessoa.versao !== versao) {
       throw new ConflictError('PESSOA_MUDOU', 'Este cadastro mudou depois que você abriu. Veja como ficou antes de salvar.');
     }

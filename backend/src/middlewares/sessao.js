@@ -19,6 +19,7 @@ function exigirPapel(...papeis) {
       throw new AppError(403, 'SEM_PERMISSAO', 'Você não tem permissão para fazer isso.');
     }
     req.usuario = sessao.usuario;
+    req.sessaoId = sessao.sessaoId;
     next();
   }
   conferirPapel.acesso = papeis;
