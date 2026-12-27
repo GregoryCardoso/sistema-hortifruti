@@ -62,6 +62,18 @@ test('depois da primeira abertura, abre com o servidor desligado e se recupera',
   await expect(faixa(page)).toHaveCount(0);
 });
 
+test('na primeira visita, sem recarregar: o servidor cai e o menu continua abrindo as telas', async ({ page }) => {
+  await abrir(page);
+  await marcar(page);
+  await servidor.desligar();
+  for (const tela of [...MENUS.funcionario].reverse()) {
+    await item(page, tela[0]).tap();
+    await estaNaTela(page, 'funcionario', tela);
+  }
+  expect(await marcada(page)).toBe(true);
+  await expect(aviso(page)).toHaveCount(0);
+});
+
 test('com o celular em modo sem internet, abre e mostra "Sem conexão"', async ({ page, context }) => {
   await abrir(page);
   await context.setOffline(true);

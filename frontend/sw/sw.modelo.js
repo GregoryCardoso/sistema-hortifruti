@@ -22,6 +22,8 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((nomes) => nomes.filter((nome) => nome.startsWith(PREFIXO) && nome !== CACHE))
       .then((antigos) => Promise.all(antigos.map((nome) => caches.delete(nome))))
+      // Sem isto, a primeira visita inteira ficaria sem as telas guardadas, até recarregar.
+      .then(() => self.clients.claim())
   );
 });
 
