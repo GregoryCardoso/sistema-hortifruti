@@ -1,5 +1,6 @@
 import { focusManager, skipToken, useQuery, useQueryClient, type QueryClient, type QueryFunctionContext } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { terminarSaida } from '@/lib/aparelho';
 import { abrirDoZero } from '@/lib/navegar';
 import { esquecer, guardar, lerGuardado } from '@/lib/quemEntrou';
 import { getSessao, sessaoPerdida } from '@/services/api';
@@ -24,7 +25,10 @@ async function consultar({ client, signal }: QueryFunctionContext): Promise<Usua
     // Consulta cancelada é de antes de uma troca de conta: não pode trazer a pessoa anterior de volta.
     if (!signal.aborted) {
       if (usuario) guardar(usuario);
-      else esquecer();
+      else {
+        esquecer();
+        terminarSaida();
+      }
       mudar(null);
     }
     return usuario;

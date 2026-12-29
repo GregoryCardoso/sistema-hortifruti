@@ -27,8 +27,8 @@ vi.mock('@/lib/navegar', () => ({ abrirDoZero: vi.fn() }));
 vi.mock('@/lib/foto', async (original) => ({ ...(await original<object>()), reduzirFoto: vi.fn() }));
 
 const TIO = { id: '1', nome: 'Tio', papel: 'admin' };
-const caixa: Unidade = { id: 'u1', nome: 'Caixa', ativo: true };
-const kg: Unidade = { id: 'u2', nome: 'Kg', ativo: true };
+const caixa: Unidade = { id: 'u1', nome: 'Caixa', ativo: true, aceitaFracao: false };
+const kg: Unidade = { id: 'u2', nome: 'Kg', ativo: true, aceitaFracao: true };
 const vinculo = (u: Unidade, principal: boolean, conteudo: string | null = null) => ({ unidadeId: u.id, nome: u.nome, conteudo, principal, ativa: u.ativo });
 const tomate: Produto = {
   id: 'p1', nome: 'Tomate', categoria: 'Legumes', fotoUrl: null, disponivel: true, ativo: true, versao: 3, unidades: [vinculo(caixa, true, '20 kg'), vinculo(kg, false)],
@@ -165,6 +165,20 @@ test('unidade: desativar pergunta, mostra o erro e devolve o foco; dando certo, 
   rerender(moldura(<ListaDeUnidades />));
   expect(await screen.findByRole('link', { name: 'Caixa' })).toBeInTheDocument();
   expect(regiao).toBeEmptyDOMElement();
+});
+
+test('RN57: só a Kg diz que aceita quantidade quebrada, na lista e ao editar, sem controle para mudar', async () => {
+  abrir('/equipe/mais/unidades/', <ListaDeUnidades />);
+  expect(await screen.findByRole('link', { name: /Kg/ })).toHaveTextContent('KgAceita quantidade quebrada, como 2,5.');
+  expect(screen.getByRole('link', { name: 'Caixa' })).toHaveTextContent(/^Caixa$/);
+  cleanup();
+  window.history.replaceState(null, '', '/equipe/mais/unidades/editar/?id=u2');
+  abrir('/equipe/mais/unidades/editar/?id=u2', <EditarUnidade />);
+  expect(await screen.findByLabelText('Nome da unidade')).toHaveAccessibleDescription(
+    'Pedidos e notas que já existem continuam com o nome antigo. Use só para quilo, mesmo se mudar o nome.'
+  );
+  expect(screen.getByText('Aceita quantidade quebrada, como 2,5.')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
 test('produto novo: a principal acompanha as marcas, e a foto que falha não cria outro produto', async () => {
@@ -334,7 +348,7 @@ test('enquanto salva a unidade, o nome e "Desativar" ficam presos', async () => 
   expect(botao('Salvar')).toHaveFocus();
   envio.responder(recusa(500, 'ERRO', 'Não deu.'));
   expect(await screen.findByText('Não deu.')).toBeInTheDocument();
-  expect(screen.getByLabelText('Nome da unidade')).toHaveFocus();
+  await waitFor(() => expect(screen.getByLabelText('Nome da unidade')).toHaveFocus());
 });
 
 test('abrir a foto segura só o "Salvar"', async () => {

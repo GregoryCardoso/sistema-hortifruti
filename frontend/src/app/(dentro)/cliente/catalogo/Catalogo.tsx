@@ -1,23 +1,37 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
+import AcaoDaTela from '@/components/AcaoDaTela';
 import { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import Foto from '@/components/Foto';
+import Quantidade, { irParaQuantidadeErrada } from '@/components/Quantidade';
+import botao from '@/components/ui/Button.module.css';
 import Campo from '@/components/ui/Campo';
 import Selecao from '@/components/ui/Selecao';
 import { combina } from '@/lib/busca';
-import { useCatalogo } from '@/lib/catalogo';
-import { diaEHora } from '@/lib/datas';
+import { textosDoCatalogo, useCatalogo } from '@/lib/catalogo';
 import { reais } from '@/lib/dinheiro';
-import { useMemoria } from '@/lib/memoria';
+import { useMemoria, useQuantidadesErradas, type QuantidadesErradas } from '@/lib/memoria';
+import { quantosItens } from '@/lib/pedidos';
+import { quantidadeErrada } from '@/lib/quantidade';
+import { useRascunho } from '@/lib/rascunho';
 import { useQuemEntrou } from '@/lib/sessao';
+import { REVISAR } from '@/lib/telas';
 import type { ProdutoDoCatalogo } from '@/types/api';
 import styles from './Catalogo.module.css';
 
 const TODAS = '';
 
-function Produto({ produto: { nome, fotoUrl, disponivel, unidades } }: { produto: ProdutoDoCatalogo }) {
+type Montagem = Pick<ReturnType<typeof useRascunho>, 'rascunho' | 'definirQuantidade'> & QuantidadesErradas;
+type Filtro = ReturnType<typeof useFiltro>;
+
+const quantidadeDe = ({ rascunho }: Pick<Montagem, 'rascunho'>, id: string) => rascunho?.itens.find((item) => item.produtoUnidadeId === id)?.quantidade;
+
+function Produto({ produto: { nome, fotoUrl, disponivel, unidades }, montagem }: { produto: ProdutoDoCatalogo; montagem: Montagem }) {
+  const { definirQuantidade, erradas, marcarErrada } = montagem;
   return (
     <li className={styles.cartao}>
       <div className={styles.topo}>
@@ -27,13 +41,25 @@ function Produto({ produto: { nome, fotoUrl, disponivel, unidades } }: { produto
           {!disponivel && <p className={styles.etiqueta}>Em falta</p>}
         </div>
       </div>
-      {unidades.map(({ produtoUnidadeId, nome: unidade, conteudo, precoCentavos }) => (
-        <p key={produtoUnidadeId} className={styles.unidade}>
-          <span>{conteudo ? `${unidade} (${conteudo})` : unidade}</span>{' '}
-          <span className={precoCentavos === null ? styles.semPreco : styles.preco}>
-            {precoCentavos === null ? 'Preço a confirmar' : reais(precoCentavos)}
-          </span>
-        </p>
+      {unidades.map(({ produtoUnidadeId, nome: unidade, conteudo, aceitaFracao, precoCentavos }) => (
+        <div key={produtoUnidadeId} className={styles.unidade}>
+          <p className={styles.nomeEPreco}>
+            <span>{conteudo ? `${unidade} (${conteudo})` : unidade}</span>{' '}
+            <span className={precoCentavos === null ? styles.semPreco : styles.preco}>
+              {precoCentavos === null ? 'Preço a confirmar' : reais(precoCentavos)}
+            </span>
+          </p>
+          {disponivel && (
+            <Quantidade
+              nome={`${nome}, ${unidade}`}
+              aceitaFracao={aceitaFracao}
+              valor={quantidadeDe(montagem, produtoUnidadeId)}
+              onMudar={(quantidade) => definirQuantidade({ produtoUnidadeId, nome, unidade }, quantidade)}
+              errado={erradas[produtoUnidadeId]}
+              onErrado={(texto) => marcarErrada(produtoUnidadeId, texto)}
+            />
+          )}
+        </div>
       ))}
     </li>
   );
@@ -50,9 +76,11 @@ function useFiltro(nome: string) {
   return [valor, mudar] as const;
 }
 
-function CatalogoComBusca({ produtos }: { produtos: ProdutoDoCatalogo[] }) {
-  const [busca, setBusca] = useFiltro('busca-do-catalogo');
-  const [escolhida, setEscolhida] = useFiltro('categoria-do-catalogo');
+type PropsDaBusca = { produtos: ProdutoDoCatalogo[]; montagem: Montagem; filtroDaBusca: Filtro; filtroDaCategoria: Filtro };
+
+function CatalogoComBusca({ produtos, montagem, filtroDaBusca, filtroDaCategoria }: PropsDaBusca) {
+  const [busca, setBusca] = filtroDaBusca;
+  const [escolhida, setEscolhida] = filtroDaCategoria;
   if (produtos.length === 0) return <p className={styles.vazia}>Nenhum produto no catálogo.</p>;
 
   const categorias = [...new Set(produtos.flatMap(({ categoria }) => categoria ?? []))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -85,7 +113,7 @@ function CatalogoComBusca({ produtos }: { produtos: ProdutoDoCatalogo[] }) {
       ) : (
         <Cartoes>
           {achados.map((produto) => (
-            <Produto key={produto.id} produto={produto} />
+            <Produto key={produto.id} produto={produto} montagem={montagem} />
           ))}
         </Cartoes>
       )}
@@ -95,11 +123,47 @@ function CatalogoComBusca({ produtos }: { produtos: ProdutoDoCatalogo[] }) {
 
 function CatalogoDe({ usuarioId }: { usuarioId: string }) {
   const consulta = useCatalogo(usuarioId);
-  const quando = diaEHora(new Date(consulta.dataUpdatedAt).toISOString());
+  const montagem = { ...useRascunho(usuarioId), ...useQuantidadesErradas() };
+  const filtroDaBusca = useFiltro('busca-do-catalogo');
+  const filtroDaCategoria = useFiltro('categoria-do-catalogo');
+  const { rascunho, erradas } = montagem;
+
+  // Só conta o que tem campo para corrigir: produto que ficou em falta ou saiu não pode prender o pedido.
+  const haErrada = () =>
+    (consulta.data ?? []).some(
+      ({ disponivel, unidades }) =>
+        disponivel &&
+        unidades.some(({ produtoUnidadeId: id, aceitaFracao }) => id in erradas && quantidadeErrada(erradas[id], aceitaFracao, quantidadeDe(montagem, id)))
+    );
+  // Devolve `true` se há quantidade errada, e leva até ela. Se a busca ou a categoria a esconde, limpa as duas.
+  function mostrarErrada(): boolean {
+    if (irParaQuantidadeErrada()) return true;
+    if (!haErrada()) return false;
+    flushSync(() => {
+      filtroDaBusca[1]('');
+      filtroDaCategoria[1](TODAS);
+    });
+    return irParaQuantidadeErrada();
+  }
+
   return (
-    <Consulta consulta={consulta} textoAntiga={`Não foi possível atualizar. Este catálogo é de ${quando}. Preços podem ter mudado.`}>
-      {(produtos) => <CatalogoComBusca produtos={produtos} />}
-    </Consulta>
+    <>
+      <Consulta consulta={consulta} {...textosDoCatalogo(consulta.dataUpdatedAt)}>
+        {(produtos) => <CatalogoComBusca {...{ produtos, montagem, filtroDaBusca, filtroDaCategoria }} />}
+      </Consulta>
+      {rascunho && (
+        <AcaoDaTela>
+          <Link
+            href={REVISAR}
+            prefetch={false}
+            className={`${botao.button} ${botao.principal}`}
+            onClick={(event) => mostrarErrada() && event.preventDefault()}
+          >
+            {`Revisar pedido (${quantosItens(rascunho.itens.length)})`}
+          </Link>
+        </AcaoDaTela>
+      )}
+    </>
   );
 }
 

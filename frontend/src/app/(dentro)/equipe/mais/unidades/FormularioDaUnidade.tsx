@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import LigarDesligar from '@/components/LigarDesligar';
 import Campo from '@/components/ui/Campo';
 import Formulario from '@/components/ui/Formulario';
-import { MUDA_COM_UNIDADE } from '@/lib/catalogo';
+import { ACEITA_QUEBRADA, MUDA_COM_UNIDADE } from '@/lib/catalogo';
 import { useGravacao } from '@/lib/envio';
 import { UNIDADES } from '@/lib/telas';
 import { alterarUnidade, criarUnidade } from '@/services/api';
 import type { Unidade } from '@/types/api';
 
+const NOME_ANTIGO = 'Pedidos e notas que já existem continuam com o nome antigo.';
 const GRAVACAO = { lista: UNIDADES, muda: MUDA_COM_UNIDADE };
 
 // Sem `unidade`, cria uma nova.
@@ -50,8 +51,9 @@ export default function FormularioDaUnidade({ unidade }: { unidade?: Unidade }) 
           value={nome}
           onChange={(event) => setNome(event.target.value)}
           erro={erroDoNome}
-          dica={unidade && 'Pedidos e notas que já existem continuam com o nome antigo.'}
+          dica={unidade && (unidade.aceitaFracao ? `${NOME_ANTIGO} Use só para quilo, mesmo se mudar o nome.` : NOME_ANTIGO)}
         />
+        {unidade?.aceitaFracao && <p>{ACEITA_QUEBRADA}</p>}
       </Formulario>
       {unidade && (
         <LigarDesligar

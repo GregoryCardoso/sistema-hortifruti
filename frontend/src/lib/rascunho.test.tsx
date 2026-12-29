@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import QueryProvider from '@/components/QueryProvider';
+import { guardar } from './quemEntrou';
+import { useRascunho } from './rascunho';
+
+const ANA = { id: 'a', nome: 'Ana', papel: 'cliente' as const };
+const CAIXA = { produtoUnidadeId: 'cx', nome: 'Tomate', unidade: 'Caixa' };
+const KG = { produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg' };
+const salvo = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');
+const abrir = async (id = 'a') => {
+  const { result } = renderHook(() => useRascunho(id), { wrapper: QueryProvider });
+  // A memória avisa a tela logo depois, e não na hora.
+  const fazer = async <T,>(fn: (r: ReturnType<typeof useRascunho>) => T): Promise<T> => {
+    let saiu!: T;
+    await act(async () => {
+      saiu = fn(result.current);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    return saiu;
+  };
+  return { fazer, atual: () => result.current.rascunho, estado: () => result.current };
+};
+
+beforeEach(() => guardar(ANA));
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+test('nasce no primeiro item, guarda tudo com o dono, e some ao tirar o último', async () => {
+  const { fazer, atual } = await abrir();
+  await fazer((r) => r.definirQuantidade(CAIXA, null));
+  expect([atual(), salvo()]).toEqual([null, null]);
+  await fazer((r) => r.definirQuantidade(CAIXA, 1));
+  const { id } = atual()!;
+  await fazer((r) => r.definirQuantidade(KG, 2.5));
+  await fazer((r) => r.definirQuantidade(CAIXA, 3));
+  await fazer((r) => r.definirEntrega({ dataEntrega: '2026-12-28', observacao: 'x' }));
+  const esperado = {
+    id, dataEntrega: '2026-12-28', enderecoId: null, observacao: 'x', itens: [{ ...CAIXA, quantidade: 3 }, { ...KG, quantidade: 2.5 }], tentado: false, mudou: false,
+  };
+  expect(atual()).toEqual(esperado);
+  expect(salvo()).toEqual({ usuarioId: 'a', em: expect.any(Number), valor: esperado });
+  // Fechar o app e abrir de novo.
+  cleanup();
+  expect((await abrir()).atual()).toEqual(esperado);
+  cleanup();
+  expect((await abrir('b')).atual()).toBeNull();
+  cleanup();
+  const denovo = await abrir();
+  await denovo.fazer((r) => r.definirQuantidade(CAIXA, null));
+  await denovo.fazer((r) => r.definirQuantidade(KG, null));
+  expect([denovo.atual(), salvo()]).toEqual([null, null]);
+});
+
+test('o id é o mesmo em toda tentativa, e mudar depois de tentar marca `mudou`; id de outro pedido é trocado', async () => {
+  const { fazer, atual } = await abrir();
+  await fazer((r) => r.definirQuantidade(CAIXA, 1));
+  const { id } = atual()!;
+  expect(await fazer((r) => r.marcarTentativa())).toMatchObject({ id, tentado: true, mudou: false });
+  await fazer((r) => r.definirQuantidade(CAIXA, 2));
+  expect(await fazer((r) => r.marcarTentativa())).toMatchObject({ id, tentado: true, mudou: true });
+  await fazer((r) => r.recusar('outro', 'ID_JA_USADO'));
+  expect(atual()!.id).toBe(id);
+  await fazer((r) => r.recusar(id, 'ID_JA_USADO'));
+  expect(atual()).toMatchObject({ tentado: false, mudou: false, itens: [{ quantidade: 2 }] });
+  expect(atual()!.id).not.toBe(id);
+});
+
+test('concluir apaga só o mesmo pedido, e diz se ele mudou durante o envio', async () => {
+  const { fazer, atual } = await abrir();
+  await fazer((r) => r.definirQuantidade(CAIXA, 1));
+  const enviado = (await fazer((r) => r.marcarTentativa()))!;
+  expect(await fazer((r) => r.concluir({ ...enviado, id: 'outro' }))).toBe(false);
+  expect(atual()).not.toBeNull();
+  await fazer((r) => r.definirQuantidade(CAIXA, 2));
+  expect(await fazer((r) => r.concluir(enviado))).toBe(true);
+  expect([atual(), salvo()]).toEqual([null, null]);
+});
+
+test('segue a outra aba, e aba antiga não recria o rascunho de quem saiu', async () => {
+  const { fazer, atual } = await abrir();
+  await fazer((r) => r.definirQuantidade(CAIXA, 1));
+  const guardado = salvo();
+  localStorage.setItem('rascunho', JSON.stringify({ ...guardado, valor: { ...guardado.valor, observacao: 'da outra' } }));
+  // Mesmo antes de o aviso chegar, a mudança parte do que a outra aba gravou.
+  await fazer((r) => r.definirQuantidade(CAIXA, 2));
+  expect(atual()).toMatchObject({ observacao: 'da outra', itens: [{ quantidade: 2 }] });
+  localStorage.removeItem('rascunho');
+  await fazer(() => window.dispatchEvent(new StorageEvent('storage', { key: 'rascunho' })));
+  expect(atual()).toBeNull();
+  for (const quem of [null, { ...ANA, id: 'b' }]) {
+    localStorage.clear();
+    if (quem) guardar(quem);
+    await fazer((r) => r.definirQuantidade(CAIXA, 1));
+    expect(salvo()).toBeNull();
+  }
+});
+
+test('outra aba mudou ou enviou com a tela fechada nesta: ao voltar, mostra o que está no aparelho, que é o que vai', async () => {
+  const client = new QueryClient();
+  const montar = () =>
+    renderHook(() => useRascunho('a'), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+  let tela = montar();
+  act(() => tela.result.current.definirQuantidade(CAIXA, 3));
+  await waitFor(() => expect(tela.result.current.rascunho?.itens[0].quantidade).toBe(3));
+  const guardado = salvo();
+  tela.unmount();
+  localStorage.setItem('rascunho', JSON.stringify({ ...guardado, valor: { ...guardado.valor, itens: [{ ...CAIXA, quantidade: 10 }] } }));
+  tela = montar();
+  await waitFor(() => expect(tela.result.current.rascunho?.itens[0].quantidade).toBe(10));
+  tela.unmount();
+  localStorage.removeItem('rascunho');
+  tela = montar();
+  await waitFor(() => expect(tela.result.current.rascunho).toBeNull());
+  // O que não coube no aparelho só existe na memória, e trocar de tela não o perde.
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('cheio', 'QuotaExceededError');
+  });
+  act(() => tela.result.current.definirQuantidade(CAIXA, 4));
+  await waitFor(() => expect(tela.result.current.noAparelho).toBe(false));
+  tela.unmount();
+  tela = montar();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+  expect(tela.result.current.rascunho?.itens[0].quantidade).toBe(4);
+});
+
+test('sem lugar no aparelho, vale o da memória; formato estragado ou de outra versão é ignorado', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('cheio', 'QuotaExceededError');
+  });
+  const { fazer, atual, estado } = await abrir();
+  await fazer((r) => r.definirQuantidade(CAIXA, 1));
+  await fazer((r) => r.definirQuantidade(CAIXA, 2));
+  expect(atual()!.itens[0].quantidade).toBe(2);
+  expect(estado().noAparelho).toBe(false);
+  vi.restoreAllMocks();
+  await fazer((r) => r.definirQuantidade(CAIXA, 3));
+  expect(estado().noAparelho).toBe(true);
+  const { valor } = salvo();
+  for (const ruim of [null, {}, [], { ...valor, itens: [] }, { ...valor, itens: [null] }, { ...valor, itens: [{ ...CAIXA, quantidade: 0 }] }, { ...valor, tentado: 1 }, { ...valor, id: 1 }]) {
+    cleanup();
+    localStorage.setItem('rascunho', JSON.stringify({ usuarioId: 'a', em: Date.now(), valor: ruim }));
+    expect((await abrir()).atual()).toBeNull();
+  }
+});

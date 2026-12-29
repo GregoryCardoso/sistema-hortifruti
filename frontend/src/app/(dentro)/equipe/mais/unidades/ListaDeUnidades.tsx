@@ -6,7 +6,7 @@ import AtivosEDesativados from '@/components/AtivosEDesativados';
 import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
-import { useUnidades } from '@/lib/catalogo';
+import { ACEITA_QUEBRADA, useUnidades } from '@/lib/catalogo';
 import { UNIDADES } from '@/lib/telas';
 import type { Unidade } from '@/types/api';
 import styles from '../lista.module.css';
@@ -14,8 +14,8 @@ import styles from '../lista.module.css';
 function Lista({ unidades }: { unidades: Unidade[] }) {
   return (
     <Cartoes>
-      {unidades.map(({ id, nome, ativo }) => (
-        <Cartao key={id} href={`${UNIDADES}editar/?id=${id}`} titulo={nome} desativado={!ativo} />
+      {unidades.map(({ id, nome, ativo, aceitaFracao }) => (
+        <Cartao key={id} href={`${UNIDADES}editar/?id=${id}`} titulo={nome} detalhes={[aceitaFracao ? ACEITA_QUEBRADA : null]} desativado={!ativo} />
       ))}
     </Cartoes>
   );

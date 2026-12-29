@@ -127,7 +127,7 @@ async function conferir(page, onde) {
   }, onde).toPass({ timeout: 5000 });
 }
 
-test('1 e 2: cada cliente vê o próprio preço, o geral, "a confirmar", zero e em falta, sem nada para tocar', async ({ page, context, browser }) => {
+test('1 e 2: cada cliente vê o próprio preço, o geral, "a confirmar", zero e em falta, que não tem − nem +', async ({ page, context, browser }) => {
   const nome = { varios: novo('Tomate italiano'), falta: novo('Rúcula'), futuro: novo('Couve'), fora: novo('Aposentado') };
   const { id } = await criarProduto(nome.varios, {
     categoria: 'Legumes',
@@ -150,8 +150,9 @@ test('1 e 2: cada cliente vê o próprio preço, o geral, "a confirmar", zero e 
       await expect(cartao(p, nome.falta)).toHaveText(`${nome.falta}Em faltaMolho R$ 3,00`);
       await expect(cartao(p, nome.futuro)).toHaveText(`${nome.futuro}Molho R$ 2,00`);
       await expect(cartao(p, nome.fora)).toHaveCount(0);
-      // Os − e + são da próxima entrega. O "Não encontrei o produto", da 1.4.
-      await expect(principal(p).getByRole('button')).toHaveCount(0);
+      // O "Não encontrei o produto" é da 1.4.
+      await expect(cartao(p, nome.varios).getByRole('button')).toHaveCount(8);
+      await expect(cartao(p, nome.falta).getByRole('button')).toHaveCount(0);
       await expect(principal(p).getByRole('link')).toHaveCount(0);
       await conferir(p, 'catálogo');
     }
@@ -317,7 +318,7 @@ test('foto de verdade: aparece com internet; sem ela, a do navegador ou o desenh
   expect(await olhar(page, produto.fotoUrl)).toEqual({ tamanho: [800, 800], cantos: ['vermelho', 'verde', 'azul', 'amarelo'] });
   for (const nome of [semFoto, sumida]) {
     await cartao(page, nome).scrollIntoViewIfNeeded();
-    await expect(cartao(page, nome).locator('svg')).toBeVisible();
+    await expect(cartao(page, nome).locator('svg.lucide-carrot')).toBeVisible();
     await expect(cartao(page, nome).locator('img')).toHaveCount(0);
   }
   await esperarSalvo(page, comFoto);
@@ -332,7 +333,7 @@ test('foto de verdade: aparece com internet; sem ela, a do navegador ou o desenh
   await context.setOffline(true);
   const app = await reabrir(page, context);
   await cartao(app, comFoto).scrollIntoViewIfNeeded();
-  await expect(cartao(app, comFoto).locator('img, svg')).toBeVisible();
+  await expect(cartao(app, comFoto).locator('img, svg.lucide-carrot')).toBeVisible();
   await semQuebrada(app);
 
   // Sem a cópia do navegador, só resta o desenho.
@@ -340,7 +341,7 @@ test('foto de verdade: aparece com internet; sem ela, a do navegador ou o desenh
   await cdp.send('Network.clearBrowserCache');
   const denovo = await reabrir(app, context);
   await cartao(denovo, comFoto).scrollIntoViewIfNeeded();
-  await expect(cartao(denovo, comFoto).locator('svg')).toBeVisible();
+  await expect(cartao(denovo, comFoto).locator('svg.lucide-carrot')).toBeVisible();
   await expect(cartao(denovo, comFoto).locator('img')).toHaveCount(0);
   await conferir(denovo, 'sem foto');
 });

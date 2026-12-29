@@ -4,7 +4,8 @@ export type ApiFailure = { success: false; error: { code: string; message: strin
 export type Papel = 'admin' | 'funcionario' | 'cliente';
 export type Usuario = { id: string; nome: string; papel: Papel };
 export type Sessao = { usuario: Usuario | null };
-export type Unidade = { id: string; nome: string; ativo: boolean };
+// `aceitaFracao`: aceita quantidade quebrada, como 2,5. Só a Kg (RN57).
+export type Unidade = { id: string; nome: string; ativo: boolean; aceitaFracao: boolean };
 export type UnidadeDoProduto = { unidadeId: string; nome: string; conteudo: string | null; principal: boolean; ativa: boolean };
 export type Produto = {
   id: string;
@@ -23,7 +24,7 @@ export type DadosDoProduto = {
   unidades: { unidadeId: string; conteudo: string; principal: boolean }[];
 };
 // O que o cliente vê para pedir. `precoCentavos` vazio é "Preço a confirmar".
-export type UnidadeDoCatalogo = { produtoUnidadeId: string; nome: string; conteudo: string | null; precoCentavos: number | null };
+export type UnidadeDoCatalogo = { produtoUnidadeId: string; nome: string; conteudo: string | null; aceitaFracao: boolean; precoCentavos: number | null };
 export type ProdutoDoCatalogo = {
   id: string;
   nome: string;
@@ -31,6 +32,49 @@ export type ProdutoDoCatalogo = {
   fotoUrl: string | null;
   disponivel: boolean;
   unidades: UnidadeDoCatalogo[];
+};
+// `pedirAte` é o instante em que o horário de pedir acaba.
+export type OpcoesDeEntrega = {
+  datas: { data: string; pedirAte: string }[];
+  enderecos: { id: string; descricao: string; referencia: string | null }[];
+};
+// `precoCentavos` é o que a pessoa viu: a API só compara, nunca grava.
+export type DadosDoPedido = {
+  id: string;
+  dataEntrega: string;
+  enderecoId: string;
+  observacao: string;
+  itens: { produtoUnidadeId: string; quantidade: number; precoCentavos?: number }[];
+};
+export type Situacao = 'aberta' | 'confirmada' | 'em_rota' | 'entregue' | 'cancelado';
+export type PedidoDaLista = {
+  id: string;
+  criadoEm: string;
+  dataEntrega: string;
+  endereco: string;
+  notaNumero: number;
+  situacao: Situacao;
+  quantosItens: number;
+  totalCentavos: number;
+  itensSemPreco: number;
+};
+export type ItemDoPedido = {
+  id: string;
+  produtoUnidadeId: string | null;
+  nome: string;
+  unidade: string;
+  conteudo: string | null;
+  aceitaFracao: boolean;
+  quantidade: number;
+  precoCentavos: number | null;
+  subtotalCentavos: number | null;
+};
+export type Pedido = PedidoDaLista & {
+  observacao: string | null;
+  versao: number;
+  itens: ItemDoPedido[];
+  // Da mesma nota, sem os cancelados.
+  outrosPedidos: { id: string; criadoEm: string }[];
 };
 export type ClienteDaLista = { id: string; nome: string; telefone: string; ativo: boolean; enderecosAtivos: number };
 export type Endereco = { id: string; descricao: string; referencia: string | null; ativo: boolean; versao: number };

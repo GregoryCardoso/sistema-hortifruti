@@ -60,8 +60,8 @@ type Gravar<T> = {
   feito: string;
 } & (
   | {
-      // Na lista, depois de dar certo: "Unidade salva."
-      aviso: string;
+      // Na lista, depois de dar certo: "Unidade salva." `null` quando já há outro aviso.
+      aviso: string | (() => string | null);
       // Outra tela no lugar da `lista`, conforme o que foi gravado.
       irPara?: (resultado: T) => string;
     }
@@ -112,7 +112,8 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
         else avisarFalha(fim.perdido(resultado));
       } else if (aberto.current) {
         const destino = fim.irPara ? fim.irPara(resultado) : lista;
-        avisar({ texto: fim.aviso, tela: destino.split('?')[0] });
+        const texto = typeof fim.aviso === 'string' ? fim.aviso : fim.aviso();
+        if (texto) avisar({ texto, tela: destino.split('?')[0] });
         router.replace(destino);
       } else {
         avisar({ texto: `${sujeito} foi ${feito}.`, tela: null });

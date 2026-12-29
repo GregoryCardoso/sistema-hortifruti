@@ -154,7 +154,7 @@ function montar(hoje) {
           const pedido = criar('pedidos', { nota_id: notaId, status: situacao, criado_por: usuarios[dono], criado_em: agora }, info);
           const item = criar(
             'pedido_itens',
-            { pedido_id: pedido, produto_unidade_id: produtoUnidade, situacao: 'ok', qtd_pedida: 3, qtd_entregue: 2.5, preco_unitario: '40.00' },
+            { pedido_id: pedido, produto_unidade_id: produtoUnidade, nome: 'Tomate', unidade: 'Unidade do cenário', situacao: 'ok', qtd_pedida: 3, qtd_entregue: 2.5, preco_unitario: '40.00' },
             info
           );
           criar('pedido_versoes', { pedido_id: pedido, conteudo: { itens: [] }, alterado_por: usuarios[dono], alterado_em: agora }, info);

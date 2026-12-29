@@ -25,9 +25,10 @@ async function migrarAte(migrations) {
     await client.end();
   }
 }
-// Desfaz a v006 e refaz a v005, com a função antiga e os dados que já estão no banco.
+// Desfaz a v007 e a v006 e refaz a v005, com a função antiga e os dados que já estão no banco.
 async function voltarParaV005() {
   await sql(`
+    alter table unidades drop column aceita_fracao; alter table pedido_itens drop column nome, drop column unidade, drop column conteudo; alter table pedidos drop column versao;
     drop index clientes_nome_unico, enderecos_descricao_unica, unidades_nome_unico, produtos_nome_unico; drop function chave_do_nome(text);
     alter table clientes drop column versao; alter table enderecos drop column versao; alter table perfis drop column versao;
     alter table produtos drop column versao; delete from migracoes where versao >= 5`);
@@ -53,6 +54,7 @@ test('entra sobre a v005 com os dados de exemplo, que continuam iguais, e não d
   ).toEqual([{ leitura: false, todos: false }]);
   const admin = antes.perfis.find((p) => p.papel === 'admin').id;
   expect((await lerComo(banco.pool, admin, (db) => db.query('select versao from clientes'))).rowCount).toBe(2);
+  await migrarAte(MIGRATIONS);
   expect((await criarExemplo(config)).notasCriadas).toBe(0);
 });
 

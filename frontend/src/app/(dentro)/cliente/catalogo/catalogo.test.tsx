@@ -15,7 +15,9 @@ vi.mock('@/lib/navegar', () => ({ abrirDoZero: vi.fn() }));
 
 const ANA = { id: 'a', nome: 'Ana', papel: 'cliente' };
 const BIA = { id: 'b', nome: 'Bia', papel: 'cliente' };
-const unidade = (nome: string, precoCentavos: number | null, conteudo: string | null = null) => ({ produtoUnidadeId: nome, nome, conteudo, precoCentavos });
+const unidade = (nome: string, precoCentavos: number | null, conteudo: string | null = null) => ({
+  produtoUnidadeId: nome, nome, conteudo, aceitaFracao: nome === 'Kg', precoCentavos,
+});
 const produto = (nome: string, categoria: string | null, unidades = [unidade('Molho', 300)], disponivel = true): ProdutoDoCatalogo => ({
   id: nome, nome, categoria, fotoUrl: null, disponivel, unidades,
 });
@@ -53,13 +55,15 @@ const guardar = (usuarioId: string, produtos: unknown = PRODUTOS) =>
   localStorage.setItem('catalogo', JSON.stringify({ usuarioId, em: Date.parse('2026-12-27T18:00:00Z'), valor: produtos }));
 const AVISO = 'Não foi possível atualizar. Este catálogo é de 27/12, 15:00. Preços podem ter mudado.';
 
-test('mostra unidades, preços e "Em falta", sem nada para tocar', async () => {
+test('mostra unidades, preços e "Em falta", que não tem − nem +', async () => {
   abrir();
   await screen.findByText('Tomate');
   const cartoes = within(screen.getByRole('main')).getAllByRole('listitem').map((li) => li.textContent?.replace('\u00a0', ' '));
   expect(cartoes[1]).toBe('RúculaEm faltaMolho Preço a confirmar');
   expect(cartoes[2]?.replace('\u00a0', ' ')).toBe('TomateCaixa (20 kg) R$ 75,00Kg R$ 0,00');
-  expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
+  expect(within(screen.getByRole('main')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(
+    ['Alface, Molho', 'Tomate, Caixa', 'Tomate, Kg', 'Xícara, Molho'].flatMap((nome) => [`Diminuir ${nome}`, `Aumentar ${nome}`])
+  );
   expect(within(screen.getByRole('main')).queryByRole('link')).toBeNull();
 });
 
@@ -129,7 +133,9 @@ test('o que outra pessoa salvou não aparece e sai do aparelho; formato estragad
   expect(await screen.findByText('Sem conexão com o sistema. Confira sua internet.')).toBeInTheDocument();
   expect(nomes()).toEqual([]);
   expect(salvo()).toBeNull();
-  for (const ruim of [{}, [null], [{ ...PRODUTOS[0], unidades: null }], [{ ...PRODUTOS[0], unidades: [null] }], [produto('Uva', null, [unidade('Kg', 1.5)])]]) {
+  for (const ruim of [{}, [null], [{ ...PRODUTOS[0], unidades: null }], [{ ...PRODUTOS[0], unidades: [null] }], [produto('Uva', null, [unidade('Kg', 1.5)])],
+    // O da 1.3a, sem `aceitaFracao`.
+    [{ ...PRODUTOS[0], unidades: [{ produtoUnidadeId: 'x', nome: 'Kg', conteudo: null, precoCentavos: 1 }] }]]) {
     cleanup();
     guardar('b', ruim);
     abrir();

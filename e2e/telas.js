@@ -20,8 +20,10 @@ const CADASTROS = [
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
+// Abertas a partir de Catálogo e de Pedidos, só pelo cliente.
+const DO_PEDIDO = [['Revisar pedido', '/cliente/catalogo/revisar/'], ['Pedido', '/cliente/pedidos/ver/']];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS] : [])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS] : []), ...(papel === 'cliente' ? DO_PEDIDO : [])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -60,5 +62,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

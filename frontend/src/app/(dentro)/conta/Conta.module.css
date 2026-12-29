@@ -19,3 +19,8 @@
   color: var(--cor-erro);
   font-weight: var(--peso-forte);
 }
+
+.rascunho {
+  margin-bottom: var(--espaco-3);
+  font-weight: var(--peso-forte);
+}

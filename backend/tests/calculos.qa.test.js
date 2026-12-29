@@ -45,7 +45,7 @@ async function criarNota({ itens = [], cancelados = [], ...campos } = {}) {
     const pedido = await inserir('pedidos', { nota_id: nota.id, status, criado_por: id.usuario });
     for (const [qtd, preco, situacao = 'ok'] of lista) {
       await inserir('pedido_itens', {
-        pedido_id: pedido.id, nome_digitado: 'Jiló', unidade_digitada_id: id.unidade, situacao,
+        pedido_id: pedido.id, nome_digitado: 'Jiló', unidade_digitada_id: id.unidade, nome: 'Jiló', unidade: 'Kg', situacao,
         qtd_pedida: '5', qtd_entregue: qtd, preco_unitario: preco,
       });
     }

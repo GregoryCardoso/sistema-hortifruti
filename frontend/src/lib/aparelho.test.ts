@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { apagarDeOutros, apagarTudo, ler, salvar } from './aparelho';
+import { apagarDeOutros, apagarTudo, comecarSaida, desistirDaSaida, ler, salvar, terminarSaida } from './aparelho';
 
 const DIA = 24 * 60 * 60 * 1000;
 const ehTexto = (valor: unknown): valor is string => typeof valor === 'string';
@@ -50,6 +50,45 @@ test('apaga o de outra pessoa e o estragado, mantém o da mesma, e "tudo" apaga 
   expect({ ...localStorage }).toEqual({ 'quem-entrou': 'y' });
 });
 
+test('sair: no toque o catálogo some e o rascunho fica marcado; a resposta decide', () => {
+  const rascunho = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');
+  const tocar = () => {
+    salvar('catalogo', 'a', 'x');
+    salvar('rascunho', 'a', 'r');
+    comecarSaida();
+  };
+  comecarSaida();
+  expect(localStorage.length).toBe(0);
+  tocar();
+  expect(localStorage.getItem('catalogo')).toBeNull();
+  expect(rascunho()).toEqual({ usuarioId: 'a', em: expect.any(Number), saindo: true, valor: 'r' });
+  // Mudar o rascunho não tira a marca, e ele continua servindo para a mesma pessoa.
+  salvar('rascunho', 'a', 'r2');
+  expect(rascunho()).toMatchObject({ saindo: true, valor: 'r2' });
+  expect(ler('rascunho', 'a', ehTexto)?.valor).toBe('r2');
+  expect(ler('rascunho', 'b', ehTexto)).toBeNull();
+  // A pessoa continua dentro. Depois, a sessão acaba sozinha: nada some.
+  desistirDaSaida();
+  expect(rascunho()).toEqual({ usuarioId: 'a', em: expect.any(Number), valor: 'r2' });
+  terminarSaida();
+  expect(rascunho()).not.toBeNull();
+  // Não há sessão: a saída tinha valido.
+  tocar();
+  terminarSaida();
+  expect(rascunho()).toBeNull();
+  // Outra pessoa entra, com ou sem a marca.
+  for (const marcar of [false, true]) {
+    salvar('rascunho', 'a', 'r');
+    if (marcar) comecarSaida();
+    apagarDeOutros('b');
+    expect(rascunho()).toBeNull();
+  }
+  // A marca de uma pessoa não passa para o rascunho de outra.
+  tocar();
+  salvar('rascunho', 'b', 'z');
+  expect(rascunho().saindo).toBeUndefined();
+});
+
 test('armazenamento cheio ou bloqueado não dá erro', () => {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new DOMException('cheio', 'QuotaExceededError');
@@ -61,6 +100,7 @@ test('armazenamento cheio ou bloqueado não dá erro', () => {
   });
   salvar('catalogo', 'a', 'x');
   apagarDeOutros('a');
-  apagarTudo();
+  for (const fn of [comecarSaida, desistirDaSaida, terminarSaida, apagarTudo]) fn();
+  expect(salvar('rascunho', 'a', 'x')).toBe(false);
   expect(lerDe('a')).toBeNull();
 });

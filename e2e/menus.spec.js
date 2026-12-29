@@ -8,10 +8,10 @@ const PAPEIS = Object.keys(MENUS);
 const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
 const CONTA = ['Conta', '/conta/'];
 // O banco deste arquivo é novo: só tem as sete unidades da migração, as pessoas de teste e o cliente de uma delas.
-const PRONTAS_DO_CLIENTE = { Catálogo: 'Nenhum produto no catálogo.' };
+const PRONTAS_DO_CLIENTE = { Catálogo: 'Nenhum produto no catálogo.', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo' };
 const PRONTAS = {
   Produtos: { conteudo: 'Nenhum produto cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo produto') },
-  Unidades: { conteudo: 'BandejaCaixaDúziaKgMolhoSacoUnidade', nova: CADASTROS.find(([nome]) => nome === 'Nova unidade') },
+  Unidades: { conteudo: 'BandejaCaixaDúziaKgAceita quantidade quebrada, como 2,5.MolhoSacoUnidade', nova: CADASTROS.find(([nome]) => nome === 'Nova unidade') },
   Clientes: { conteudo: /^Buscar clienteLoja de Pessoa cliente\(10\) 9\d{4}-\d{4}Sem endereço$/, nova: CADASTROS.find(([nome]) => nome === 'Novo cliente') },
   Equipe: {
     conteudo: /^Pessoa funcionario\(10\) 9\d{4}-\d{4}FuncionárioTio do Teste\(10\) 9\d{4}-\d{4}Administrador$/,
@@ -51,7 +51,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -113,7 +113,7 @@ for (const papel of PAPEIS) {
     const inicio = await page.evaluate(() => document.body.innerText);
     await expect.poll(() => vistos.at(-1)).toBe(inicio);
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 26, funcionario: 26, admin: 5 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 26, funcionario: 28, admin: 7 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

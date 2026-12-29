@@ -1,13 +1,11 @@
 const { ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
 const { escrever, lerComo } = require('../config/transacao');
-const { porNome } = require('../lib/ordem');
+const { juntarNomes, porNome } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const produtoModel = require('../models/produtoModel');
 const unidadeModel = require('../models/unidadeModel');
 const { comNomeUnico, erroDeNome } = require('./nomeRepetido');
-
-const MOSTRAR_NO_ERRO = 2;
 
 const naoEncontrada = () => new NotFoundError('UNIDADE_NAO_ENCONTRADA', 'Unidade não encontrada.');
 const limparNome = (nome) => limparTexto(nome, { field: 'nome', maximo: 30, comLetra: true });
@@ -18,12 +16,8 @@ async function conferirNome(db, { nome, menosId }) {
 }
 
 function erroDeUso(nomes) {
-  const ordenados = nomes.map((nome) => ({ nome })).sort(porNome).map(({ nome }) => nome);
-  const [primeiros, resto] = [ordenados.slice(0, MOSTRAR_NO_ERRO), ordenados.length - MOSTRAR_NO_ERRO];
-  let quem = primeiros.join(' e ');
-  if (resto > 0) quem = `${primeiros.join(', ')} e mais ${resto} ${resto === 1 ? 'produto' : 'produtos'}`;
   const [usam, deles] = nomes.length === 1 ? ['usa', 'dele'] : ['usam', 'deles'];
-  return new ConflictError('UNIDADE_EM_USO', `${quem} ${usam} esta unidade. Troque a unidade ${deles} antes de desativar.`);
+  return new ConflictError('UNIDADE_EM_USO', `${juntarNomes(nomes)} ${usam} esta unidade. Troque a unidade ${deles} antes de desativar.`);
 }
 
 async function listar({ pool }, usuarioId) {

@@ -76,8 +76,8 @@ describe('1: o que aparece', () => {
     const nome = novo('Abobrinha');
     const produto = await criarProduto(nome, ['Kg', 'Caixa'], { categoria: 'Legumes' });
     const naTela = { id: produto.id, nome, categoria: 'Legumes', fotoUrl: null, disponivel: true };
-    const kg = { produtoUnidadeId: produto.vinculo.Kg, nome: 'Kg', conteudo: null, precoCentavos: null };
-    const caixa = { produtoUnidadeId: produto.vinculo.Caixa, nome: 'Caixa', conteudo: null, precoCentavos: null };
+    const kg = { produtoUnidadeId: produto.vinculo.Kg, nome: 'Kg', conteudo: null, aceitaFracao: true, precoCentavos: null };
+    const caixa = { produtoUnidadeId: produto.vinculo.Caixa, nome: 'Caixa', conteudo: null, aceitaFracao: false, precoCentavos: null };
     expect(await achar('A', produto)).toEqual({ ...naTela, unidades: [kg, caixa] });
 
     // A caixa vira a principal e ganha conteúdo; o produto fica em falta.
@@ -136,7 +136,7 @@ describe('1: o que aparece', () => {
     expect(Object.keys(res.body.data)).toEqual(['produtos']);
     for (const p of res.body.data.produtos) {
       expect(Object.keys(p).sort()).toEqual(['categoria', 'disponivel', 'fotoUrl', 'id', 'nome', 'unidades']);
-      for (const u of p.unidades) expect(Object.keys(u).sort()).toEqual(['conteudo', 'nome', 'precoCentavos', 'produtoUnidadeId']);
+      for (const u of p.unidades) expect(Object.keys(u).sort()).toEqual(['aceitaFracao', 'conteudo', 'nome', 'precoCentavos', 'produtoUnidadeId']);
     }
     for (const segredo of [lojas.A, lojas.B, ids.A, ids.admin, 'SEGREDO', 'Loja', 'versao', 'foto_path', 'valido']) expect(res.text).not.toContain(segredo);
   });

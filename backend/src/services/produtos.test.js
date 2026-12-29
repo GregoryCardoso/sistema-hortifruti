@@ -61,7 +61,7 @@ const urlDa = (produto) => produto.fotoUrl.replace(/^\/api/, '');
 describe('unidades', () => {
   test('cria, renomeia, desativa e reativa; a lista sai em ordem', async () => {
     const saco = await criarUnidade(' Saco  grande ');
-    expect(saco).toEqual({ id: expect.any(String), nome: 'Saco grande', ativo: true });
+    expect(saco).toEqual({ id: expect.any(String), nome: 'Saco grande', ativo: true, aceitaFracao: false });
     await criarUnidade('Água');
     await criarUnidade('Bandeja');
     const mudar = async (dados) => (await admin.chamar('patch', `/unidades/${saco.id}`, dados)).body.data.unidade;
@@ -72,6 +72,16 @@ describe('unidades', () => {
     const { unidades } = (await admin.chamar('get', '/unidades')).body.data;
     expect(unidades.map((u) => u.nome)).toEqual(['Água', 'Bandeja', 'Saco']);
     expect(erroDe(await admin.chamar('delete', `/unidades/${saco.id}`))).toEqual([404, 'ROTA_NAO_ENCONTRADA', undefined]);
+  });
+
+  test('RN57: a marca de quantidade quebrada só é lida: não entra pela API e fica ao renomear, desativar e reativar', async () => {
+    const [{ id }] = await sql("insert into unidades (nome, aceita_fracao) values ('Kg', true) returning id");
+    expect(erroDe(await admin.chamar('post', '/unidades', { nome: 'Grama', aceitaFracao: true }))).toEqual([400, 'CAMPO_DESCONHECIDO', undefined]);
+    expect(erroDe(await admin.chamar('patch', `/unidades/${id}`, { aceitaFracao: false }))).toEqual([400, 'CAMPO_DESCONHECIDO', undefined]);
+    for (const dados of [{ nome: 'Quilo' }, { ativo: false }, { ativo: true }]) {
+      expect((await admin.chamar('patch', `/unidades/${id}`, dados)).body.data.unidade).toMatchObject({ aceitaFracao: true });
+    }
+    expect((await admin.chamar('get', '/unidades')).body.data.unidades).toEqual([{ id, nome: 'Quilo', ativo: true, aceitaFracao: true }]);
   });
 
   test('recusa nome repetido, inválido, corpo vazio e id que não existe', async () => {

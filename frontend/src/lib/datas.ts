@@ -9,6 +9,20 @@ function partes(iso: string) {
   return { diaEMes: `${day}/${month}`, ano: year, hora: `${hour}:${minute}` };
 }
 
+// O dia da entrega vem sem hora (AAAA-MM-DD) e não tem fuso.
+const DO_DIA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'long' });
+const DO_INSTANTE = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long' });
+const semFeira = (nome: string) => nome.replace('-feira', '');
+
+// "2026-12-28" vira "28/12".
+export const diaEMes = (dia: string): string => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+
+// "2026-12-28" vira "segunda, 28/12".
+export const diaDaSemana = (dia: string): string => `${semFeira(DO_DIA.format(new Date(`${dia}T00:00:00Z`)))}, ${diaEMes(dia)}`;
+
+// "domingo, 27/12, 18:00"
+export const diaDaSemanaEHora = (iso: string): string => `${semFeira(DO_INSTANTE.format(new Date(iso)))}, ${diaEHora(iso)}`;
+
 // "02/01, 15:00"
 export function diaEHora(iso: string): string {
   const { diaEMes, hora } = partes(iso);

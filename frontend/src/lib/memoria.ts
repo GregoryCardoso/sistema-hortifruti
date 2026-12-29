@@ -24,6 +24,24 @@ export function useAviso() {
   return { aviso, avisar, esquecerAviso };
 }
 
+// O que foi digitado errado, por `produtoUnidadeId`. Continua ao buscar e ao trocar de tela:
+// sem isso, o campo voltaria com a quantidade anterior e o pedido seguiria com ela, sem ninguém perceber.
+const SEM_ERRO: Record<string, string> = {};
+export function useQuantidadesErradas() {
+  const [erradas, mudar] = useMemoria('quantidades-erradas', SEM_ERRO);
+  // Sem `texto`, a quantidade foi corrigida ou o item saiu.
+  const marcarErrada = useCallback(
+    (id: string, texto: string | null) =>
+      mudar((atuais) => {
+        const outras = Object.fromEntries(Object.entries(atuais).filter(([chave]) => chave !== id));
+        return texto === null ? outras : { ...outras, [id]: texto };
+      }),
+    [mudar]
+  );
+  return { erradas, marcarErrada };
+}
+export type QuantidadesErradas = ReturnType<typeof useQuantidadesErradas>;
+
 // O que falhou depois que a pessoa saiu do formulário. Fica em qualquer tela até ela tocar em "Entendi".
 const NENHUMA: string[] = [];
 export function useFalhas() {

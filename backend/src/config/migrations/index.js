@@ -6,7 +6,8 @@ const v003 = require('./v003_seguranca');
 const v004 = require('./v004_cliente_desativado');
 const v005 = require('./v005_produtos');
 const v006 = require('./v006_clientes_e_pessoas');
+const v007 = require('./v007_pedidos');
 
-const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006]);
+const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007]);
 
 module.exports = { MIGRATIONS };

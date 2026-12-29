@@ -10,7 +10,9 @@ async function listar({ pool, now }, { id, clienteId }) {
     .map(paraTela)
     .map((produto) => ({
       ...produto,
-      unidades: produto.unidades.map(({ produtoUnidadeId, nome, conteudo, precoCentavos }) => ({ produtoUnidadeId, nome, conteudo, precoCentavos })),
+      unidades: produto.unidades.map(({ produtoUnidadeId, nome, conteudo, aceitaFracao, precoCentavos }) => ({
+        produtoUnidadeId, nome, conteudo, aceitaFracao, precoCentavos,
+      })),
     }))
     .sort(porNome);
 }

@@ -46,7 +46,7 @@ const precificar = (vinculo, valor, { loja = null, dias = -1 } = {}) =>
 
 test('só ativos, em ordem do português, com a principal primeiro e só os campos da tela', async () => {
   const [caixa, kg, agua, velha] = [
-    await criarUnidade('Caixa'), await criarUnidade('Kg'), await criarUnidade('Água'), await criarUnidade('Velha', { ativo: false }),
+    await criarUnidade('Caixa'), await criarUnidade('Kg', { aceita_fracao: true }), await criarUnidade('Água'), await criarUnidade('Velha', { ativo: false }),
   ];
   const tomate = await criar('produtos', { nome: 'Tomate', categoria: 'Legumes', foto_path: 'produtos/x.jpg' });
   const doKg = await vincular(tomate, kg, { principal: true });
@@ -65,14 +65,14 @@ test('só ativos, em ordem do português, com a principal primeiro e só os camp
   expect(produtos.map((p) => p.nome)).toEqual(['Ábaco', 'Batata', 'Tomate']);
   expect(produtos[0]).toEqual({
     id: abacate, nome: 'Ábaco', categoria: null, fotoUrl: null, disponivel: false,
-    unidades: [{ produtoUnidadeId: doAbaco, nome: 'Kg', conteudo: null, precoCentavos: null }],
+    unidades: [{ produtoUnidadeId: doAbaco, nome: 'Kg', conteudo: null, aceitaFracao: true, precoCentavos: null }],
   });
   expect(produtos[2]).toEqual({
     id: tomate, nome: 'Tomate', categoria: 'Legumes', fotoUrl: '/api/fotos/produtos/x.jpg', disponivel: true,
     unidades: [
-      { produtoUnidadeId: doKg, nome: 'Kg', conteudo: null, precoCentavos: null },
-      { produtoUnidadeId: daAgua, nome: 'Água', conteudo: null, precoCentavos: null },
-      { produtoUnidadeId: daCaixa, nome: 'Caixa', conteudo: '20 kg', precoCentavos: 7510 },
+      { produtoUnidadeId: doKg, nome: 'Kg', conteudo: null, aceitaFracao: true, precoCentavos: null },
+      { produtoUnidadeId: daAgua, nome: 'Água', conteudo: null, aceitaFracao: false, precoCentavos: null },
+      { produtoUnidadeId: daCaixa, nome: 'Caixa', conteudo: '20 kg', aceitaFracao: false, precoCentavos: 7510 },
     ],
   });
 });

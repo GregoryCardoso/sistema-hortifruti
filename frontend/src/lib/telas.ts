@@ -12,6 +12,10 @@ import {
 } from 'lucide-react';
 import type { Papel } from '@/types/api';
 
+export const CATALOGO = '/cliente/catalogo/';
+export const REVISAR = '/cliente/catalogo/revisar/';
+export const PEDIDOS = '/cliente/pedidos/';
+const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
 export const MAIS = '/equipe/mais/';
 export const PRODUTOS = '/equipe/mais/produtos/';
 export const UNIDADES = '/equipe/mais/unidades/';
@@ -32,8 +36,10 @@ const ADMIN: Papel[] = ['admin'];
 // É só o que aparece: quem protege os dados é a API.
 export const TELAS: Tela[] = [
   { caminho: '/cliente/inicio/', titulo: 'Início', papeis: CLIENTE, Icone: House },
-  { caminho: '/cliente/catalogo/', titulo: 'Catálogo', papeis: CLIENTE, Icone: Carrot },
-  { caminho: '/cliente/pedidos/', titulo: 'Pedidos', papeis: CLIENTE, Icone: ShoppingBasket },
+  { caminho: CATALOGO, titulo: 'Catálogo', papeis: CLIENTE, Icone: Carrot },
+  { caminho: REVISAR, titulo: 'Revisar pedido', papeis: CLIENTE, dentroDe: CATALOGO },
+  { caminho: PEDIDOS, titulo: 'Pedidos', papeis: CLIENTE, Icone: ShoppingBasket },
+  { caminho: PEDIDO_ABERTO, titulo: 'Pedido', papeis: CLIENTE, dentroDe: PEDIDOS },
   { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
   { caminho: '/equipe/hoje/', titulo: 'Hoje', papeis: EQUIPE, Icone: CalendarDays },
   { caminho: '/equipe/coleta/', titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
@@ -64,6 +70,7 @@ export const TELAS: Tela[] = [
   { caminho: '/conta/', titulo: 'Conta', papeis: ['admin', 'funcionario', 'cliente'] },
 ];
 
+export const verPedido = (id: string): string => `${PEDIDO_ABERTO}?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.

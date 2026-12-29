@@ -1,6 +1,6 @@
 const { mapRow } = require('./modelHelpers');
 
-const COLUNAS = 'id, nome, ativo';
+const COLUNAS = 'id, nome, ativo, aceita_fracao';
 
 async function listar(db) {
   const { rows } = await db.query(`select ${COLUNAS} from unidades`);

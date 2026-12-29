@@ -1,0 +1,99 @@
+.tela,
+.secao,
+.item,
+.total {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+}
+
+.secao {
+  gap: var(--espaco-3);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.item {
+  gap: var(--espaco-2);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+  overflow-wrap: anywhere;
+}
+
+.nome {
+  margin: 0;
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.marca {
+  padding: var(--espaco-1) var(--espaco-2);
+  border-radius: var(--espaco-1);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+/* "Tirar" de um lado e o subtotal do outro. O que não cabe passa para a linha de baixo. */
+.pe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--espaco-3);
+}
+
+.pe p {
+  min-width: 0;
+  font-weight: var(--peso-forte);
+}
+
+.tirar {
+  min-width: 48px;
+  min-height: 48px;
+  margin-left: calc(-1 * var(--espaco-2));
+  padding: 0 var(--espaco-2);
+  border: 0;
+  background: none;
+  color: var(--cor-folha);
+  font-weight: var(--peso-forte);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.total {
+  gap: var(--espaco-1);
+  font-size: var(--letra-media);
+  overflow-wrap: anywhere;
+}
+
+.total p:first-child {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+}
+
+.falta {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.erro {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.vazio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-5);
+  font-size: var(--letra-media);
+}

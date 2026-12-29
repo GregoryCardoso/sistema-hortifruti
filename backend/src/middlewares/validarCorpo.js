@@ -1,10 +1,14 @@
 const { ValidationError } = require('../errors/AppError');
 
 const COM_ERRO = 'Os dados enviados estão com erro.';
+// O que cabe em numeric(10,3), com folga: até 99999,999.
+const QUANTIDADE_MAXIMA = 99999.999;
 const TIPOS = {
   texto: (valor) => typeof valor === 'string',
   booleano: (valor) => typeof valor === 'boolean',
   inteiro: (valor) => Number.isSafeInteger(valor),
+  // Maior que zero, com até 3 casas. Se a unidade aceita quebrada, quem confere é o service (RN57).
+  quantidade: (valor) => typeof valor === 'number' && valor > 0 && valor <= QUANTIDADE_MAXIMA && Math.round(valor * 1000) / 1000 === valor,
 };
 const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 
@@ -29,7 +33,7 @@ function conferir(corpo, { campos, opcionais = [], tipos = {} }, lista) {
 }
 
 // Confere só o formato. As regras ficam nos services. Sem campo nenhum, a rota não recebe corpo.
-// `tipos` diz o que não é texto: 'booleano', 'inteiro' ou, para lista de objetos, { campos, opcionais, tipos } de cada item.
+// `tipos` diz o que não é texto: 'booleano', 'inteiro', 'quantidade' ou, para lista de objetos, { campos, opcionais, tipos } de cada item.
 function validarCorpo(campos, { opcionais = [], tipos = {} } = {}) {
   const semCampos = campos.length + opcionais.length === 0;
   return (req, res, next) => {

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ler, salvar } from '@/lib/aparelho';
+import { diaEHora } from '@/lib/datas';
 import { lerGuardado } from '@/lib/quemEntrou';
 import { listarProdutos, listarUnidades, verCatalogo } from '@/services/api';
 import type { ProdutoDoCatalogo } from '@/types/api';
@@ -11,6 +12,9 @@ const UNIDADES = ['unidades'];
 
 export const useProdutos = () => useQuery({ queryKey: PRODUTOS, queryFn: ({ signal }) => listarProdutos(signal), ...LISTA });
 export const useUnidades = () => useQuery({ queryKey: UNIDADES, queryFn: ({ signal }) => listarUnidades(signal), ...LISTA });
+
+// RN57. Só para mostrar: a marca não muda pela tela.
+export const ACEITA_QUEBRADA = 'Aceita quantidade quebrada, como 2,5.';
 
 // O que muda ao gravar cada um. Os produtos mostram o nome das unidades.
 export const MUDA_COM_PRODUTO = [PRODUTOS];
@@ -29,18 +33,30 @@ function ehCatalogo(valor: unknown): valor is ProdutoDoCatalogo[] {
         Array.isArray(p.unidades) &&
         p.unidades.every(
           (u: Partial<ProdutoDoCatalogo['unidades'][number]> | null) =>
-            typeof u?.produtoUnidadeId === 'string' && typeof u.nome === 'string' && textoOuNulo(u.conteudo) &&
+            typeof u?.produtoUnidadeId === 'string' && typeof u.nome === 'string' && textoOuNulo(u.conteudo) && typeof u.aceitaFracao === 'boolean' &&
             (u.precoCentavos === null || Number.isSafeInteger(u.precoCentavos))
         )
     )
   );
 }
 
+const CATALOGO = ['catalogo'];
+export const MUDA_COM_CATALOGO = [CATALOGO];
+
+// Os avisos de quando os preços na tela ainda são de antes.
+export function textosDoCatalogo(em: number) {
+  const quando = diaEHora(new Date(em).toISOString());
+  return {
+    textoAtualizando: `Atualizando. Preços de ${quando}.`,
+    textoAntiga: `Não foi possível atualizar. Este catálogo é de ${quando}. Preços podem ter mudado.`,
+  };
+}
+
 // O catálogo de quem entrou, com os preços do cliente dele. Abre com o que está no aparelho e busca de novo.
 export function useCatalogo(usuarioId: string) {
   const guardado = () => ler('catalogo', usuarioId, ehCatalogo);
   return useQuery({
-    queryKey: ['catalogo', usuarioId],
+    queryKey: [...CATALOGO, usuarioId],
     queryFn: async ({ signal }) => {
       const produtos = await verCatalogo(signal);
       // Resposta que chega depois de sair ou de trocar de conta, nesta ou em outra aba, não pode ficar no aparelho.

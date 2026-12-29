@@ -1,0 +1,50 @@
+/* Botões em px de propósito: em rem, com letra a 200%, os três não caberiam no cartão. */
+.linha {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.botao {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  min-height: 52px;
+  padding: 0;
+  border: 0.125rem solid var(--cor-folha);
+  border-radius: var(--raio-campo);
+  background: var(--cor-fundo);
+  color: var(--cor-folha);
+  cursor: pointer;
+}
+
+.botao:active {
+  background: var(--cor-campo-fixo);
+}
+
+.botao[aria-disabled='true'] {
+  border-color: var(--cor-borda);
+  color: var(--cor-borda);
+  cursor: default;
+}
+
+.campo {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 48px;
+  min-height: 52px;
+  padding: 0 4px;
+  border: 0.125rem solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  text-align: center;
+}
+
+.campo[aria-invalid='true'] {
+  border-color: var(--cor-erro);
+}

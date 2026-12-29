@@ -93,7 +93,7 @@ const digitar = (rotulo: string, value: string) => fireEvent.change(screen.getBy
 const cartoes = () => within(screen.getByRole('main')).getAllByRole('link').map((a) => a.textContent);
 async function verLink() {
   const titulo = await screen.findByRole('heading', { name: 'Link de acesso de Ana' });
-  expect(titulo).toHaveFocus();
+  await waitFor(() => expect(titulo).toHaveFocus());
 }
 async function gerarNaEquipe() {
   const tela = abrir('equipe/nova/', <NovaDaEquipe />);

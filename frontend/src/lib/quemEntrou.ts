@@ -1,4 +1,4 @@
-import { apagarDeOutros, noPrazo, tentar } from '@/lib/aparelho';
+import { apagarDeOutros, desistirDaSaida, noPrazo, tentar } from '@/lib/aparelho';
 import type { Papel, Usuario } from '@/types/api';
 
 // Quem entrou por último neste aparelho, para abrir o menu sem internet. Não dá acesso a nada: a API confere tudo.
@@ -19,6 +19,7 @@ export const lerGuardado = (): Usuario | null => tentar(() => interpretar(localS
 export function guardar({ id, nome, papel }: Usuario): void {
   tentar(() => localStorage.setItem(CHAVE, JSON.stringify({ usuario: { id, nome, papel }, em: Date.now() })));
   apagarDeOutros(id);
+  desistirDaSaida();
 }
 
 export function esquecer(): void {

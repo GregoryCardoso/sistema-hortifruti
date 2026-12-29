@@ -1,0 +1,411 @@
+// Pedido e nota única pela API, com banco de verdade: uma nota só, envio repetido, horário, preço, quantidade e posse.
+const { randomUUID } = require('crypto');
+const { criarBanco } = require('../../tests/bancoTemporario');
+const { FUNCIONARIO, ligar } = require('../../tests/loginApoio');
+
+// Domingo, 27/12/2026, 15:00 em São Paulo.
+const INICIO = Date.parse('2026-12-27T18:00:00Z');
+const AMANHA = '2026-12-28';
+const relogio = { agora: INICIO };
+let banco;
+let sistema;
+let adminId;
+const pessoas = {};
+const ids = {};
+const lojas = {};
+const enderecos = {};
+const vinculos = {};
+const sql = async (texto, valores) => (await banco.pool.query(texto, valores)).rows;
+
+beforeAll(async () => {
+  banco = await criarBanco();
+  sistema = await ligar(banco, relogio);
+  pessoas.admin = await sistema.admin();
+  adminId = (await sql('select id from perfis'))[0].id;
+  pessoas.funcionario = await sistema.dentro(FUNCIONARIO);
+  for (const [quem, telefone] of [['A', '10900000011'], ['B', '10900000012']]) {
+    const dados = await sistema.comoCliente(quem, telefone);
+    lojas[quem] = dados.clienteId;
+    pessoas[quem] = await sistema.dentro(dados);
+    ids[quem] = await sistema.idDe(telefone);
+    if (quem === 'A') {
+      pessoas.A2 = await sistema.dentro({ ...dados, nome: 'A2', telefone: '10900000013' });
+      ids.A2 = await sistema.idDe('10900000013');
+    }
+    for (const rua of ['Rua 1', 'Rua 2']) {
+      enderecos[`${quem} ${rua}`] = (await sql('insert into enderecos (cliente_id, descricao) values ($1, $2) returning id', [lojas[quem], rua]))[0].id;
+    }
+  }
+});
+afterAll(async () => {
+  await sistema?.desligar();
+  await banco?.apagar();
+});
+beforeEach(async () => {
+  relogio.agora = INICIO;
+  await sql(`
+    truncate produtos, notas cascade;
+    update configuracoes set limite_dias_antes = 1, limite_hora = '18:00';
+    update enderecos set ativo = true; update unidades set ativo = true`);
+  for (const [nome, unidade, preco, conteudo] of [
+    ['Tomate', 'Caixa', '75.00', '20 kg'], ['Tomate', 'Kg', '4.50'], ['Alface', 'Molho', '3.00'], ['Rúcula', 'Molho', null],
+  ]) {
+    await sql('insert into produtos (nome) values ($1) on conflict do nothing', [nome]);
+    const [{ id }] = await sql(
+      `insert into produto_unidades (produto_id, unidade_id, conteudo)
+       select p.id, u.id, $3 from produtos p, unidades u where p.nome = $1 and u.nome = $2 returning id`,
+      [nome, unidade, conteudo]
+    );
+    vinculos[`${nome} ${unidade}`] = id;
+    if (preco) await precificar(`${nome} ${unidade}`, preco);
+  }
+});
+
+const precificar = (qual, valor, { loja = null, em = relogio.agora - 1000 } = {}) =>
+  sql('insert into precos (produto_unidade_id, cliente_id, valor, valido_desde, definido_por) values ($1, $2, $3, $4, $5)', [
+    vinculos[qual], loja, valor, new Date(em), adminId,
+  ]);
+const item = (qual, quantidade, precoCentavos) => ({ produtoUnidadeId: vinculos[qual], quantidade, ...(precoCentavos !== undefined && { precoCentavos }) });
+const corpo = (dados) => ({
+  id: randomUUID(), dataEntrega: AMANHA, enderecoId: enderecos['A Rua 1'], itens: [item('Tomate Caixa', 2, 7500)], ...dados,
+});
+const enviar = (dados, quem = 'A') => pessoas[quem].chamar('post', '/pedidos', dados);
+const erroDe = ({ status, body }) => [status, body.error?.code, body.error?.field];
+const mensagemDe = ({ body }) => body.error?.message;
+async function pedir(dados, quem) {
+  const res = await enviar(corpo(dados), quem);
+  expect([res.status, res.body.error]).toEqual([201, undefined]);
+  return res.body.data.pedido;
+}
+const contar = async () =>
+  (await sql('select (select count(*)::int from notas) as notas, (select count(*)::int from pedidos) as pedidos, (select count(*)::int from pedido_itens) as itens, (select count(*)::int from nota_historico) as historico'))[0];
+const NADA = { notas: 0, pedidos: 0, itens: 0, historico: 0 };
+const mudarNota = (status) =>
+  sql(
+    `update notas set status = $1::status_nota, motivo_cancelamento = case when $1 = 'cancelada' then 'x' end,
+            entregue_por = case when $1 = 'entregue' then $2::uuid end, entregue_em = case when $1 = 'entregue' then now() end`,
+    [status, adminId]
+  );
+async function esperarFila(quantos) {
+  const limite = Date.now() + 5000;
+  while (Date.now() < limite) {
+    const presos = await sql('select 1 from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0');
+    if (presos.length >= quantos) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Não chegaram ${quantos} à fila.`);
+}
+// Segura as linhas de `trava` enquanto os envios chegam, faz `durante` e solta.
+async function comFila(trava, enviosNaFila, durante) {
+  const db = await banco.pool.connect();
+  try {
+    await db.query('begin');
+    await db.query(trava);
+    const envios = enviosNaFila();
+    await esperarFila(1);
+    if (durante) await db.query(durante);
+    await db.query('commit');
+    return await envios;
+  } finally {
+    db.release(true);
+  }
+}
+
+describe('envio', () => {
+  test('grava o que vem da sessão e do banco, e responde só o que a tela mostra', async () => {
+    const pedido = await pedir({
+      observacao: '  Sem  folha murcha ', itens: [item('Tomate Kg', 2.5, 450), item('Rúcula Molho', 3), item('Tomate Caixa', 2, 7500)],
+    });
+    expect(pedido).toEqual({
+      id: expect.any(String), criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: expect.any(Number), situacao: 'aberta',
+      quantosItens: 3, totalCentavos: 16125, itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [],
+      itens: [
+        { id: expect.any(String), produtoUnidadeId: vinculos['Rúcula Molho'], nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null },
+        { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Caixa'], nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', aceitaFracao: false, quantidade: 2, precoCentavos: 7500, subtotalCentavos: 15000 },
+        { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Kg'], nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125 },
+      ],
+    });
+    expect(await sql('select n.cliente_id, n.status, p.criado_por, p.criado_em, h.status_antes, h.status_depois, h.feito_por, h.automatico from notas n join pedidos p on p.nota_id = n.id join nota_historico h on h.nota_id = n.id')).toEqual([
+      { cliente_id: lojas.A, status: 'aberta', criado_por: ids.A, criado_em: new Date(INICIO), status_antes: null, status_depois: 'aberta', feito_por: ids.A, automatico: false },
+    ]);
+    expect((await sql('select 1 from pedido_itens where qtd_pedida <> qtd_entregue')).length).toBe(0);
+    const lido = await pessoas.A.chamar('get', `/pedidos/${pedido.id}`);
+    expect(lido.body.data.pedido).toEqual(pedido);
+  });
+
+  test('recusa corpo errado sem gravar nada', async () => {
+    const casos = [
+      [{ clienteId: lojas.B }, 'CAMPO_DESCONHECIDO', undefined], [{ criadoPor: ids.B }, 'CAMPO_DESCONHECIDO', undefined],
+      [{ status: 'x' }, 'CAMPO_DESCONHECIDO', undefined], [{ total: 1 }, 'CAMPO_DESCONHECIDO', undefined],
+      [{ itens: [{ ...item('Tomate Kg', 1), nome: 'x' }] }, 'CAMPO_DESCONHECIDO', 'itens'],
+      [{ id: 'x' }, 'CAMPO_INVALIDO', 'id'], [{ enderecoId: 'x' }, 'CAMPO_INVALIDO', 'enderecoId'],
+      [{ dataEntrega: '2026-02-30' }, 'CAMPO_INVALIDO', 'dataEntrega'], [{ dataEntrega: 'amanhã' }, 'CAMPO_INVALIDO', 'dataEntrega'],
+      [{ observacao: 'a'.repeat(201) }, 'TEXTO_LONGO', 'observacao'],
+      [{ itens: [] }, 'PEDIDO_VAZIO', 'itens'], [{ itens: Array.from({ length: 301 }, () => ({ produtoUnidadeId: randomUUID(), quantidade: 1 })) }, 'CAMPO_INVALIDO', 'itens'],
+      [{ itens: [item('Tomate Kg', 1, 450), { ...item('Tomate Kg', 1, 450), produtoUnidadeId: vinculos['Tomate Kg'].toUpperCase() }] }, 'ITEM_REPETIDO', 'itens'],
+      [{ itens: [{ produtoUnidadeId: randomUUID(), quantidade: 1 }] }, 'CAMPO_INVALIDO', 'itens'],
+      ...[0, -1, 1.2345, '2', null, 100000].map((q) => [{ itens: [item('Tomate Kg', q, 450)] }, 'CAMPO_INVALIDO', 'itens']),
+    ];
+    for (const [dados, code, field] of casos) expect([dados, ...erroDe(await enviar(corpo(dados)))]).toEqual([dados, 400, code, field]);
+    expect(await contar()).toEqual(NADA);
+  });
+
+  test('endereço, produto, preço e quantidade recusados com o motivo, sem deixar nota vazia', async () => {
+    const recusa = async (dados, ...esperado) => {
+      const res = await enviar(corpo(dados));
+      expect([...erroDe(res), mensagemDe(res)]).toEqual(esperado);
+      expect(await contar()).toEqual(NADA);
+    };
+    for (const enderecoId of [enderecos['B Rua 1'], randomUUID()]) {
+      await recusa({ enderecoId }, 404, 'ENDERECO_NAO_ENCONTRADO', 'enderecoId', 'Endereço não encontrado.');
+    }
+    await sql('update enderecos set ativo = false where id = $1', [enderecos['A Rua 2']]);
+    await recusa({ enderecoId: enderecos['A Rua 2'] }, 409, 'ENDERECO_INATIVO', 'enderecoId', 'Este endereço não está mais disponível. Escolha outro.');
+
+    const todos = [item('Tomate Caixa', 1, 7500), item('Tomate Kg', 1, 450), item('Alface Molho', 1, 300), item('Rúcula Molho', 1)];
+    await sql("update produtos set disponivel = false where nome = 'Tomate'");
+    await recusa({ itens: todos }, 409, 'PRODUTO_INDISPONIVEL', 'itens', 'Tomate não está disponível agora. Tire do pedido para enviar.');
+    await sql("update produtos set ativo = false where nome = 'Alface'");
+    await recusa({ itens: todos }, 409, 'PRODUTO_INDISPONIVEL', 'itens', 'Alface e Tomate não estão disponíveis agora. Tire do pedido para enviar.');
+    await sql('update produto_unidades set ativo = false where id = $1', [vinculos['Rúcula Molho']]);
+    await recusa({ itens: todos }, 409, 'PRODUTO_INDISPONIVEL', 'itens', 'Alface, Rúcula e mais 1 produto não estão disponíveis agora. Tire do pedido para enviar.');
+    await sql('update produtos set disponivel = true, ativo = true; update produto_unidades set ativo = true');
+
+    await recusa({ itens: [item('Tomate Caixa', 2.5, 7500), item('Tomate Kg', 0.125, 450)] }, 400, 'QUANTIDADE_INTEIRA', 'itens', 'Use número inteiro em: Tomate (Caixa).');
+    await recusa({ itens: [item('Tomate Caixa', 1, 7400), item('Tomate Kg', 1)] }, 409, 'PRECO_MUDOU', 'itens', 'O preço mudou: Tomate. Confira o valor e envie de novo.');
+    await recusa({ itens: [item('Rúcula Molho', 1, 100)] }, 409, 'PRECO_MUDOU', 'itens', 'O preço mudou: Rúcula. Confira o valor e envie de novo.');
+  });
+
+  test('RN57: a regra segue a marca, e não o nome', async () => {
+    await sql("update unidades set nome = 'Quilo' where nome = 'Kg'");
+    try {
+      const pedido = await pedir({ itens: [item('Tomate Kg', 0.125, 450)] });
+      expect(pedido.itens[0]).toMatchObject({ unidade: 'Quilo', quantidade: 0.125, subtotalCentavos: 56 });
+    } finally {
+      await sql("update unidades set nome = 'Kg' where nome = 'Quilo'");
+    }
+  });
+
+  test('o preço do cliente vale mais, o do outro nunca entra, e o do futuro ainda não vale', async () => {
+    await precificar('Tomate Caixa', '70.00', { loja: lojas.A, em: INICIO - 9e8 });
+    await precificar('Tomate Caixa', '1.00', { loja: lojas.B });
+    await precificar('Tomate Caixa', '99.00', { em: INICIO + 1 });
+    expect(erroDe(await enviar(corpo()))).toEqual([409, 'PRECO_MUDOU', 'itens']);
+    expect((await pedir({ itens: [item('Tomate Caixa', 1, 7000)] })).totalCentavos).toBe(7000);
+  });
+
+  test('total arredondado por item, igual a notas_resumo; mudar o cadastro depois não altera o pedido', async () => {
+    await precificar('Tomate Kg', '3.00', { em: INICIO - 500 });
+    await precificar('Alface Molho', '0.99', { em: INICIO - 500 });
+    const pedido = await pedir({ itens: [item('Tomate Kg', 0.125, 300), item('Alface Molho', 7, 99), item('Rúcula Molho', 1)] });
+    expect(pedido.totalCentavos).toBe(38 + 693);
+    expect(await sql('select total, pendencias from notas_resumo')).toEqual([{ total: '7.31', pendencias: '1' }]);
+    await sql("update produtos set nome = nome || ' novo'; update produto_unidades set conteudo = 'outro'");
+    await precificar('Tomate Kg', '9.00', { em: INICIO });
+    expect((await pessoas.A.chamar('get', `/pedidos/${pedido.id}`)).body.data.pedido).toEqual(pedido);
+  });
+});
+
+describe('horário limite', () => {
+  const em = (iso) => (relogio.agora = Date.parse(iso));
+  const tentar = async (dataEntrega) => {
+    const res = await enviar(corpo({ dataEntrega }));
+    return res.status === 201 ? 'ok' : res.body.error.code;
+  };
+  test('vale até o segundo anterior, no fuso de São Paulo, também na virada do ano', async () => {
+    em('2026-12-27T17:59:59.999-03:00');
+    expect(await tentar(AMANHA)).toBe('ok');
+    em('2026-12-27T18:00:00-03:00');
+    const res = await enviar(corpo());
+    expect([...erroDe(res), mensagemDe(res)]).toEqual([409, 'HORARIO_LIMITE', 'dataEntrega', 'O horário para pedir para 28/12 acabou. Escolha outra data.']);
+    expect(await tentar('2020-01-01')).toBe('HORARIO_LIMITE');
+    expect(await tentar('0001-01-01')).toBe('HORARIO_LIMITE');
+    em('2026-12-31T17:59:59-03:00');
+    expect(await tentar('2027-01-01')).toBe('ok');
+    // Já é dia 1 em UTC, e ainda é 31 em São Paulo.
+    em('2026-12-31T21:30:00-03:00');
+    expect([await tentar('2027-01-01'), await tentar('2027-01-02'), await tentar('2027-01-14'), await tentar('2027-01-15')]).toEqual(['HORARIO_LIMITE', 'ok', 'ok', 'DATA_INVALIDA']);
+  });
+
+  test('segue `configuracoes`, e as opções oferecem exatamente o que o envio aceita', async () => {
+    for (const [dias, hora, primeira] of [[0, '18:00', '2026-12-27'], [0, '15:00', '2026-12-28'], [1, '18:00', '2026-12-28'], [2, '18:00', '2026-12-29'], [2, '09:00', '2026-12-30']]) {
+      await sql('update configuracoes set limite_dias_antes = $1, limite_hora = $2', [dias, hora]);
+      const { datas } = (await pessoas.A.chamar('get', '/opcoes-de-entrega')).body.data;
+      expect([dias, hora, datas[0].data, datas.at(-1).data]).toEqual([dias, hora, primeira, '2027-01-10']);
+      const aceitas = [];
+      for (let i = 0; i <= 15; i += 1) {
+        const dia = new Date(Date.UTC(2026, 11, 27 + i)).toISOString().slice(0, 10);
+        if ((await tentar(dia)) === 'ok') aceitas.push(dia);
+      }
+      expect(aceitas).toEqual(datas.map((d) => d.data));
+    }
+    const res = await enviar(corpo({ dataEntrega: '2027-01-11' }));
+    expect([...erroDe(res), mensagemDe(res)]).toEqual([400, 'DATA_INVALIDA', 'dataEntrega', 'Escolha uma data até 10/01.']);
+  });
+
+  test('opções: até quando pedir e só os endereços ativos do próprio cliente, em ordem', async () => {
+    await sql('update enderecos set ativo = false where id = $1', [enderecos['A Rua 1']]);
+    const { datas, enderecos: lista } = (await pessoas.A.chamar('get', '/opcoes-de-entrega')).body.data;
+    expect(datas[0]).toEqual({ data: AMANHA, pedirAte: '2026-12-27T21:00:00.000Z' });
+    expect(lista).toEqual([{ id: enderecos['A Rua 2'], descricao: 'Rua 2', referencia: null }]);
+  });
+
+  test('quem chegou às 17:59:59 e esperou a vez não perde o horário', async () => {
+    em('2026-12-27T17:59:59-03:00');
+    const res = await comFila(`select 1 from enderecos where id = '${enderecos['A Rua 1']}' for update`, () => {
+      const envio = enviar(corpo()).then((r) => r);
+      return envio;
+    }).finally(() => em('2026-12-27T18:05:00-03:00'));
+    expect(res.status).toBe(201);
+  });
+});
+
+describe('RN01 e RN02: nota única', () => {
+  test('cinco seguidos dão uma nota; outra data, outro endereço e outro cliente, outra', async () => {
+    const numeros = [];
+    for (let i = 0; i < 5; i += 1) numeros.push((await pedir()).notaNumero);
+    expect(new Set(numeros).size).toBe(1);
+    expect(await contar()).toEqual({ notas: 1, pedidos: 5, itens: 5, historico: 1 });
+    await pedir({ dataEntrega: '2026-12-29' });
+    await pedir({ enderecoId: enderecos['A Rua 2'] });
+    await pedir({ enderecoId: enderecos['B Rua 1'] }, 'B');
+    expect((await contar()).notas).toBe(4);
+  });
+
+  test('vinte simultâneos, de duas pessoas do cliente, dão uma nota e uma linha de criação', async () => {
+    const res = await Promise.all(Array.from({ length: 20 }, (_, i) => enviar(corpo(), i % 2 ? 'A' : 'A2')));
+    expect(res.map((r) => r.status)).toEqual(Array(20).fill(201));
+    expect(await contar()).toEqual({ notas: 1, pedidos: 20, itens: 20, historico: 1 });
+    const { outrosPedidos } = (await pessoas.A.chamar('get', `/pedidos/${res[0].body.data.pedido.id}`)).body.data.pedido;
+    expect(outrosPedidos).toHaveLength(19);
+  });
+
+  test.each(['confirmada', 'em_rota', 'entregue'])('nota %s recusa a data, também se mudar durante a espera', async (status) => {
+    await pedir();
+    await mudarNota(status);
+    const res = await enviar(corpo());
+    expect([...erroDe(res), mensagemDe(res)]).toEqual([409, 'NOTA_FECHADA', 'dataEntrega', 'A entrega de 28/12 neste endereço já foi fechada. Escolha outra data.']);
+    await mudarNota('aberta');
+    const entrega = status === 'entregue' ? `, entregue_por = '${adminId}', entregue_em = now()` : '';
+    const presos = await comFila('select 1 from notas for update', () => Promise.all([enviar(corpo()), enviar(corpo())]), `update notas set status = '${status}'${entrega}`);
+    expect(presos.map(erroDe)).toEqual(Array(2).fill([409, 'NOTA_FECHADA', 'dataEntrega']));
+    expect(await contar()).toEqual({ notas: 1, pedidos: 1, itens: 1, historico: 1 });
+  });
+
+  test('só cancelada: nota nova, também se for cancelada durante a espera; em rota e outra aberta: entra na aberta', async () => {
+    const { notaNumero: primeira } = await pedir();
+    await mudarNota('cancelada');
+    const { notaNumero: segunda } = await pedir();
+    expect(segunda).not.toBe(primeira);
+    const [{ status, body }] = await comFila(
+      'select 1 from notas for update', () => Promise.all([enviar(corpo())]), "update notas set status = 'cancelada', motivo_cancelamento = 'x'"
+    );
+    expect([status, [primeira, segunda].includes(body.data.pedido.notaNumero)]).toEqual([201, false]);
+    expect(await sql('select status, count(*)::int as n from notas group by 1 order by 1')).toEqual([{ status: 'aberta', n: 1 }, { status: 'cancelada', n: 2 }]);
+
+    await sql("update notas set status = 'em_rota' where status = 'aberta'");
+    const [{ numero }] = await sql('insert into notas (cliente_id, endereco_id, data_entrega) values ($1, $2, $3) returning numero::int', [lojas.A, enderecos['A Rua 1'], AMANHA]);
+    expect((await pedir()).notaNumero).toBe(numero);
+  });
+});
+
+describe('mesmo id', () => {
+  test('dez ao mesmo tempo: um 201 e nove 200 com o mesmo conteúdo', async () => {
+    const dados = corpo();
+    const res = await Promise.all(Array.from({ length: 10 }, () => enviar(dados)));
+    expect(res.map((r) => r.status).sort()).toEqual([...Array(9).fill(200), 201]);
+    expect(res.every((r) => r.body.data.repetido === (r.status === 200))).toBe(true);
+    expect(new Set(res.map((r) => JSON.stringify(r.body.data.pedido))).size).toBe(1);
+    expect(await contar()).toEqual({ notas: 1, pedidos: 1, itens: 1, historico: 1 });
+  });
+
+  test('em endereços diferentes, e de pessoas diferentes, ao mesmo tempo: um pedido e nenhuma nota vazia', async () => {
+    for (let vez = 0; vez < 5; vez += 1) {
+      await sql('truncate notas cascade');
+      const dados = corpo();
+      const outro = { ...dados, enderecoId: enderecos['A Rua 2'] };
+      const res = await Promise.all([enviar(dados), enviar(outro), enviar(dados), enviar(outro)]);
+      expect(res.map((r) => r.status).sort()).toEqual([200, 200, 200, 201]);
+      expect(await contar()).toEqual({ notas: 1, pedidos: 1, itens: 1, historico: 1 });
+      const disputado = corpo();
+      const dois = await Promise.all([enviar(disputado), enviar({ ...disputado, enderecoId: enderecos['B Rua 1'] }, 'B')]);
+      expect(dois.map((r) => r.body.error?.code ?? 'ok').sort()).toEqual(['ID_JA_USADO', 'ok']);
+      expect(await contar()).toMatchObject({ pedidos: 2, itens: 2 });
+      expect(await sql('select 1 from notas n where not exists (select 1 from pedidos p where p.nota_id = n.id)')).toEqual([]);
+    }
+  });
+
+  test('reenvio devolve o gravado, sem conferir mais nada nem gravar o conteúdo novo', async () => {
+    const dados = corpo();
+    const gravado = (await enviar(dados)).body.data.pedido;
+    relogio.agora += 5 * 24 * 60 * 60 * 1000;
+    await sql('update produtos set disponivel = false; update enderecos set ativo = false');
+    await precificar('Tomate Caixa', '99.00', { em: INICIO });
+    await mudarNota('confirmada');
+    for (const mudanca of [{}, { itens: [item('Tomate Caixa', 9.5, 1)], observacao: 'outra' }, { enderecoId: randomUUID() }, { enderecoId: enderecos['B Rua 1'] }, { id: dados.id.toUpperCase() }]) {
+      const res = await enviar({ ...dados, ...mudanca });
+      expect([res.status, res.body.data]).toEqual([200, { pedido: { ...gravado, situacao: 'confirmada' }, repetido: true }]);
+    }
+    expect((await contar()).pedidos).toBe(1);
+  });
+
+  test('de outra pessoa, do mesmo cliente ou não: recusa sem mostrar nem mudar nada', async () => {
+    const dados = corpo({ observacao: 'segredo de A' });
+    await enviar(dados);
+    const antes = await sql('select * from pedidos join pedido_itens i on i.pedido_id = pedidos.id');
+    for (const [quem, enderecoId] of [['A2', dados.enderecoId], ['B', enderecos['B Rua 1']], ['B', dados.enderecoId]]) {
+      const res = await enviar({ ...dados, enderecoId }, quem);
+      expect(res.body).toEqual({ success: false, error: { code: 'ID_JA_USADO', message: 'Não foi possível enviar. Tente de novo.' } });
+      expect(res.status).toBe(409);
+    }
+    expect(await sql('select * from pedidos join pedido_itens i on i.pedido_id = pedidos.id')).toEqual(antes);
+    expect((await contar()).notas).toBe(1);
+  });
+});
+
+describe('quem vê', () => {
+  test('a loja toda vê o pedido; outra loja, não; a lista traz os 50 mais novos', async () => {
+    const deA = await pedir();
+    const deB = await pedir({ enderecoId: enderecos['B Rua 1'] }, 'B');
+    expect((await pessoas.A2.chamar('get', `/pedidos/${deA.id}`)).status).toBe(200);
+    for (const id of [deB.id, randomUUID(), 'x']) {
+      const res = await pessoas.A.chamar('get', `/pedidos/${id}`);
+      expect([...erroDe(res), mensagemDe(res)]).toEqual([404, 'PEDIDO_NAO_ENCONTRADO', undefined, 'Pedido não encontrado.']);
+    }
+    for (let i = 1; i <= 50; i += 1) {
+      relogio.agora = INICIO + i * 1000;
+      await pedir({ observacao: `n${i}` });
+    }
+    const { pedidos } = (await pessoas.A.chamar('get', '/pedidos')).body.data;
+    expect(pedidos).toHaveLength(50);
+    expect([pedidos[0].criadoEm, pedidos[49].criadoEm]).toEqual(['2026-12-27T18:00:50.000Z', '2026-12-27T18:00:01.000Z']);
+    expect(pedidos[0]).toEqual({
+      id: expect.any(String), criadoEm: expect.any(String), dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: deA.notaNumero, situacao: 'aberta',
+      quantosItens: 1, totalCentavos: 15000, itensSemPreco: 0,
+    });
+    expect((await pessoas.B.chamar('get', '/pedidos')).body.data.pedidos.map((p) => p.id)).toEqual([deB.id]);
+  });
+
+  test('cancelado o pedido ou a nota, a situação é cancelado, e ele sai dos outros da entrega', async () => {
+    const [um, dois] = [await pedir(), await pedir()];
+    const ver = async ({ id }) => (await pessoas.A.chamar('get', `/pedidos/${id}`)).body.data.pedido;
+    await sql("update pedidos set status = 'cancelado' where id = $1", [um.id]);
+    expect((await ver(um)).situacao).toBe('cancelado');
+    expect(await ver(dois)).toMatchObject({ situacao: 'aberta', outrosPedidos: [] });
+    await mudarNota('cancelada');
+    expect(await ver(dois)).toMatchObject({ situacao: 'cancelado', outrosPedidos: [] });
+  });
+
+  test('escrita sem Origin é recusada, e a equipe ainda não pede por aqui', async () => {
+    expect(erroDe(await pessoas.A.chamar('post', '/pedidos', corpo(), { Origin: '' }))).toEqual([403, 'ORIGEM_RECUSADA', undefined]);
+    for (const quem of ['admin', 'funcionario']) expect(erroDe(await enviar(corpo(), quem))).toEqual([403, 'SEM_PERMISSAO', undefined]);
+    expect(await contar()).toEqual(NADA);
+  });
+
+  test('cliente desativado enquanto o pedido espera: 401 e nada gravado', async () => {
+    const [res] = await comFila('select 1 from clientes for update', () => Promise.all([enviar(corpo())]), 'update clientes set ativo = false');
+    await sql('update clientes set ativo = true');
+    expect(erroDe(res)).toEqual([401, 'SEM_SESSAO', undefined]);
+    expect(await contar()).toEqual(NADA);
+  });
+});

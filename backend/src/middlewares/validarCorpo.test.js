@@ -42,3 +42,9 @@ test('booleano, inteiro e lista; erro de dentro da lista usa o nome dela', () =>
   expect(erroDe(validar, { ...certo, itens: [{}] })).toEqual([400, 'CAMPO_OBRIGATORIO', 'itens']);
   expect(erroDe(validar, { ...certo, itens: [{ id: 'a', x: 1 }] })).toEqual([400, 'CAMPO_DESCONHECIDO', 'itens']);
 });
+
+test('quantidade: número maior que zero, com até 3 casas e dentro do máximo', () => {
+  const validar = validarCorpo(['q'], { tipos: { q: 'quantidade' } });
+  for (const q of [1, 0.125, 2.5, 0.001, 1.005, 99999.999]) passar(validar, { q });
+  for (const q of [0, -1, 1.2345, 0.0001, 100000, '2', null, true, [1], JSON.parse('1e999'), NaN]) expect([q, erroDe(validar, { q })]).toEqual([q, [400, 'CAMPO_INVALIDO', 'q']]);
+});

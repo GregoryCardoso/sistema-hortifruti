@@ -1,6 +1,6 @@
 import type {
-  ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoProduto, Endereco, LinkGerado,
-  Pessoa, Produto, ProdutoDoCatalogo, Sessao, Unidade, Usuario,
+  ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, Endereco,
+  LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, Produto, ProdutoDoCatalogo, Sessao, Unidade, Usuario,
 } from '@/types/api';
 
 const BASE = '/api';
@@ -180,6 +180,23 @@ export async function tirarFoto(id: string): Promise<Produto> {
 
 export async function verCatalogo(signal?: AbortSignal): Promise<ProdutoDoCatalogo[]> {
   return (await request<{ produtos: ProdutoDoCatalogo[] }>('/catalogo', { signal })).produtos;
+}
+
+export function verOpcoesDeEntrega(signal?: AbortSignal): Promise<OpcoesDeEntrega> {
+  return request<OpcoesDeEntrega>('/opcoes-de-entrega', { signal });
+}
+
+// `repetido`: este id já tinha sido gravado, e o pedido devolvido é o de antes.
+export function criarPedido(dados: DadosDoPedido): Promise<{ pedido: Pedido; repetido: boolean }> {
+  return request<{ pedido: Pedido; repetido: boolean }>('/pedidos', { method: 'POST', body: dados });
+}
+
+export async function listarPedidos(signal?: AbortSignal): Promise<PedidoDaLista[]> {
+  return (await request<{ pedidos: PedidoDaLista[] }>('/pedidos', { signal })).pedidos;
+}
+
+export async function buscarPedido(id: string, signal?: AbortSignal): Promise<Pedido> {
+  return (await request<{ pedido: Pedido }>(`/pedidos/${encodeURIComponent(id)}`, { signal })).pedido;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

@@ -1,0 +1,60 @@
+.tela,
+.secao,
+.dados,
+.item {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  font-size: var(--letra-media);
+  overflow-wrap: anywhere;
+}
+
+.secao {
+  gap: var(--espaco-3);
+}
+
+.dados {
+  align-items: flex-start;
+  gap: var(--espaco-1);
+}
+
+.etiqueta {
+  padding: 0 var(--espaco-2);
+  border-radius: var(--espaco-1);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.itens {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding: var(--espaco-3) 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.nome {
+  font-weight: var(--peso-forte);
+}
+
+.total p:first-child {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+}
+
+.suave {
+  color: var(--cor-texto-suave);
+  font-size: var(--letra-base);
+}

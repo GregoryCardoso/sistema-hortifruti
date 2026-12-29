@@ -4,6 +4,7 @@ const { createPool } = require('./database');
 const { isTestDatabase } = require('./env');
 const { AVISO_PENDENTES, migracoesPendentes } = require('./migrar');
 const { escrever } = require('./transacao');
+const { diaEmSaoPaulo, somarDias } = require('../lib/datas');
 const { PODE_ENTRAR, travarAdmins } = require('../models/perfilModel');
 const { criarLinkDoPerfil } = require('../services/conviteService');
 
@@ -103,17 +104,6 @@ async function existe(db, tabela, id) {
   return (await db.query(`select 1 from ${tabela} where id = $1`, [id])).rowCount > 0;
 }
 
-function diaEmSaoPaulo(instante) {
-  // O formato sueco é AAAA-MM-DD.
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(instante);
-}
-
-function somarDias(dia, dias) {
-  const data = new Date(`${dia}T00:00:00Z`);
-  data.setUTCDate(data.getUTCDate() + dias);
-  return data.toISOString().slice(0, 10);
-}
-
 // O próprio PostgreSQL entende o fuso no texto.
 const as = (dia, hora) => `${dia} ${hora} America/Sao_Paulo`;
 
@@ -129,7 +119,8 @@ async function criarCadastros(db, hoje) {
     for (const { unidade, preco: valor, ...opcao } of unidades) {
       // Se já existe, nem procura a unidade: ela pode ter mudado de nome.
       if (!(await existe(db, 'produto_unidades', opcao.id))) {
-        await inserir(db, 'unidades', { nome: unidade });
+        // A marca só vale para a que for criada aqui (RN57).
+        await inserir(db, 'unidades', { nome: unidade, aceita_fracao: unidade === 'Kg' });
         // Pela chave: o admin pode ter mudado só a escrita, e aí a unidade acima não foi criada.
         const { rows } = await db.query('select id from unidades where chave_do_nome(nome) = chave_do_nome($1)', [unidade]);
         await inserir(db, 'produto_unidades', { ...opcao, produto_id: produtoId, unidade_id: rows[0].id });
@@ -286,10 +277,12 @@ async function criarNota(db, nota) {
     );
     for (const linha of itens) {
       await db.query(
-        `insert into pedido_itens (pedido_id, produto_unidade_id, nome_digitado, unidade_digitada_id, observacao,
-                                   situacao, qtd_pedida, qtd_entregue, preco_unitario)
-         values ($1, $2, $3, case when $3::text is not null then (select unidade_id from produto_unidades where id = $4) end,
-                 $5, $6, $7, $7, $8)`,
+        `insert into pedido_itens (pedido_id, produto_unidade_id, nome_digitado, unidade_digitada_id, nome, unidade, conteudo,
+                                   observacao, situacao, qtd_pedida, qtd_entregue, preco_unitario)
+         select $1, $2::uuid, $3::text, case when $2::uuid is null then u.id end, coalesce($3, p.nome), u.nome,
+                case when $2::uuid is not null then v.conteudo end, $5, $6::situacao_item, $7, $7, $8
+         from produto_unidades v join produtos p on p.id = v.produto_id join unidades u on u.id = v.unidade_id
+         where v.id = coalesce($2::uuid, $4::uuid)`,
         [
           rows[0].id,
           linha.produto_unidade_id,
