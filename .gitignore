@@ -24,3 +24,6 @@ test-results/
 # Local
 .claude/settings.local.json
 *.log
+
+# Documentos
+*.md
