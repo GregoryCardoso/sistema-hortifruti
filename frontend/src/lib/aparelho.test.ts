@@ -89,6 +89,32 @@ test('sair: no toque o catálogo some e o rascunho fica marcado; a resposta deci
   expect(rascunho().saindo).toBeUndefined();
 });
 
+test('os rascunhos da equipe, um por cliente, seguem o mesmo caminho: marca, volta atrás, saída e troca de pessoa', () => {
+  const CHAVES = ['rascunho', 'rascunho:c1', 'rascunho:c2'] as const;
+  const guardar = () => CHAVES.forEach((chave) => salvar(chave, 'a', 'r'));
+  const marcas = () => CHAVES.map((chave) => JSON.parse(localStorage.getItem(chave) ?? 'null')?.saindo ?? null);
+  localStorage.setItem('rascunhos-de-outro-programa', 'x');
+  guardar();
+  comecarSaida();
+  expect(marcas()).toEqual([true, true, true]);
+  desistirDaSaida();
+  expect(marcas()).toEqual([null, null, null]);
+  terminarSaida();
+  apagarDeOutros('a');
+  expect(localStorage.length).toBe(4);
+  for (const apagar of [() => (comecarSaida(), terminarSaida()), () => apagarDeOutros('b'), apagarTudo]) {
+    guardar();
+    apagar();
+    expect({ ...localStorage }).toEqual({ 'rascunhos-de-outro-programa': 'x' });
+  }
+  // Um estragado não impede os outros.
+  guardar();
+  localStorage.setItem('rascunho', '{estragado');
+  comecarSaida();
+  terminarSaida();
+  expect(CHAVES.map((chave) => localStorage.getItem(chave))).toEqual(['{estragado', null, null]);
+});
+
 test('armazenamento cheio ou bloqueado não dá erro', () => {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new DOMException('cheio', 'QuotaExceededError');

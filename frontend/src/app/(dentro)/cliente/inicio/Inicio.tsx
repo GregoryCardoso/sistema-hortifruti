@@ -68,7 +68,7 @@ function Repetir({ usuarioId, pedidoId, montagem: { rascunho, repetir } }: Props
   const client = useQueryClient();
   const router = useRouter();
   const { avisar } = useAviso();
-  const { esquecerErradas } = useQuantidadesErradas();
+  const { esquecerErradas } = useQuantidadesErradas('rascunho');
   const { enviando, erro, enviar, limparErro } = useEnvio();
   // O erro aparece onde a pessoa tocou. Se outra aba montou um pedido agora, o botão passa a perguntar, com a pergunta ainda fechada.
   const [naPergunta, setNaPergunta] = useState(false);
@@ -127,7 +127,7 @@ function Repetir({ usuarioId, pedidoId, montagem: { rascunho, repetir } }: Props
 }
 
 function InicioDe({ usuarioId }: { usuarioId: string }) {
-  const montagem = useRascunho(usuarioId);
+  const montagem = useRascunho(usuarioId, 'rascunho');
   const ultimo = usePedidos().data?.find((pedido) => pedido.situacao !== 'cancelado');
   return (
     <div className={styles.tela}>

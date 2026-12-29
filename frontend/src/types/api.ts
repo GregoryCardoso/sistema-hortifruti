@@ -40,6 +40,13 @@ export type OpcoesDeEntrega = {
   datas: { data: string; pedirAte: string }[];
   enderecos: { id: string; descricao: string; referencia: string | null }[];
 };
+// As da equipe não têm horário limite: vão de hoje até 14 dias, sempre em ordem.
+export type OpcoesDoPedido = Omit<OpcoesDeEntrega, 'datas'> & { datas: { data: string; pedirAte?: string }[] };
+// Quem a equipe pode escolher: só os ativos.
+export type ClienteParaPedir = { id: string; nome: string };
+export type CatalogoDoCliente = { cliente: ClienteParaPedir; produtos: ProdutoDoCatalogo[] };
+// `reabriu`: a nota estava confirmada e voltou para aberta (RN05).
+export type PedidoDaEquipe = { pedidoId: string; notaId: string; notaNumero: number; dataEntrega: string; reabriu: boolean; repetido: boolean };
 // `precoCentavos` é o que a pessoa viu: a API só compara, nunca grava.
 export type DadosDoPedido = {
   id: string;
@@ -57,6 +64,8 @@ export type PedidoDaLista = {
   endereco: string;
   notaNumero: number;
   situacao: Situacao;
+  // Feito pela equipe para o cliente. Não diz por quem.
+  pelaEquipe: boolean;
   quantosItens: number;
   totalCentavos: number;
   itensSemPreco: number;

@@ -1,5 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import type { ChaveDoRascunho } from '@/lib/aparelho';
 
 // Valor que continua ao trocar de tela e some ao trocar de conta ou recarregar. Fica na memória do React Query,
 // que é apagada nas duas situações. `mudar` aceita o valor ou uma função do valor atual.
@@ -25,15 +26,15 @@ export function useAviso() {
 }
 
 // O que foi digitado errado, por `produtoUnidadeId` ou, no item escrito à mão, por `chave`. Continua ao buscar e ao trocar de tela:
-// sem isso, o campo voltaria com a quantidade anterior e o pedido seguiria com ela, sem ninguém perceber.
+// sem isso, o campo voltaria com a quantidade anterior e o pedido seguiria com ela, sem ninguém perceber. Cada pedido em montagem tem as suas.
 const SEM_ERRO: Record<string, string> = {};
-export function useQuantidadesErradas() {
-  const [erradas, mudar] = useMemoria('quantidades-erradas', SEM_ERRO);
+export function useQuantidadesErradas(chave: ChaveDoRascunho) {
+  const [erradas, mudar] = useMemoria(`quantidades-erradas:${chave}`, SEM_ERRO);
   // Sem `texto`, a quantidade foi corrigida ou o item saiu.
   const marcarErrada = useCallback(
     (id: string, texto: string | null) =>
       mudar((atuais) => {
-        const outras = Object.fromEntries(Object.entries(atuais).filter(([chave]) => chave !== id));
+        const outras = Object.fromEntries(Object.entries(atuais).filter(([outro]) => outro !== id));
         return texto === null ? outras : { ...outras, [id]: texto };
       }),
     [mudar]

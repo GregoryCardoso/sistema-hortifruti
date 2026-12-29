@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
-  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, Painel, Pedido, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
+  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -194,6 +194,24 @@ export function verOpcoesDeEntrega(signal?: AbortSignal): Promise<OpcoesDeEntreg
 // `repetido`: este id já tinha sido gravado, e o pedido devolvido é o de antes.
 export function criarPedido(dados: DadosDoPedido): Promise<{ pedido: Pedido; repetido: boolean }> {
   return request<{ pedido: Pedido; repetido: boolean }>('/pedidos', { method: 'POST', body: dados });
+}
+
+export async function listarClientesParaPedir(signal?: AbortSignal): Promise<ClienteParaPedir[]> {
+  return (await request<{ clientes: ClienteParaPedir[] }>('/pedir-para', { signal })).clientes;
+}
+
+const paraCliente = (id: string) => `/pedir-para/${encodeURIComponent(id)}`;
+
+export function verCatalogoDoCliente(clienteId: string, signal?: AbortSignal): Promise<CatalogoDoCliente> {
+  return request<CatalogoDoCliente>(`${paraCliente(clienteId)}/catalogo`, { signal });
+}
+
+export function verOpcoesDoCliente(clienteId: string, signal?: AbortSignal): Promise<OpcoesDoPedido> {
+  return request<OpcoesDoPedido>(`${paraCliente(clienteId)}/opcoes-de-entrega`, { signal });
+}
+
+export function criarPedidoPara(clienteId: string, dados: DadosDoPedido): Promise<PedidoDaEquipe> {
+  return request<PedidoDaEquipe>(`${paraCliente(clienteId)}/pedidos`, { method: 'POST', body: dados });
 }
 
 export async function listarPedidos(signal?: AbortSignal): Promise<PedidoDaLista[]> {

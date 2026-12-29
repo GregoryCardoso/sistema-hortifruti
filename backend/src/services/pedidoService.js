@@ -5,6 +5,7 @@ const { juntarNomes, porDescricao, porNome, porNomeEUnidade } = require('../lib/
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const catalogoModel = require('../models/catalogoModel');
+const clienteModel = require('../models/clienteModel');
 const configuracaoModel = require('../models/configuracaoModel');
 const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
@@ -12,7 +13,8 @@ const pedidoModel = require('../models/pedidoModel');
 const precoModel = require('../models/precoModel');
 const unidadeModel = require('../models/unidadeModel');
 const { cancelarTravado } = require('./cancelamentoDoPedido');
-const { conferirData, listarDatas, pedirAte } = require('./dataDeEntrega');
+const { conferirData, conferirDataDaEquipe, listarDatas, pedirAte } = require('./dataDeEntrega');
+const { reabrirTravada } = require('./notaService');
 const { limparNome } = require('./produtoService');
 const { conferirQuantidades } = require('./quantidade');
 const { conteudoDaVersao, pedidoMudou } = require('./versaoDoPedido');
@@ -25,6 +27,8 @@ const TIRADO = 'Tirado pelo cliente.';
 const naoEncontrado = () => new NotFoundError('PEDIDO_NAO_ENCONTRADO', 'Pedido não encontrado.');
 // O cliente foi desativado depois de a sessão ser conferida (RN52).
 const semSessao = () => new AppError(401, 'SEM_SESSAO', 'Entre de novo para continuar.');
+const clienteNaoEncontrado = () => new NotFoundError('CLIENTE_NAO_ENCONTRADO', 'Cliente não encontrado.');
+const clienteInativo = () => new ConflictError('CLIENTE_INATIVO', 'Este cliente está desativado. Reative o cadastro para pedir.');
 const invalido = (field) => new ValidationError('CAMPO_INVALIDO', 'Os dados enviados estão com erro.', { field });
 
 function indisponivel(nomes, oQueFazer) {
@@ -132,31 +136,44 @@ async function montarItens(db, { itens, digitados, clienteId, horaDoPreco }) {
   return [...prontos, ...escritos];
 }
 
+// O cliente escolhido pela equipe: precisa existir e estar ativo. Devolve { id, nome }.
+async function conferirCliente(db, clienteId) {
+  const cliente = ehUuid(clienteId) && (await clienteModel.buscar(db, clienteId));
+  if (!cliente) throw clienteNaoEncontrado();
+  if (!cliente.ativo) throw clienteInativo();
+  return { id: cliente.id, nome: cliente.nome };
+}
+
 // RN01 e RN02. Procurar antes de inserir é obrigatório: o índice `nota_unica_do_dia` não cobre nota em rota nem entregue.
-async function acharOuCriarNota(db, { usuarioId, agora, ...lugarEDia }) {
+// RN05, só para a equipe: a confirmada volta para aberta e recebe o pedido. Se as que existem já saíram, nasce outra.
+async function acharOuCriarNota(db, { usuarioId, agora, daEquipe, ...lugarEDia }) {
   const achar = async () => {
     const notas = await notaModel.travarDoDia(db, lugarEDia);
-    return notas.find((nota) => nota.status === 'aberta') ?? notas[0];
+    const com = (status) => notas.find((nota) => nota.status === status);
+    return com('aberta') ?? com('confirmada') ?? (daEquipe ? undefined : notas[0]);
   };
   let nota = await achar();
   if (!nota) {
     const notaId = await notaModel.criar(db, { ...lugarEDia, agora });
     if (notaId) {
       await notaModel.registrarStatus(db, { notaId, depois: 'aberta', feitoPor: usuarioId, agora });
-      return notaId;
+      return { notaId, reabriu: false };
     }
     nota = await achar();
   }
-  if (nota?.status !== 'aberta') {
+  const reabriu = daEquipe && nota?.status === 'confirmada';
+  if (reabriu) {
+    await reabrirTravada(db, { notaId: nota.id, usuarioId, agora, automatico: true });
+  } else if (nota?.status !== 'aberta') {
     throw new ConflictError('NOTA_FECHADA', `A entrega de ${diaEMes(lugarEDia.dataEntrega)} neste endereço já foi fechada. Escolha outra data.`, {
       field: 'dataEntrega',
     });
   }
-  return nota.id;
+  return { notaId: nota.id, reabriu };
 }
 
 // Ordem das travas, igual em todo o sistema: preços, endereço, cliente, nota, pedido e, por último, unidade e produto.
-async function gravar(db, { usuarioId, clienteId, now, agora, dados }) {
+async function gravar(db, { usuarioId, clienteId, daEquipe, now, agora, dados }) {
   const { id, dataEntrega, enderecoId, observacao, itens, digitados } = dados;
   await precoModel.travarParaLer(db);
   // Lida depois da trava: com a hora de chegada, quem esperou um lançamento não veria o preço dele e o item ficaria vazio.
@@ -165,30 +182,38 @@ async function gravar(db, { usuarioId, clienteId, now, agora, dados }) {
   const endereco = await enderecoModel.travarParaPedido(db, { id: enderecoId, clienteId });
 
   // Antes de qualquer outra conferência: o envio repetido devolve o que está gravado, mesmo que hoje fosse recusado.
-  const autor = await pedidoModel.buscarAutor(db, id);
-  if (autor && autor !== usuarioId) throw new ConflictError('ID_JA_USADO', 'Não foi possível enviar. Tente de novo.');
-  if (autor) return { pedido: await abrir(db, { id, clienteId, agora }), repetido: true };
+  const usado = await pedidoModel.buscarAutor(db, id);
+  if (usado && (usado.criadoPor !== usuarioId || usado.clienteId !== clienteId)) {
+    throw new ConflictError('ID_JA_USADO', 'Não foi possível enviar. Tente de novo.');
+  }
+  if (usado) return { reabriu: false, repetido: true };
 
+  if (!endereco && daEquipe) await conferirCliente(db, clienteId);
   if (!endereco) throw new NotFoundError('ENDERECO_NAO_ENCONTRADO', 'Endereço não encontrado.', { field: 'enderecoId' });
-  if (!endereco.clienteAtivo) throw semSessao();
+  if (!endereco.clienteAtivo) throw daEquipe ? clienteInativo() : semSessao();
   if (!endereco.ativo) {
     throw new ConflictError('ENDERECO_INATIVO', 'Este endereço não está mais disponível. Escolha outro.', { field: 'enderecoId' });
   }
-  conferirData(dataEntrega, await configuracaoModel.buscar(db), agora);
+  if (daEquipe) conferirDataDaEquipe(dataEntrega, agora);
+  else conferirData(dataEntrega, await configuracaoModel.buscar(db), agora);
 
   const prontos = await montarItens(db, { itens, digitados, clienteId, horaDoPreco });
-  const notaId = await acharOuCriarNota(db, { clienteId, enderecoId, dataEntrega, usuarioId, agora });
+  const { notaId, reabriu } = await acharOuCriarNota(db, { clienteId, enderecoId, dataEntrega, usuarioId, agora, daEquipe });
   await pedidoModel.criar(db, { id, notaId, observacao, criadoPor: usuarioId, agora });
   await pedidoModel.criarItens(db, id, prontos);
-  return { pedido: await abrir(db, { id, clienteId, agora }), repetido: false };
+  return { reabriu, repetido: false };
 }
 
-// `usuarioId` e `clienteId` vêm da sessão, nunca do corpo. Devolve { pedido, repetido }.
-async function criar({ pool, now }, { usuarioId, clienteId }, corpo) {
+// `ler` monta a resposta na mesma transação, do pedido novo ou do que já estava gravado.
+async function enviar({ pool, now }, quem, corpo, ler) {
   // A hora de chegada, lida antes de tudo: quem chegou antes do horário limite não o perde esperando a vez.
   const agora = now();
   const dados = limparDados(corpo);
-  const tentar = () => escrever(pool, (db) => gravar(db, { usuarioId, clienteId, now, agora, dados }));
+  const tentar = () =>
+    escrever(pool, async (db) => {
+      const gravado = await gravar(db, { ...quem, now, agora, dados });
+      return ler(db, { id: dados.id, agora, ...gravado });
+    });
   try {
     return await tentar();
   } catch (err) {
@@ -196,6 +221,23 @@ async function criar({ pool, now }, { usuarioId, clienteId }, corpo) {
     if (err.code === REPETIDO && err.constraint === 'pedidos_pkey') return tentar();
     throw err;
   }
+}
+
+// `usuarioId` e `clienteId` vêm da sessão, nunca do corpo. Devolve { pedido, repetido }.
+const criar = (contexto, { usuarioId, clienteId }, corpo) =>
+  enviar(contexto, { usuarioId, clienteId, daEquipe: false }, corpo, async (db, { id, agora, repetido }) => ({
+    pedido: await abrir(db, { id, clienteId, agora }),
+    repetido,
+  }));
+
+// `usuarioId` vem da sessão, e o cliente escolhido, do caminho.
+async function criarPelaEquipe(contexto, { usuarioId, clienteId }, corpo) {
+  if (!ehUuid(clienteId)) throw clienteNaoEncontrado();
+  const quem = { usuarioId, clienteId: clienteId.toLowerCase(), daEquipe: true };
+  return enviar(contexto, quem, corpo, async (db, { id, reabriu, repetido }) => {
+    const { pedidoId, notaId, notaNumero, dataEntrega } = await pedidoModel.buscarOnde(db, id);
+    return { pedidoId, notaId, notaNumero, dataEntrega, reabriu, repetido };
+  });
 }
 
 // Trava a nota e depois o pedido, e só então lê: quem esperou decide pelo que vale agora.
@@ -322,4 +364,4 @@ async function opcoesDeEntrega({ pool, now }, { usuarioId, clienteId }) {
   return { datas: listarDatas(limite, agora), enderecos: enderecos.sort(porDescricao) };
 }
 
-module.exports = { alterar, buscar, cancelar, criar, listar, opcoesDeEntrega, verInicio };
+module.exports = { alterar, buscar, cancelar, conferirCliente, criar, criarPelaEquipe, listar, opcoesDeEntrega, verInicio };

@@ -10,6 +10,7 @@ const opcoesDeEntregaRoutes = require('./opcoesDeEntregaRoutes');
 const itemAguardandoRoutes = require('./itemAguardandoRoutes');
 const painelRoutes = require('./painelRoutes');
 const pedidoRoutes = require('./pedidoRoutes');
+const pedirParaRoutes = require('./pedirParaRoutes');
 const perfilRoutes = require('./perfilRoutes');
 const precoRoutes = require('./precoRoutes');
 const produtoRoutes = require('./produtoRoutes');
@@ -30,6 +31,7 @@ const ROTAS = [
   ['/inicio', inicioRoutes],
   ['/opcoes-de-entrega', opcoesDeEntregaRoutes],
   ['/pedidos', pedidoRoutes],
+  ['/pedir-para', pedirParaRoutes],
   ['/notas', notaRoutes],
   ['/painel', painelRoutes],
   ['/itens-aguardando', itemAguardandoRoutes],

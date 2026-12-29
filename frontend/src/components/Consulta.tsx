@@ -78,7 +78,7 @@ export default function Consulta<T>({ consulta, avisarAntiga = true, textoAntiga
       <>
         {/* Sempre na página: o leitor de tela só anuncia o texto que entra em uma região que já existia. */}
         {textoAtualizando !== undefined && (
-          <div role="status">{atualizando && <p className={styles.atualizando}>{textoAtualizando}</p>}</div>
+          <div role="status" className={styles.regiao}>{atualizando && <p className={styles.atualizando}>{textoAtualizando}</p>}</div>
         )}
         {falha && avisarAntiga && (
           <div className={styles.antiga}>

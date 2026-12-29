@@ -35,6 +35,11 @@
   border-bottom: 1px solid var(--cor-borda);
 }
 
+/* Vazia, não pode ocupar um vão entre as partes da tela. */
+.regiao:empty {
+  position: absolute;
+}
+
 .atualizando {
   margin-bottom: var(--espaco-4);
   font-weight: var(--peso-forte);

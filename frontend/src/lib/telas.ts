@@ -21,6 +21,10 @@ const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
 export const HOJE = '/equipe/hoje/';
 const RESOLVER_ITEM = `${HOJE}item/`;
 const NOTA_DO_DIA = `${HOJE}nota/`;
+export const PEDIR_PARA = `${HOJE}pedir/`;
+const CATALOGO_DO_CLIENTE = `${PEDIR_PARA}catalogo/`;
+const ESCREVER_PARA = `${PEDIR_PARA}escrever/`;
+const REVISAR_PARA = `${PEDIR_PARA}revisar/`;
 export const NOTAS = '/equipe/notas/';
 const NOTA_ABERTA = `${NOTAS}ver/`;
 const EDITAR_ITEM = `${NOTAS}item/`;
@@ -59,6 +63,10 @@ export const TELAS: Tela[] = [
   { caminho: RESOLVER_ITEM, titulo: 'Resolver item', papeis: ADMIN, dentroDe: HOJE },
   // A do admin é a de Notas, com as ações.
   { caminho: NOTA_DO_DIA, titulo: 'Nota', papeis: FUNCIONARIO, dentroDe: HOJE },
+  { caminho: PEDIR_PARA, titulo: 'Criar pedido', papeis: EQUIPE, dentroDe: HOJE },
+  { caminho: CATALOGO_DO_CLIENTE, titulo: 'Catálogo', papeis: EQUIPE, dentroDe: PEDIR_PARA },
+  { caminho: ESCREVER_PARA, titulo: 'Não encontrei o produto', papeis: EQUIPE, dentroDe: CATALOGO_DO_CLIENTE, voltarCom: 'cliente' },
+  { caminho: REVISAR_PARA, titulo: 'Revisar pedido', papeis: EQUIPE, dentroDe: CATALOGO_DO_CLIENTE, voltarCom: 'cliente' },
   { caminho: '/equipe/coleta/', titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
   { caminho: '/equipe/entregas/', titulo: 'Entregas', papeis: EQUIPE, Icone: Truck },
   { caminho: NOTAS, titulo: 'Notas', papeis: ADMIN, Icone: ReceiptText },
@@ -96,6 +104,9 @@ export const verPedido = (id: string): string => `${PEDIDO_ABERTO}?id=${encodeUR
 export const telaDeAlterar = (id: string): string => `${ALTERAR_PEDIDO}?pedido=${encodeURIComponent(id)}`;
 export const telaDeResolver = (id: string): string => `${RESOLVER_ITEM}?id=${encodeURIComponent(id)}`;
 export const telaDaNotaDoDia = (id: string): string => `${NOTA_DO_DIA}?id=${encodeURIComponent(id)}`;
+export const telaDePedirPara = (cliente: string): string => `${CATALOGO_DO_CLIENTE}?id=${encodeURIComponent(cliente)}`;
+export const telaDeEscreverPara = (cliente: string): string => `${ESCREVER_PARA}?cliente=${encodeURIComponent(cliente)}`;
+export const telaDeRevisarPara = (cliente: string): string => `${REVISAR_PARA}?cliente=${encodeURIComponent(cliente)}`;
 export const telaDoPreco = (id: string): string => `${PRECO_DO_ITEM}?id=${encodeURIComponent(id)}`;
 export const verNota = (id: string): string => `${NOTA_ABERTA}?id=${encodeURIComponent(id)}`;
 export const telaDeEditarItem = (nota: string, id: string): string => `${EDITAR_ITEM}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;

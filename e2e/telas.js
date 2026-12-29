@@ -22,6 +22,11 @@ const CADASTROS = [
 ];
 // Abertas a partir de Hoje: a primeira só pelo admin, e a segunda só pelo funcionário.
 const DE_HOJE = [['Resolver item', '/equipe/hoje/item/']];
+// Também a partir de Hoje, pela equipe toda.
+const PEDIR_PARA = [
+  ['Criar pedido', '/equipe/hoje/pedir/'], ['Catálogo', '/equipe/hoje/pedir/catalogo/'], ['Não encontrei o produto', '/equipe/hoje/pedir/escrever/'],
+  ['Revisar pedido', '/equipe/hoje/pedir/revisar/'],
+];
 const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 // A partir de Notas e de Nota.
 const DE_NOTAS = [['Nota', '/equipe/notas/ver/'], ['Editar item', '/equipe/notas/item/'], ['Mudar pedido', '/equipe/notas/pedido/'], ['Cancelar nota', '/equipe/notas/cancelar/']];
@@ -32,7 +37,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_HOJE, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_HOJE, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : PEDIR_PARA)];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -71,5 +76,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_HOJE, NOTA_DO_DIA, DE_PRECOS, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_HOJE, NOTA_DO_DIA, DE_PRECOS, PEDIR_PARA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

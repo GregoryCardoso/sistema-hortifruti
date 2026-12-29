@@ -34,7 +34,7 @@ const OPCOES = {
 // O que todo item do catálogo traz a mais: nada escrito à mão.
 const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null, editado: false } as const;
 const PEDIDO: Pedido = {
-  id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 152, situacao: 'aberta', quantosItens: 2, totalCentavos: 1125,
+  id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 152, situacao: 'aberta', pelaEquipe: false, quantosItens: 2, totalCentavos: 1125,
   itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [{ id: 'p0', criadoEm: '2026-12-27T17:00:00.000Z' }],
   podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null,
   itens: [
@@ -503,6 +503,23 @@ test('pedidos: vazia, cartões com situação e total, e o aviso dos 50', async 
     'Entrega segunda, 28/12Rua 12 itensTotal até agora R$ 11,251 item com preço a confirmarEntregue',
     'Entrega segunda, 28/12Rua 12 itensTotal até agora R$ 11,251 item com preço a confirmarCancelado',
   ]);
+});
+
+test('pedido feito pela equipe: a lista e o pedido dizem, sem nome, e os textos não falam que o cliente pediu ou escreveu', async () => {
+  const [rucula, tomate] = PEDIDO.itens;
+  const mudado = { ...tomate, nomeDigitado: 'tomatinho', quantidade: 1, mudancas: [{ qtdAntes: 2.5, qtdDepois: 1, precoAntesCentavos: 450, precoDepoisCentavos: 450, motivo: 'Faltou', em: PEDIDO.criadoEm }] };
+  api['GET /api/pedidos/p1'] = () => ok({ pedido: { ...PEDIDO, pelaEquipe: true, itens: [rucula, mudado] } });
+  api['GET /api/pedidos'] = () => ok({ pedidos: [{ ...PEDIDO, pelaEquipe: true }, { ...PEDIDO, id: 'p2' }] });
+  abrir(<VerPedido />, '/cliente/pedidos/ver/?id=p1');
+  await screen.findByText('Nota 0152');
+  expect(texto()).toContain('Rua 1Feito por nossa equipe em 27/12, 15:00Itens');
+  expect(texto()).toContain('TomateEscrito no pedido: tomatinhoKg: 1 × R$ 4,50');
+  expect(texto()).toContain('Pedido: 2,5. Ficou 1.');
+  expect(texto()).not.toMatch(/Você (pediu|escreveu)|Enviado em/);
+  cleanup();
+  abrir(<ListaDePedidos />, '/cliente/pedidos/');
+  await screen.findAllByRole('link', { name: /Entrega segunda/ });
+  expect(within(screen.getByRole('main')).getAllByRole('link').map((a) => a.textContent!.includes('Feito por nossa equipe'))).toEqual([true, false]);
 });
 
 test('pedido: tudo que ele mostra, e o que não existe', async () => {

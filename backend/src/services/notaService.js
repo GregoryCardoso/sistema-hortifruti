@@ -143,12 +143,12 @@ async function travarPeloId(db, id) {
   return { notaId: onde.notaId, pedido: await travarPedido(db, onde) };
 }
 
-function conferirSePodeMudar(pedido, versao) {
+function conferirSePodeMudar(pedido, versao, acao) {
   if (pedido.status === 'cancelado') throw new ConflictError('PEDIDO_FECHADO', 'Este pedido já foi cancelado.');
   if (pedido.notaStatus !== 'aberta') {
     throw new ConflictError('PEDIDO_FECHADO', 'Só dá para mudar pedido de nota aberta. Se ela estiver confirmada, reabra antes.');
   }
-  if (pedido.versao !== versao) throw pedidoMudou();
+  if (pedido.versao !== versao) throw pedidoMudou(acao);
 }
 
 // RN04: o admin muda a observação sem horário limite, também com o cliente desativado. Quantidade é em `editarItem`, com motivo (RN08).
@@ -172,7 +172,7 @@ async function cancelarPedido({ pool, now }, usuarioId, id, { versao, motivo: di
   return escrever(pool, async (db) => {
     const { notaId, pedido } = await travarPeloId(db, id);
     if (pedido.status !== 'cancelado') {
-      conferirSePodeMudar(pedido, versao);
+      conferirSePodeMudar(pedido, versao, 'cancelar');
       await cancelarTravado(db, { id: pedido.id, notaId, motivo, usuarioId, agora: now() });
     }
     return paraTela(await notaModel.buscar(db, notaId));

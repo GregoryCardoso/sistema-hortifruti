@@ -105,7 +105,7 @@ async function conferirEstrutura(db) {
   for (const f of funcoes) {
     if (f.publica) erros.push(`função ${f.nome} executável por public`);
     if (!f.config?.some((c) => c.startsWith('search_path='))) erros.push(`função ${f.nome} sem search_path fixo`);
-    if (f.definer && !['meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
+    if (f.definer && !['e_da_equipe', 'meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
   }
   return erros;
 }

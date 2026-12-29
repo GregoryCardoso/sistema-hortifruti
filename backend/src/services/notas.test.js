@@ -546,7 +546,7 @@ describe('cancelar um pedido, pelo admin', () => {
     const guardado = async () => (await retrato()).slice(2, 5);
     const antes = await guardado();
     expect(antes.map((linhas) => linhas.length)).toEqual([3, 3, 3]);
-    expect(codigo(await cancelar(pedido, { versao: 3 }))).toBe('PEDIDO_MUDOU');
+    expect(mensagemDe(await cancelar(pedido, { versao: 3 }))).toBe('Este pedido mudou depois que você abriu. Veja como ficou antes de cancelar.');
     expect(codigo(await cancelar(pedido, { versao: 4 }))).toBe('ok');
     expect(await guardado()).toEqual(antes);
   });

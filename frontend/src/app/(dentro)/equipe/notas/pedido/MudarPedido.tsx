@@ -55,7 +55,13 @@ function CancelarPedido({ nota, pedido, motivo, setMotivo, verComoFicou, recarga
         onChange={(event) => setMotivo(event.target.value)}
         erro={semMotivo && motivo.trim() === '' ? 'Preencha este campo.' : undefined}
       />
-      {erro?.code === 'PEDIDO_MUDOU' && <VerComoFicou recarga={recarga} buscar={verComoFicou} />}
+      {/* A pergunta mostra a mensagem enquanto está aberta. Depois de fechada, ela explica o botão. */}
+      {erro?.code === 'PEDIDO_MUDOU' && (
+        <>
+          <p>{erro.message}</p>
+          <VerComoFicou recarga={recarga} buscar={verComoFicou} />
+        </>
+      )}
       <Confirmacao
         gatilho="Cancelar pedido"
         pergunta="Cancelar este pedido?"

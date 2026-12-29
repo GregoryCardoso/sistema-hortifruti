@@ -31,7 +31,7 @@ const OPCOES = {
 // O que todo item do catálogo traz a mais: nada escrito à mão.
 const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null, editado: false } as const;
 const PEDIDO: Pedido = {
-  id: 'p1', criadoEm: '2026-12-26T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 2', notaNumero: 152, situacao: 'aberta', quantosItens: 2, totalCentavos: 1125,
+  id: 'p1', criadoEm: '2026-12-26T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 2', notaNumero: 152, situacao: 'aberta', pelaEquipe: false, quantosItens: 2, totalCentavos: 1125,
   itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 4, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null,
   itens: [
     { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidadePedida: 3, quantidade: 3, precoCentavos: null, subtotalCentavos: null, mudancas: [], ...DO_CATALOGO },

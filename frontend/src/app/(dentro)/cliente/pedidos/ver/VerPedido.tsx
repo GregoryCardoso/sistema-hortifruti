@@ -21,16 +21,17 @@ import type { ItemDoPedido, Pedido } from '@/types/api';
 import styles from '../Pedidos.module.css';
 import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
 
-function Item({ item, cancelado }: { item: ItemDoPedido; cancelado: boolean }) {
+// `pelaEquipe`: não foi o cliente que pediu nem escreveu.
+function Item({ item, cancelado, pelaEquipe }: { item: ItemDoPedido; cancelado: boolean; pelaEquipe: boolean }) {
   const { nome, unidade, conteudo, quantidade, precoCentavos, subtotalCentavos, situacao, produtoUnidadeId, nomeDigitado, observacao, motivoDaRecusa, quantidadePedida, mudancas } = item;
   const removido = foiRemovido(item);
-  const pediu = `Você pediu ${mostrarQuantidade(quantidadePedida)}.`;
+  const pediu = `${pelaEquipe ? 'Pedido:' : 'Você pediu'} ${mostrarQuantidade(quantidadePedida)}.`;
   const deQue = conteudo ? `${unidade} (${conteudo})` : unidade;
   const conta = precoCentavos === null ? mostrarQuantidade(quantidade) : `${mostrarQuantidade(quantidade)} × ${reais(precoCentavos)}`;
   return (
     <li className={styles.item}>
       <span className={styles.nome}>{nome}</span>
-      {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`Você escreveu: ${nomeDigitado}`}</span>}
+      {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`${pelaEquipe ? 'Escrito no pedido' : 'Você escreveu'}: ${nomeDigitado}`}</span>}
       <span>{removido ? deQue : `${deQue}: ${conta}`}</span>
       {observacao && <span>{`Observação: ${observacao}`}</span>}
       {situacao === 'aguardando' && !cancelado && <span className={styles.etiqueta}>Aguardando confirmação</span>}
@@ -93,7 +94,7 @@ function Mudar({ pedido: { id, alterarAte, itens } }: { pedido: Pedido }) {
 }
 
 function TelaDoPedido({ pedido }: { pedido: Pedido }) {
-  const { criadoEm, dataEntrega, endereco, notaNumero, situacao, motivoCancelamento, observacao, itens, outrosPedidos } = pedido;
+  const { criadoEm, pelaEquipe, dataEntrega, endereco, notaNumero, situacao, motivoCancelamento, observacao, itens, outrosPedidos } = pedido;
   const id = useId();
   return (
     <div className={styles.tela}>
@@ -103,7 +104,7 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
         <h2 className={styles.titulo}>{numeroDaNota(notaNumero)}</h2>
         <p>{`Entrega ${diaDaSemana(dataEntrega)}`}</p>
         <p>{endereco}</p>
-        <p>{`Enviado em ${diaEHora(criadoEm)}`}</p>
+        <p>{`${pelaEquipe ? 'Feito por nossa equipe' : 'Enviado'} em ${diaEHora(criadoEm)}`}</p>
       </div>
       <section aria-labelledby={`${id}-itens`}>
         <h2 id={`${id}-itens`} className={styles.titulo}>
@@ -111,7 +112,7 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
         </h2>
         <ul className={styles.itens}>
           {itens.map((item) => (
-            <Item key={item.id} item={item} cancelado={situacao === 'cancelado'} />
+            <Item key={item.id} item={item} cancelado={situacao === 'cancelado'} pelaEquipe={pelaEquipe} />
           ))}
         </ul>
       </section>

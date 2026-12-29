@@ -178,6 +178,13 @@ test('nota: pedidos, itens em cada situação, mudanças com autor, total e hist
   expect(texto()).toMatch(/HistóricoCriada por Ana em 27\/12, 15:00Pedido cancelado por Ana em 27\/12, 15:00Confirmada por Tio em 27\/12, 19:00Reaberta por Tio em 27\/12, 15:00$/);
 });
 
+test('histórico: reaberta por um pedido novo da equipe diz de quem foi, e a reaberta pelo admin continua igual', async () => {
+  const passo = { antes: 'confirmada', depois: 'aberta', pedidoId: null, motivo: null, em: '2026-12-27T22:30:00.000Z' } as const;
+  nota = { ...nota, historico: [CRIADA, { ...passo, automatico: true, por: 'Ana' }, { ...passo, automatico: false, por: 'Tio' }] };
+  await abrirNota();
+  expect(texto()).toMatch(/Reaberta por um pedido novo, de Ana, em 27\/12, 19:30Reaberta por Tio em 27\/12, 19:30$/);
+});
+
 test('nota: cada status só tem as suas ações', async () => {
   const [EDITAR, MUDAR] = ['Editar item: Tomate, Caixa', 'Mudar pedido de 27/12, 15:00, por Ana'];
   const acoes = async (dados: Partial<NotaDoAdmin>, itens = [itemDe({})]) => {
@@ -460,12 +467,14 @@ test('cancelar pedido: em erro o motivo fica; a volta ao app não troca o que o 
   // Outra pessoa mudou o pedido e entrou outro na nota, com a pergunta aberta.
   nota = { ...nota, pedidos: [{ ...nota.pedidos[0], versao: 2, observacao: 'nova' }, { ...nota.pedidos[0], id: 'p2' }] };
   fireEvent(window, new Event('visibilitychange'));
-  api['POST /api/notas/pedidos/p1/cancelar'] = ({ versao }: { versao: number }) => (versao === 2 ? ok({ nota }) : recusa(409, 'PEDIDO_MUDOU', 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.'));
+  api['POST /api/notas/pedidos/p1/cancelar'] = ({ versao }: { versao: number }) => (versao === 2 ? ok({ nota }) : recusa(409, 'PEDIDO_MUDOU', 'Este pedido mudou depois que você abriu. Veja como ficou antes de cancelar.'));
   await waitFor(() => expect(botao('Sim, cancelar')).toBeEnabled());
   fireEvent.click(botao('Sim, cancelar'));
   expect(await within(pergunta).findByText(/^Este pedido mudou depois que você abriu/)).toBeInTheDocument();
   expect(pergunta).toHaveAccessibleDescription(/^É o único pedido/);
   fireEvent.click(within(pergunta).getByRole('button', { name: 'Voltar' }));
+  // Fechada a pergunta, a explicação continua ao lado do botão.
+  expect(screen.getByRole('button', { name: 'Ver como ficou' }).previousElementSibling).toHaveTextContent('Veja como ficou antes de cancelar.');
   fireEvent.click(botao('Ver como ficou'));
   await waitFor(() => expect(screen.getByLabelText('Observação (opcional)')).toHaveValue('nova'));
   expect(motivoDoPedido()).toHaveValue('Acabou');

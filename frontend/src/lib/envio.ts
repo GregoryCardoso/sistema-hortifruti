@@ -61,9 +61,11 @@ type Gravar<T> = {
 } & (
   | {
       // Na lista, depois de dar certo: "Unidade salva." `null` quando já há outro aviso.
-      aviso: string | (() => string | null);
+      aviso: string | ((resultado: T) => string | null);
       // Outra tela no lugar da `lista`, conforme o que foi gravado.
       irPara?: (resultado: T) => string;
+      // Para quem saiu antes da resposta, no lugar de "A unidade Caixa foi salva."
+      avisoDeFora?: (resultado: T) => string | undefined;
     }
   | {
       // Em vez de trocar de tela, entrega o resultado a quem chamou. Ele não é guardado em lugar nenhum daqui.
@@ -107,18 +109,18 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
         throw err;
       }
       esquecerListas(client, muda);
-      const foiFeito = () => avisar({ texto: `${sujeito} foi ${feito}.`, tela: null });
+      const foiFeito = (texto = `${sujeito} foi ${feito}.`) => avisar({ texto, tela: null });
       if ('mostrar' in fim) {
         if (aberto.current) fim.mostrar(resultado);
         else if (fim.perdido) avisarFalha(fim.perdido(resultado));
         else foiFeito();
       } else if (aberto.current) {
         const destino = fim.irPara ? fim.irPara(resultado) : lista;
-        const texto = typeof fim.aviso === 'string' ? fim.aviso : fim.aviso();
+        const texto = typeof fim.aviso === 'string' ? fim.aviso : fim.aviso(resultado);
         if (texto) avisar({ texto, tela: destino.split('?')[0] });
         router.replace(destino);
       } else {
-        foiFeito();
+        foiFeito(fim.avisoDeFora?.(resultado));
       }
     });
 

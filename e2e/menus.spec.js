@@ -63,7 +63,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|pedir-para|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -135,7 +135,7 @@ for (const papel of PAPEIS) {
         .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
         .replace(/Nenhuma entrega marcada\.|Nenhum item aguardando\.|(Itens sem preço De todas as datas\. Nenhum item sem preço\. )?Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 33, funcionario: 36, admin: 10 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 37, funcionario: 36, admin: 10 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

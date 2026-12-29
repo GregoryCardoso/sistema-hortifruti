@@ -227,7 +227,10 @@ describe('3: quem pode ler', () => {
       const res = await quem.chamar('get', `/catalogo?clienteId=${lojas.A}`);
       expect(erroDe(res)).toEqual(esperado);
       expect(res.text).not.toContain(nome);
-      expect(erroDe(await quem.chamar('get', '/catalogo/unidades'))).toEqual(esperado);
+      const unidades = await quem.chamar('get', '/catalogo/unidades');
+      // A equipe também usa as unidades, para pedir pelo cliente.
+      if (esperado[0] === 403) expect(unidades.status).toBe(200);
+      else expect(erroDe(unidades)).toEqual(esperado);
     }
     const [, router] = ROTAS.find(([caminho]) => caminho === '/catalogo');
     expect(router.stack.map(({ route }) => [route.path, route.stack.map((c) => c.method)])).toEqual([['/', ['get', 'get']], ['/unidades', ['get', 'get']]]);

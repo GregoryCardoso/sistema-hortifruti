@@ -120,7 +120,7 @@ describe('envio', () => {
       observacao: '  Sem  folha murcha ', itens: [item('Tomate Kg', 2.5, 450), item('Rúcula Molho', 3), item('Tomate Caixa', 2, 7500)],
     });
     expect(pedido).toEqual({
-      id: expect.any(String), criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: expect.any(Number), situacao: 'aberta',
+      id: expect.any(String), criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: expect.any(Number), situacao: 'aberta', pelaEquipe: false,
       quantosItens: 3, totalCentavos: 16125, itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [],
       podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null,
       itens: [
@@ -384,7 +384,7 @@ describe('quem vê', () => {
     expect(pedidos).toHaveLength(50);
     expect([pedidos[0].criadoEm, pedidos[49].criadoEm]).toEqual(['2026-12-27T18:00:50.000Z', '2026-12-27T18:00:01.000Z']);
     expect(pedidos[0]).toEqual({
-      id: expect.any(String), criadoEm: expect.any(String), dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: deA.notaNumero, situacao: 'aberta',
+      id: expect.any(String), criadoEm: expect.any(String), dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: deA.notaNumero, situacao: 'aberta', pelaEquipe: false,
       quantosItens: 1, totalCentavos: 15000, itensSemPreco: 0,
     });
     expect((await pessoas.B.chamar('get', '/pedidos')).body.data.pedidos.map((p) => p.id)).toEqual([deB.id]);
@@ -400,7 +400,7 @@ describe('quem vê', () => {
     expect(await ver(dois)).toMatchObject({ situacao: 'cancelado', outrosPedidos: [] });
   });
 
-  test('escrita sem Origin é recusada, e a equipe ainda não pede por aqui', async () => {
+  test('escrita sem Origin é recusada, e a equipe não pede por aqui', async () => {
     expect(erroDe(await pessoas.A.chamar('post', '/pedidos', corpo(), { Origin: '' }))).toEqual([403, 'ORIGEM_RECUSADA', undefined]);
     for (const quem of ['admin', 'funcionario']) expect(erroDe(await enviar(corpo(), quem))).toEqual([403, 'SEM_PERMISSAO', undefined]);
     expect(await contar()).toEqual(NADA);

@@ -1,7 +1,7 @@
 const { mapRow } = require('./modelHelpers');
 
 async function buscar(db, id) {
-  const { rows } = await db.query('select id, ativo from clientes where id = $1', [id]);
+  const { rows } = await db.query('select id, nome, ativo from clientes where id = $1', [id]);
   return mapRow(rows[0]);
 }
 
@@ -12,6 +12,12 @@ async function listar(db) {
             (select count(*)::int from enderecos e where e.cliente_id = c.id and e.ativo) as enderecos_ativos
      from clientes c`
   );
+  return rows.map((row) => mapRow(row));
+}
+
+// Para escolher de quem é o pedido: só o nome.
+async function listarAtivos(db) {
+  const { rows } = await db.query('select id, nome from clientes where ativo');
   return rows.map((row) => mapRow(row));
 }
 
@@ -67,4 +73,4 @@ async function mudarAtivo(db, id, ativo) {
   await db.query('update clientes set ativo = $2 where id = $1', [id, ativo]);
 }
 
-module.exports = { alterar, buscar, buscarComEnderecos, buscarPorNome, criar, listar, mudarAtivo, travar };
+module.exports = { alterar, buscar, buscarComEnderecos, buscarPorNome, criar, listar, listarAtivos, mudarAtivo, travar };

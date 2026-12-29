@@ -88,6 +88,7 @@ test('hoje do admin: aguardando e sem preço de todas as datas, atrasadas e nota
   expect(screen.getByRole('link', { name: 'Ver preços do dia' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/mais\/precos\/?$/));
   expect(screen.getByRole('link', { name: /Nota 0152/ })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/notas\/ver\/?\?id=n1$/));
   expect(screen.getByLabelText('Data da entrega')).toHaveValue('2026-12-28');
+  expect(screen.getByRole('link', { name: 'Criar pedido para o cliente' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/hoje\/pedir\/?$/));
 });
 
 test('hoje vazio, e a falha de uma parte não esconde a outra', async () => {

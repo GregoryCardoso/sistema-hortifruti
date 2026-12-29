@@ -11,7 +11,7 @@ const FALTA_PRECO = "n.status = 'aberta' and p.status = 'enviado' and i.situacao
 const ITENS_DAS_NOTAS = 'pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id';
 const COLUNAS = `
   p.id, p.criado_em, p.status, n.data_entrega, n.numero as nota_numero, n.status as nota_status, e.descricao as endereco,
-  t.quantos_itens, t.total, t.itens_sem_preco`;
+  e_da_equipe(p.criado_por) as pela_equipe, t.quantos_itens, t.total, t.itens_sem_preco`;
 const TOTAIS = `
   cross join lateral (
     select count(*) filter (where i.situacao = 'aguardando' or i.qtd_entregue > 0)::int as quantos_itens, coalesce(sum(${SUBTOTAL}), 0) as total,
@@ -104,10 +104,10 @@ async function buscar(db, { id, clienteId }) {
   );
 }
 
-// De qualquer cliente: serve só para saber se o id já foi usado e por quem.
+// De qualquer cliente: serve só para saber se o id já foi usado e por quem e para quem.
 async function buscarAutor(db, id) {
-  const { rows } = await db.query('select criado_por from pedidos where id = $1', [id]);
-  return rows[0]?.criado_por;
+  const { rows } = await db.query('select p.criado_por, n.cliente_id from pedidos p join notas n on n.id = p.nota_id where p.id = $1', [id]);
+  return mapRow(rows[0]);
 }
 
 async function criar(db, { id, notaId, observacao, criadoPor, agora }) {
@@ -160,8 +160,12 @@ async function buscarNota(db, { id, clienteId }) {
 
 // Onde está o pedido, de qualquer cliente. Só traz o que nunca muda: serve para saber o que travar, e o resto se lê depois da trava.
 async function buscarOnde(db, id) {
-  const { rows } = await db.query('select p.id as pedido_id, p.nota_id, n.cliente_id from pedidos p join notas n on n.id = p.nota_id where p.id = $1', [id]);
-  return mapRow(rows[0]);
+  const { rows } = await db.query(
+    `select p.id as pedido_id, p.nota_id, n.numero as nota_numero, n.data_entrega, n.cliente_id
+     from pedidos p join notas n on n.id = p.nota_id where p.id = $1`,
+    [id]
+  );
+  return mapRow(rows[0], { inteiro: ['nota_numero'] });
 }
 
 // Só depois de travar a nota dele.

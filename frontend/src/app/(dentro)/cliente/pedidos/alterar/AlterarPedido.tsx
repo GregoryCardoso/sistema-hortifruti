@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Cartoes } from '@/components/Cartao';
 import Consulta, { NaoEncontrado } from '@/components/Consulta';
+import ItemComQuantidade from '@/components/pedido/ItemComQuantidade';
 import { irParaQuantidadeErrada } from '@/components/Quantidade';
 import Campo from '@/components/ui/Campo';
 import Formulario from '@/components/ui/Formulario';
@@ -15,7 +16,6 @@ import { mudaveis, MUDA_COM_PEDIDO, somar, temOQueAlterar, textosDoTotal } from 
 import { verPedido } from '@/lib/telas';
 import { alterarPedido, buscarPedido } from '@/services/api';
 import type { Pedido } from '@/types/api';
-import ItemComQuantidade from '../../ItemComQuantidade';
 import styles from '../Pedidos.module.css';
 import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
 

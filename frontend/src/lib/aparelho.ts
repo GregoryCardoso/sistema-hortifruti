@@ -1,7 +1,8 @@
 // O que fica no aparelho entre uma abertura e outra, sempre com o id de quem entrou: nunca é lido para outra pessoa.
-// Coisa nova entra nesta lista, para também ser apagada ao sair e quando outra pessoa entra.
-const CHAVES = ['catalogo', 'rascunho'] as const;
-type Chave = (typeof CHAVES)[number];
+// `rascunho` é o pedido do próprio cliente. A equipe tem um por cliente que escolheu.
+// Coisa nova entra aqui e em `chaves`, para também ser apagada ao sair e quando outra pessoa entra.
+export type ChaveDoRascunho = 'rascunho' | `rascunho:${string}`;
+type Chave = 'catalogo' | ChaveDoRascunho;
 type Guardado<T> = { valor: T; em: number };
 
 // A mesma validade da sessão.
@@ -18,6 +19,11 @@ export function tentar<T>(fn: () => T): T | null {
 
 // O valor absoluto também recusa data muito à frente, de relógio errado ou texto adulterado.
 export const noPrazo = (em: unknown): em is number => typeof em === 'number' && Math.abs(Date.now() - em) <= VALIDADE_MS;
+
+export const ehChaveDoRascunho = (chave: unknown): chave is ChaveDoRascunho => typeof chave === 'string' && (chave === 'rascunho' || chave.startsWith('rascunho:'));
+// Os que estão no aparelho agora, de quem forem. Outra aba pode ter criado mais algum.
+export const rascunhos = (): ChaveDoRascunho[] => tentar(() => Object.keys(localStorage).filter(ehChaveDoRascunho)) ?? [];
+const chaves = (): Chave[] => ['catalogo', ...rascunhos()];
 
 const abrir = (chave: Chave) => JSON.parse(localStorage.getItem(chave) ?? 'null') ?? {};
 
@@ -48,31 +54,35 @@ export const apagar = (chave: Chave): void => void tentar(() => localStorage.rem
 
 // Texto estragado não diz de quem é, e também sai.
 export function apagarDeOutros(usuarioId: string): void {
-  for (const chave of CHAVES) if (tentar(() => abrir(chave).usuarioId) !== usuarioId) apagar(chave);
+  for (const chave of chaves()) if (tentar(() => abrir(chave).usuarioId) !== usuarioId) apagar(chave);
 }
 
-// No toque em "Sair", antes de saber se deu certo. O catálogo tem cópia no servidor e já sai. O rascunho só existe aqui: fica marcado.
+// No toque em "Sair", antes de saber se deu certo. O catálogo tem cópia no servidor e já sai. Os rascunhos só existem aqui: ficam marcados.
 export function comecarSaida(): void {
   apagar('catalogo');
-  tentar(() => {
-    const guardado = abrir('rascunho');
-    if (guardado.usuarioId) localStorage.setItem('rascunho', JSON.stringify({ ...guardado, saindo: true }));
-  });
+  for (const chave of rascunhos()) {
+    tentar(() => {
+      const guardado = abrir(chave);
+      if (guardado.usuarioId) localStorage.setItem(chave, JSON.stringify({ ...guardado, saindo: true }));
+    });
+  }
 }
 
 // A pessoa continua dentro: a saída não valeu.
 export function desistirDaSaida(): void {
-  tentar(() => {
-    const { saindo, ...guardado } = abrir('rascunho');
-    if (saindo) localStorage.setItem('rascunho', JSON.stringify(guardado));
-  });
+  for (const chave of rascunhos()) {
+    tentar(() => {
+      const { saindo, ...guardado } = abrir(chave);
+      if (saindo) localStorage.setItem(chave, JSON.stringify(guardado));
+    });
+  }
 }
 
 // Não há sessão: se a pessoa tinha tocado em "Sair", a saída valeu.
 export function terminarSaida(): void {
-  if (tentar(() => abrir('rascunho').saindo) === true) apagar('rascunho');
+  for (const chave of rascunhos()) if (tentar(() => abrir(chave).saindo) === true) apagar(chave);
 }
 
 export function apagarTudo(): void {
-  CHAVES.forEach(apagar);
+  chaves().forEach(apagar);
 }

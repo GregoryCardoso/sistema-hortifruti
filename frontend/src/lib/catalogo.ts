@@ -44,7 +44,7 @@ function ehCatalogo(valor: unknown): valor is ProdutoDoCatalogo[] {
   );
 }
 
-// Na memória, para a busca continuar ao voltar e para o que não foi achado já ir escrito.
+// Na memória, com a chave do rascunho, para a busca continuar ao voltar e para o que não foi achado já ir escrito.
 export const BUSCA_DO_CATALOGO = 'busca-do-catalogo';
 
 const CATALOGO = ['catalogo'];

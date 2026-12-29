@@ -32,7 +32,7 @@ export default function ListaDePedidos() {
                   key={pedido.id}
                   href={verPedido(pedido.id)}
                   titulo={`Entrega ${diaDaSemana(pedido.dataEntrega)}`}
-                  detalhes={[pedido.endereco, quantosItens(pedido.quantosItens), ...textosDoTotal(pedido)]}
+                  detalhes={[pedido.pelaEquipe ? 'Feito por nossa equipe' : null, pedido.endereco, quantosItens(pedido.quantosItens), ...textosDoTotal(pedido)]}
                   etiquetas={[NOME_DA_SITUACAO[pedido.situacao]]}
                 />
               ))}

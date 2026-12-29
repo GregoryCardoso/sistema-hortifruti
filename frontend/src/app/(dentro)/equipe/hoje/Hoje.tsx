@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
+import AcaoDaTela from '@/components/AcaoDaTela';
 import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import Button from '@/components/ui/Button';
+import botao from '@/components/ui/Button.module.css';
 import Campo from '@/components/ui/Campo';
 import Selecao from '@/components/ui/Selecao';
 import { diaDaSemana } from '@/lib/datas';
@@ -13,7 +15,7 @@ import { usePainel } from '@/lib/notas';
 import { useItensAguardando } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { useQuemEntrou } from '@/lib/sessao';
-import { PRECOS, telaDaNotaDoDia, telaDeResolver, verNota } from '@/lib/telas';
+import { PEDIR_PARA, PRECOS, telaDaNotaDoDia, telaDeResolver, verNota } from '@/lib/telas';
 import { ApiRequestError } from '@/services/api';
 import type { NotaDaLista, Painel, Papel } from '@/types/api';
 import CartaoDaNota from '../notas/CartaoDaNota';
@@ -157,6 +159,11 @@ function PainelDoDia({ papel }: { papel: Papel }) {
           </>
         )}
       </Consulta>
+      <AcaoDaTela>
+        <Link href={PEDIR_PARA} prefetch={false} className={`${botao.button} ${botao.principal}`}>
+          Criar pedido para o cliente
+        </Link>
+      </AcaoDaTela>
     </div>
   );
 }

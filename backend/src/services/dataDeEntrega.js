@@ -1,4 +1,4 @@
-// RN04 e RN56: até quando se pede para cada dia, sempre no horário de São Paulo. Vale só para o cliente.
+// RN04 e RN56: até quando se pede para cada dia, sempre no horário de São Paulo. O horário limite vale só para o cliente.
 const { ConflictError, ValidationError } = require('../errors/AppError');
 const { diaEMes, diaEmSaoPaulo, instanteEmSaoPaulo, somarDias } = require('../lib/datas');
 
@@ -7,9 +7,13 @@ const DIAS_A_FRENTE = 14;
 // `limite` é a linha de `configuracoes`. Neste instante exato já é tarde.
 const pedirAte = (dia, { limiteDiasAntes, limiteHora }) => instanteEmSaoPaulo(somarDias(dia, -limiteDiasAntes), limiteHora);
 
-function listarDatas(limite, agora) {
+function proximosDias(agora) {
   const hoje = diaEmSaoPaulo(agora);
-  return Array.from({ length: DIAS_A_FRENTE + 1 }, (_, i) => somarDias(hoje, i))
+  return Array.from({ length: DIAS_A_FRENTE + 1 }, (_, i) => somarDias(hoje, i));
+}
+
+function listarDatas(limite, agora) {
+  return proximosDias(agora)
     .map((data) => ({ data, pedirAte: pedirAte(data, limite) }))
     .filter((opcao) => agora < opcao.pedirAte);
 }
@@ -23,4 +27,13 @@ function conferirData(dia, limite, agora) {
   }
 }
 
-module.exports = { conferirData, listarDatas, pedirAte };
+// A equipe pede de hoje até 14 dias à frente, a qualquer hora (RN56).
+const listarDatasDaEquipe = (agora) => proximosDias(agora).map((data) => ({ data }));
+
+function conferirDataDaEquipe(dia, agora) {
+  const dias = proximosDias(agora);
+  if (dias.includes(dia)) return;
+  throw new ValidationError('DATA_INVALIDA', `Escolha uma data de ${diaEMes(dias[0])} a ${diaEMes(dias.at(-1))}.`, { field: 'dataEntrega' });
+}
+
+module.exports = { conferirData, conferirDataDaEquipe, listarDatas, listarDatasDaEquipe, pedirAte };

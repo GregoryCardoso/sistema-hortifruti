@@ -162,9 +162,10 @@ describe('RN21: escrever à mão', () => {
     expect((await enviar(dados)).body.data).toMatchObject({ repetido: true, pedido: { versao: 2, itens: [{ id, situacao: 'ok', nome: 'Jiló' }] } });
   });
 
-  test('GET /catalogo/unidades: só as ativas, em ordem', async () => {
+  test('GET /catalogo/unidades: só as ativas, em ordem, iguais para o cliente e a equipe', async () => {
     await sql("update unidades set ativo = false where nome = 'Saco'");
     const res = await pessoas.A.chamar('get', '/catalogo/unidades');
+    for (const quem of ['admin', 'funcionario']) expect((await pessoas[quem].chamar('get', '/catalogo/unidades')).body).toEqual(res.body);
     expect(res.body.data.unidades.map((u) => u.nome)).toEqual(['Bandeja', 'Caixa', 'Dúzia', 'Kg', 'Molho', 'Unidade']);
     expect(res.body.data.unidades[3]).toEqual({ id: unidades.Kg, nome: 'Kg', aceitaFracao: true });
   });
@@ -419,14 +420,13 @@ describe('cliente e admin ao mesmo tempo', () => {
 });
 
 describe('quem pode', () => {
-  test('cliente e funcionário não resolvem nem veem a lista, o admin não usa as unidades de pedir, e sem Origin não grava', async () => {
+  test('cliente e funcionário não resolvem nem veem a lista, e sem Origin não grava', async () => {
     const pedido = await pedir();
     const [{ id }] = pedido.itens;
     for (const quem of ['A', 'funcionario']) {
       expect(erroDe(await pessoas[quem].chamar('get', '/itens-aguardando'))).toEqual([403, 'SEM_PERMISSAO', undefined]);
       for (const forma of Object.keys(FORMAS)) expect(erroDe(await resolver(id, forma, { versao: 1, ...FORMAS[forma]() }, quem))).toEqual([403, 'SEM_PERMISSAO', undefined]);
     }
-    for (const quem of ['admin', 'funcionario']) expect((await pessoas[quem].chamar('get', '/catalogo/unidades')).status).toBe(403);
     expect(erroDe(await pessoas.admin.chamar('post', `/itens-aguardando/${id}/aceitar`, { versao: 1 }, { Origin: '' }))[1]).toBe('ORIGEM_RECUSADA');
     expect(await ver(pedido)).toEqual(pedido);
   });

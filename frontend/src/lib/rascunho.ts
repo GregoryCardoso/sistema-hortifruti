@@ -1,6 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
-import { apagar, ler, salvar } from '@/lib/aparelho';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { apagar, ehChaveDoRascunho, ler, rascunhos, salvar, type ChaveDoRascunho } from '@/lib/aparelho';
 import { lerGuardado } from '@/lib/quemEntrou';
 
 // O pedido que está sendo montado. `nome` e `unidade` servem para mostrar o item que saiu do catálogo; o preço vem sempre dele.
@@ -29,8 +29,6 @@ export type Rascunho = {
 };
 type Entrega = Partial<Pick<Rascunho, 'dataEntrega' | 'enderecoId' | 'observacao'>>;
 
-const CHAVE = 'rascunho';
-
 const texto = (valor: unknown) => typeof valor === 'string';
 const certa = (quantidade: unknown) => Number.isFinite(quantidade) && (quantidade as number) > 0;
 // O de uma versão antiga do app não tem `digitados`, e continua valendo.
@@ -54,9 +52,29 @@ function ehRascunho(valor: unknown): valor is Guardado {
 
 // `noAparelho` é falso quando o navegador não deixou guardar. Aí vale o que está na memória, até fechar.
 type Estado = { rascunho: Rascunho | null; noAparelho: boolean };
-function doAparelho(usuarioId: string): Estado {
-  const guardado = ler(CHAVE, usuarioId, ehRascunho)?.valor;
+function doAparelho(chave: ChaveDoRascunho, usuarioId: string): Estado {
+  const guardado = ler(chave, usuarioId, ehRascunho)?.valor;
   return { rascunho: guardado ? { ...guardado, digitados: guardado.digitados ?? [] } : null, noAparelho: true };
+}
+
+function ouvirOutraAba(fn: () => void) {
+  window.addEventListener('storage', fn);
+  return () => window.removeEventListener('storage', fn);
+}
+
+// As chaves de todos os pedidos que a pessoa está montando, no aparelho ou só na memória.
+export function useRascunhosAbertos(usuarioId: string): string[] {
+  const client = useQueryClient();
+  // Em um texto só: o React compara o valor, e uma lista nova a cada vez nunca seria igual.
+  const ver = () => {
+    const guardados = rascunhos().filter((chave) => ler(chave, usuarioId, ehRascunho));
+    const naMemoria = client
+      .getQueriesData<Estado>({ predicate: ({ queryKey: [chave, dono] }) => ehChaveDoRascunho(chave) && dono === usuarioId })
+      .flatMap(([[chave], estado]) => (estado?.rascunho && !estado.noAparelho ? String(chave) : []));
+    return [...new Set<string>([...guardados, ...naMemoria])].join(' ');
+  };
+  const chaves = useSyncExternalStore(ouvirOutraAba, ver, () => '');
+  return chaves === '' ? [] : chaves.split(' ');
 }
 
 const novoRascunho = (): Rascunho => ({
@@ -66,7 +84,7 @@ const novoRascunho = (): Rascunho => ({
 // As outras não provam isso: resposta perdida, 5xx, sessão, e corpo inválido, que é recusado antes da procura.
 const NADA_GRAVADO = [
   'ENDERECO_NAO_ENCONTRADO', 'ENDERECO_INATIVO', 'HORARIO_LIMITE', 'DATA_INVALIDA', 'QUANTIDADE_INTEIRA', 'PRODUTO_INDISPONIVEL', 'PRECO_MUDOU', 'NOTA_FECHADA',
-  'UNIDADE_INDISPONIVEL',
+  'UNIDADE_INDISPONIVEL', 'CLIENTE_INATIVO',
 ];
 
 const mudado = (rascunho: Rascunho): Rascunho => ({ ...rascunho, mudou: rascunho.tentado });
@@ -74,41 +92,42 @@ const mudado = (rascunho: Rascunho): Rascunho => ({ ...rascunho, mudou: rascunho
 const comItens = (rascunho: Rascunho): Rascunho | null => (rascunho.itens.length + rascunho.digitados.length > 0 ? mudado(rascunho) : null);
 const conteudo = ({ dataEntrega, enderecoId, observacao, itens, digitados }: Rascunho) => JSON.stringify([dataEntrega, enderecoId, observacao, itens, digitados]);
 
-export function useRascunho(usuarioId: string) {
+// `chave` é o de quem: o do próprio cliente, ou o que a equipe monta para cada um.
+export function useRascunho(usuarioId: string, chave: ChaveDoRascunho) {
   const client = useQueryClient();
   const { data } = useQuery<Estado>({
-    queryKey: [CHAVE, usuarioId], queryFn: skipToken, initialData: () => doAparelho(usuarioId), gcTime: Infinity, staleTime: Infinity,
+    queryKey: [chave, usuarioId], queryFn: skipToken, initialData: () => doAparelho(chave, usuarioId), gcTime: Infinity, staleTime: Infinity,
   });
 
   // Outra aba mudou, enviou ou saiu. `key` vazio é o armazenamento todo apagado.
   useEffect(() => {
     const aoMudar = ({ key }: StorageEvent) => {
-      if (key === CHAVE || key === null) client.setQueryData<Estado>([CHAVE, usuarioId], doAparelho(usuarioId));
+      if (key === chave || key === null) client.setQueryData<Estado>([chave, usuarioId], doAparelho(chave, usuarioId));
     };
     window.addEventListener('storage', aoMudar);
     // Com a tela fechada ninguém ouviu: relê ao abrir. O que não coube no aparelho só existe na memória, e fica.
-    client.setQueryData<Estado>([CHAVE, usuarioId], (atual) => (atual?.noAparelho === false ? atual : doAparelho(usuarioId)));
+    client.setQueryData<Estado>([chave, usuarioId], (atual) => (atual?.noAparelho === false ? atual : doAparelho(chave, usuarioId)));
     return () => window.removeEventListener('storage', aoMudar);
-  }, [client, usuarioId]);
+  }, [client, chave, usuarioId]);
 
   // Parte sempre do que está no aparelho, que outra aba pode ter mudado agora.
   const mudar = useCallback(
     (fn: (atual: Rascunho | null) => Rascunho | null): Rascunho | null => {
-      const chave = [CHAVE, usuarioId];
-      const memoria = client.getQueryData<Estado>(chave);
-      const atual = memoria && !memoria.noAparelho ? memoria.rascunho : doAparelho(usuarioId).rascunho;
+      const queryKey = [chave, usuarioId];
+      const memoria = client.getQueryData<Estado>(queryKey);
+      const atual = memoria && !memoria.noAparelho ? memoria.rascunho : doAparelho(chave, usuarioId).rascunho;
       const novo = fn(atual);
       let noAparelho = true;
       if (novo) {
         // Uma aba antiga não recria o rascunho de quem saiu.
-        noAparelho = lerGuardado()?.id === usuarioId && salvar(CHAVE, usuarioId, novo);
+        noAparelho = lerGuardado()?.id === usuarioId && salvar(chave, usuarioId, novo);
       } else if (atual) {
-        apagar(CHAVE);
+        apagar(chave);
       }
-      client.setQueryData<Estado>(chave, { rascunho: novo, noAparelho });
+      client.setQueryData<Estado>(queryKey, { rascunho: novo, noAparelho });
       return novo;
     },
-    [client, usuarioId]
+    [client, chave, usuarioId]
   );
 
   // `quantidade` vazia tira o item.
@@ -140,11 +159,11 @@ export function useRascunho(usuarioId: string) {
 
   // Só a quantidade muda: para mudar o resto, a pessoa tira e escreve de novo. `null` tira.
   const mudarEscrito = useCallback(
-    (chave: string, quantidade: number | null) =>
+    (escrito: string, quantidade: number | null) =>
       void mudar(
         (atual) =>
           atual &&
-          comItens({ ...atual, digitados: atual.digitados.flatMap((item) => (item.chave !== chave ? item : quantidade === null ? [] : { ...item, quantidade })) })
+          comItens({ ...atual, digitados: atual.digitados.flatMap((item) => (item.chave !== escrito ? item : quantidade === null ? [] : { ...item, quantidade })) })
       ),
     [mudar]
   );

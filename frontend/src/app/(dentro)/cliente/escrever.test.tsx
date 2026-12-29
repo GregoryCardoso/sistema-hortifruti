@@ -31,7 +31,7 @@ const itemDe = (dados: Partial<ItemDoPedido>): ItemDoPedido => ({
 const pedidoCom = (itens: ItemDoPedido[], dados: Partial<Pedido> = {}): Pedido => {
   const valem = itens.filter((i) => i.situacao !== 'recusado');
   return {
-    id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 7, situacao: 'aberta', quantosItens: valem.length,
+    id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 7, situacao: 'aberta', pelaEquipe: false, quantosItens: valem.length,
     totalCentavos: valem.reduce((soma, i) => soma + (i.subtotalCentavos ?? 0), 0), itensSemPreco: valem.filter((i) => i.precoCentavos === null).length,
     observacao: null, versao: 1, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null, itens, ...dados,
   };

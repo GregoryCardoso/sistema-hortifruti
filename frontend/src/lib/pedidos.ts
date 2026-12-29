@@ -8,13 +8,13 @@ import type { ItemDoPedido, Mudanca, PedidoDaLista, Situacao } from '@/types/api
 const PEDIDOS = ['pedidos'];
 const PROXIMAS_ENTREGAS = ['proximas-entregas'];
 // De tempo em tempo com a tela aberta: o horário de pedir pode acabar enquanto a pessoa monta.
-const CONFERIR_MS = 60_000;
+export const CONFERIR_MS = 60_000;
 
 export const usePedidos = () => useQuery({ queryKey: PEDIDOS, queryFn: ({ signal }) => listarPedidos(signal), ...LISTA });
 export const consultaDoPedido = (id: string) => queryOptions({ queryKey: [...PEDIDOS, id], queryFn: ({ signal }) => buscarPedido(id, signal), ...LISTA });
 export const usePedido = (id: string) => useQuery(consultaDoPedido(id));
-export const consultaDasOpcoes = queryOptions({ queryKey: ['opcoes-de-entrega'], queryFn: ({ signal }) => verOpcoesDeEntrega(signal), ...LISTA });
-export const useOpcoesDeEntrega = () => useQuery({ ...consultaDasOpcoes, refetchInterval: CONFERIR_MS });
+const OPCOES_DE_ENTREGA = ['opcoes-de-entrega'];
+export const consultaDasOpcoes = { queryKey: OPCOES_DE_ENTREGA, queryFn: ({ signal }: { signal: AbortSignal }) => verOpcoesDeEntrega(signal), ...LISTA };
 export const useProximasEntregas = () => useQuery({ queryKey: PROXIMAS_ENTREGAS, queryFn: ({ signal }) => verProximasEntregas(signal), ...LISTA });
 
 const UNIDADES_PARA_PEDIR = ['unidades-para-pedir'];

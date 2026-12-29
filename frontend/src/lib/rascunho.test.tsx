@@ -4,7 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import QueryProvider from '@/components/QueryProvider';
 import { guardar } from './quemEntrou';
-import { useRascunho } from './rascunho';
+import { useRascunho, useRascunhosAbertos } from './rascunho';
 
 const ANA = { id: 'a', nome: 'Ana', papel: 'cliente' as const };
 const CAIXA = { produtoUnidadeId: 'cx', nome: 'Tomate', unidade: 'Caixa' };
@@ -12,7 +12,7 @@ const KG = { produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg' };
 const GILO = { nome: 'gilo', unidadeId: 'u1', unidade: 'Caixa', aceitaFracao: false, quantidade: 2, observacao: '' };
 const salvo = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');
 const abrir = async (id = 'a') => {
-  const { result } = renderHook(() => useRascunho(id), { wrapper: QueryProvider });
+  const { result } = renderHook(() => useRascunho(id, 'rascunho'), { wrapper: QueryProvider });
   // A memória avisa a tela logo depois, e não na hora.
   const fazer = async <T,>(fn: (r: ReturnType<typeof useRascunho>) => T): Promise<T> => {
     let saiu!: T;
@@ -105,7 +105,7 @@ test('segue a outra aba, e aba antiga não recria o rascunho de quem saiu', asyn
 test('outra aba mudou ou enviou com a tela fechada nesta: ao voltar, mostra o que está no aparelho, que é o que vai', async () => {
   const client = new QueryClient();
   const montar = () =>
-    renderHook(() => useRascunho('a'), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+    renderHook(() => useRascunho('a', 'rascunho'), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
   let tela = montar();
   act(() => tela.result.current.definirQuantidade(CAIXA, 3));
   await waitFor(() => expect(tela.result.current.rascunho?.itens[0].quantidade).toBe(3));
@@ -221,4 +221,23 @@ test('rascunho da versão anterior do app, sem `digitados`, continua valendo e a
   expect(enviado).toMatchObject({ id: 'r1', mudou: false });
   await fazer((r) => r.escrever(GILO));
   expect(salvo().valor).toMatchObject({ id: 'r1', itens: antigo.itens, digitados: [GILO], mudou: true });
+});
+
+test('cada chave é um pedido, e a lista dos abertos segue a outra aba e conta o que não coube no aparelho', async () => {
+  const { result } = renderHook(() => ({ um: useRascunho('a', 'rascunho:c1'), dois: useRascunho('a', 'rascunho:c2'), abertos: useRascunhosAbertos('a') }), { wrapper: QueryProvider });
+  expect(result.current.abertos).toEqual([]);
+  act(() => result.current.um.definirQuantidade(CAIXA, 1));
+  await waitFor(() => expect(result.current.um.rascunho?.itens).toHaveLength(1));
+  expect(result.current.dois.rascunho).toBeNull();
+  localStorage.setItem('rascunho:c3', localStorage.getItem('rascunho:c1')!);
+  localStorage.setItem('rascunho:c4', JSON.stringify({ ...JSON.parse(localStorage.getItem('rascunho:c1')!), usuarioId: 'b' }));
+  act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'rascunho:c3' })));
+  expect(result.current.abertos.sort()).toEqual(['rascunho:c1', 'rascunho:c3']);
+  // O aviso de outra chave não mexe nesta.
+  expect(result.current.dois.rascunho).toBeNull();
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('cheio', 'QuotaExceededError');
+  });
+  act(() => result.current.dois.definirQuantidade(CAIXA, 1));
+  await waitFor(() => expect(result.current.abertos).toContain('rascunho:c2'));
 });

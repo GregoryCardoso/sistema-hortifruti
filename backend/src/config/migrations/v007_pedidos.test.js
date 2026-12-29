@@ -16,7 +16,7 @@ const marcadas = async () => (await sql('select nome from unidades where aceita_
 
 const voltarParaV006 = () =>
   sql(`
-    drop index edicoes_por_item; alter table unidades drop column aceita_fracao; alter table pedido_itens drop column nome, drop column unidade, drop column conteudo;
+    drop function e_da_equipe(uuid); drop index edicoes_por_item; alter table unidades drop column aceita_fracao; alter table pedido_itens drop column nome, drop column unidade, drop column conteudo;
     alter table pedidos drop column versao; delete from migracoes where versao >= 7`);
 async function migrarAte(versao = 7) {
   const client = createClient({ ...env.db, database: banco.nome });

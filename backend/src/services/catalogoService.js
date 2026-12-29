@@ -4,10 +4,9 @@ const catalogoModel = require('../models/catalogoModel');
 const unidadeModel = require('../models/unidadeModel');
 const { paraTela } = require('./produtoService');
 
-// `usuario` é o da sessão: o preço é sempre o do cliente dele, e a resposta não diz de quem é o preço.
-async function listar({ pool, now }, { id, clienteId }) {
-  const produtos = await lerComo(pool, id, (db) => catalogoModel.listar(db, { clienteId, agora: now() }));
-  return produtos
+// Com os preços do cliente, sem dizer se são os gerais ou os próprios dele.
+async function lerProdutos(db, { clienteId, agora }) {
+  return (await catalogoModel.listar(db, { clienteId, agora }))
     .map(paraTela)
     .map((produto) => ({
       ...produto,
@@ -18,6 +17,9 @@ async function listar({ pool, now }, { id, clienteId }) {
     .sort(porNome);
 }
 
+// `usuario` é o da sessão: o preço é sempre o do cliente dele.
+const listar = ({ pool, now }, { id, clienteId }) => lerComo(pool, id, (db) => lerProdutos(db, { clienteId, agora: now() }));
+
 // Para o item escrito à mão (RN21): as ativas.
 async function listarUnidades({ pool }, usuarioId) {
   const unidades = await lerComo(pool, usuarioId, (db) => unidadeModel.listar(db));
@@ -27,4 +29,4 @@ async function listarUnidades({ pool }, usuarioId) {
     .sort(porNome);
 }
 
-module.exports = { listar, listarUnidades };
+module.exports = { lerProdutos, listar, listarUnidades };

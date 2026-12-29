@@ -16,6 +16,7 @@ const MUDAR = ['Mudar pedido', '/equipe/notas/pedido/'];
 const PRECOS = ['Preços do dia', '/equipe/mais/precos/'];
 const CAIXA = 'Tomate italiano, Caixa';
 const PEDIDO_MUDOU = 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.';
+const MUDOU_AO_CANCELAR = 'Este pedido mudou depois que você abriu. Veja como ficou antes de cancelar.';
 const FECHADA = 'Só dá para mudar pedido de nota aberta. Se ela estiver confirmada, reabra antes.';
 const NAO_PODE = 'Este pedido não pode ser mudado.Ver nota';
 
@@ -358,9 +359,11 @@ test('dois admins: observação mudada pelo outro, pedido cancelado pelo outro c
   await expect(observacao(page)).toHaveValue('');
   await botao(page, 'Cancelar pedido').tap();
   await botao(page, 'Sim, cancelar').tap();
-  await expect(pergunta(page).getByRole('alert')).toHaveText(PEDIDO_MUDOU);
+  await expect(pergunta(page).getByRole('alert')).toHaveText(MUDOU_AO_CANCELAR);
   await botao(page, 'Voltar').tap();
   await expect(pergunta(page)).toHaveCount(0);
+  // Fechada a pergunta, o botão continua explicado.
+  await expect(principal(page).getByRole('paragraph').filter({ hasText: MUDOU_AO_CANCELAR })).toBeVisible();
   await conferir(page, 'cancelar o que mudou');
   await botao(page, 'Ver como ficou').tap();
   await expect(observacao(page)).toHaveValue('Cliente precisa muito');

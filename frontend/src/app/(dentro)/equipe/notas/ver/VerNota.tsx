@@ -95,7 +95,9 @@ function Acoes({ nota, aoReabrir }: { nota: NotaDoAdmin; aoReabrir: () => void }
 
 const O_QUE_FOI: Record<PassoDaNota['depois'], string> = { aberta: 'Reaberta', confirmada: 'Confirmada', em_rota: 'Saiu para entrega', entregue: 'Entregue', cancelada: 'Cancelada' };
 
-function textoDoPasso({ antes, depois, pedidoId, motivo, por, em }: PassoDaNota): string {
+function textoDoPasso({ antes, depois, pedidoId, motivo, automatico, por, em }: PassoDaNota): string {
+  // RN05: a equipe fez um pedido, e a nota confirmada voltou para aberta sozinha.
+  if (automatico && depois === 'aberta') return `Reaberta por um pedido novo, de ${por}, em ${diaEHora(em)}`;
   const oQue = pedidoId ? 'Pedido cancelado' : antes === null ? 'Criada' : O_QUE_FOI[depois];
   return `${oQue} por ${por} em ${diaEHora(em)}${motivo ? `. ${textoDoMotivo(motivo)}` : ''}`;
 }

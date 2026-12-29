@@ -42,7 +42,7 @@ function Item({ item, vale, editarNa }: DoItem) {
   return (
     <li className={styles.item}>
       <span className={styles.nome}>{nome}</span>
-      {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`O cliente escreveu: ${nomeDigitado}`}</span>}
+      {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`Escrito no pedido: ${nomeDigitado}`}</span>}
       <span>{removido ? deQue : `${deQue}: ${conta}`}</span>
       {observacao && <span>{`Observação: ${observacao}`}</span>}
       {situacao === 'aguardando' && vale && <span className={styles.etiqueta}>Aguardando confirmação</span>}
