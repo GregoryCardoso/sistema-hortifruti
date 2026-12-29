@@ -1,10 +1,14 @@
 const { mapRow, paraCentavos, paraNumeric } = require('./modelHelpers');
+const { precoVigente } = require('./precoModel');
 
 const MAIS_NOVOS = 50;
 const LINHA = { dinheiro: ['total'], inteiro: ['nota_numero'] };
 
 // O mesmo cálculo de `notas_resumo`: cada item arredondado antes da soma, e a mesma regra do que falta preço.
 const SUBTOTAL = 'round(i.qtd_entregue * i.preco_unitario, 2)';
+// Item a que falta preço e que pode recebê-lo, do catálogo ou não: `i`, `p` e `n` são o item, o pedido e a nota.
+const FALTA_PRECO = "n.status = 'aberta' and p.status = 'enviado' and i.situacao = 'ok' and i.preco_unitario is null and i.qtd_entregue > 0";
+const ITENS_DAS_NOTAS = 'pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id';
 const COLUNAS = `
   p.id, p.criado_em, p.status, n.data_entrega, n.numero as nota_numero, n.status as nota_status, e.descricao as endereco,
   t.quantos_itens, t.total, t.itens_sem_preco`;
@@ -207,6 +211,59 @@ async function recusarItem(db, id) {
   await db.query("update pedido_itens set situacao = 'recusado', qtd_entregue = 0 where id = $1", [id]);
 }
 
+// Quantos esperam preço em cada produto e unidade do catálogo. Quem não tem nenhum não vem.
+async function contarSemPreco(db) {
+  const { rows } = await db.query(
+    `select i.produto_unidade_id, count(*)::int as quantos from ${ITENS_DAS_NOTAS}
+     where ${FALTA_PRECO} and i.produto_unidade_id is not null
+     group by i.produto_unidade_id`
+  );
+  return rows.map((row) => mapRow(row));
+}
+
+// Os aceitos "só desta vez", que não têm preço no catálogo.
+async function listarAvulsosSemPreco(db) {
+  const { rows } = await db.query(
+    `select i.id, i.nome, i.unidade, i.qtd_entregue as quantidade, i.observacao, c.nome as cliente, n.data_entrega, n.numero as nota_numero
+     from ${ITENS_DAS_NOTAS} join clientes c on c.id = n.cliente_id
+     where ${FALTA_PRECO} and i.produto_unidade_id is null
+     order by n.data_entrega, p.criado_em, p.id, i.id`
+  );
+  return rows.map((row) => mapRow(row, { quantidade: ['quantidade'], inteiro: ['nota_numero'] }));
+}
+
+// As notas que têm item destes produtos sem preço, travadas. Sempre por id, para dois lançamentos nunca esperarem um pelo outro.
+async function travarNotasSemPreco(db, produtoUnidadeIds) {
+  const { rows } = await db.query(
+    `select n.id from notas n
+     where n.status = 'aberta' and n.id in (
+       select p.nota_id from ${ITENS_DAS_NOTAS} where ${FALTA_PRECO} and i.produto_unidade_id = any($1::uuid[])
+     )
+     order by n.id
+     for update of n`,
+    [produtoUnidadeIds]
+  );
+  return rows.map(({ id }) => id);
+}
+
+// RN13. Só depois de travar as notas, e com as mesmas condições de novo: enquanto esperava, o item ou a nota pode ter mudado.
+// Cada item recebe o preço do cliente da nota dele (RN14). Devolve quantos foram preenchidos.
+async function preencherPrecos(db, { notaIds, produtoUnidadeIds, agora }) {
+  const { rowCount } = await db.query(
+    `update pedido_itens alvo set preco_unitario = x.valor
+     from ${ITENS_DAS_NOTAS}
+     join produto_unidades v on v.id = i.produto_unidade_id
+     ${precoVigente({ cliente: 'n.cliente_id', agora: '$3' })}
+     where alvo.id = i.id and x.valor is not null and ${FALTA_PRECO} and n.id = any($1::uuid[]) and v.id = any($2::uuid[])`,
+    [notaIds, produtoUnidadeIds, agora]
+  );
+  return rowCount;
+}
+
+async function definirPreco(db, id, precoCentavos) {
+  await db.query('update pedido_itens set preco_unitario = $2 where id = $1', [id, paraNumeric(precoCentavos)]);
+}
+
 async function cancelar(db, id) {
   await db.query("update pedidos set status = 'cancelado' where id = $1", [id]);
 }
@@ -217,6 +274,6 @@ async function temEnviado(db, notaId) {
 }
 
 module.exports = {
-  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, cancelar, criar, criarItens, guardarVersao, ligarItem, listar, listarAguardando,
-  recusarItem, temEnviado, travar, trocarItens,
+  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, cancelar, contarSemPreco, criar, criarItens, definirPreco, guardarVersao, ligarItem, listar,
+  listarAguardando, listarAvulsosSemPreco, preencherPrecos, recusarItem, temEnviado, travar, travarNotasSemPreco, trocarItens,
 };

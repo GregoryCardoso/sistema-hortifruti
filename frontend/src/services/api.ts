@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, Endereco,
-  ItemAguardando, ItemResolvido, LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  ItemAguardando, ItemResolvido, LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -226,6 +226,19 @@ export async function listarItensAguardando(signal?: AbortSignal): Promise<ItemA
 export async function resolverItem(id: string, versao: number, { forma, ...campos }: Resolucao): Promise<ItemResolvido> {
   const caminho = `/itens-aguardando/${encodeURIComponent(id)}/${forma}`;
   return (await request<{ item: ItemResolvido }>(caminho, { method: 'POST', body: { versao, ...campos } })).item;
+}
+
+export function verPrecos(signal?: AbortSignal): Promise<PrecosDoDia> {
+  return request<PrecosDoDia>('/precos', { signal });
+}
+
+export function lancarPrecos(precos: PrecoNovo[]): Promise<PrecosLancados> {
+  return request<PrecosLancados>('/precos', { method: 'POST', body: { precos } });
+}
+
+export async function definirPrecoDoItem(id: string, valorCentavos: number): Promise<{ id: string; nome: string; precoCentavos: number }> {
+  const caminho = `/precos/itens/${encodeURIComponent(id)}`;
+  return (await request<{ item: { id: string; nome: string; precoCentavos: number } }>(caminho, { method: 'POST', body: { valorCentavos } })).item;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

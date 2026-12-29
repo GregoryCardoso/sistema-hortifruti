@@ -2,23 +2,26 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ler, salvar } from '@/lib/aparelho';
 import { diaEHora } from '@/lib/datas';
 import { lerGuardado } from '@/lib/quemEntrou';
-import { listarProdutos, listarUnidades, verCatalogo } from '@/services/api';
+import { listarProdutos, listarUnidades, verCatalogo, verPrecos } from '@/services/api';
 import type { ProdutoDoCatalogo } from '@/types/api';
 
 // Lista já vista continua na memória até fechar ou recarregar, para abrir sem internet.
 export const LISTA = { gcTime: Infinity, refetchOnReconnect: true };
 const PRODUTOS = ['produtos'];
 const UNIDADES = ['unidades'];
+const PRECOS = ['precos'];
 
 export const useProdutos = () => useQuery({ queryKey: PRODUTOS, queryFn: ({ signal }) => listarProdutos(signal), ...LISTA });
 export const useUnidades = () => useQuery({ queryKey: UNIDADES, queryFn: ({ signal }) => listarUnidades(signal), ...LISTA });
+export const usePrecos = () => useQuery({ queryKey: PRECOS, queryFn: ({ signal }) => verPrecos(signal), ...LISTA });
 
 // RN57. Só para mostrar: a marca não muda pela tela.
 export const ACEITA_QUEBRADA = 'Aceita quantidade quebrada, como 2,5.';
 
-// O que muda ao gravar cada um. Os produtos mostram o nome das unidades.
-export const MUDA_COM_PRODUTO = [PRODUTOS];
-export const MUDA_COM_UNIDADE = [UNIDADES, PRODUTOS];
+// O que muda ao gravar cada um. Os produtos mostram o nome das unidades, e os preços, o dos dois.
+export const MUDA_COM_PRECO = [PRECOS];
+export const MUDA_COM_PRODUTO = [PRODUTOS, PRECOS];
+export const MUDA_COM_UNIDADE = [UNIDADES, PRODUTOS, PRECOS];
 
 // Para formulário: busca sempre ao abrir e nunca com ele aberto. Voltar da câmera não pode apagar o que foi digitado.
 export const SO_AO_ABRIR = { gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false };

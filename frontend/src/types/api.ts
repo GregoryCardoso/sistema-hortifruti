@@ -114,6 +114,35 @@ export type Resolucao =
   | { forma: 'cadastrar'; nome: string }
   | { forma: 'aceitar' }
   | { forma: 'recusar'; motivo: string };
+// Um produto em uma unidade, com o preço geral de agora. `ativo` vale para o produto, a unidade e a ligação entre os dois.
+export type PrecoDoDia = {
+  produtoUnidadeId: string;
+  nome: string;
+  categoria: string | null;
+  unidade: string;
+  conteudo: string | null;
+  disponivel: boolean;
+  ativo: boolean;
+  precoCentavos: number | null;
+  desde: string | null;
+  // Os que recebem o preço ao salvar.
+  itensSemPreco: number;
+};
+// Aceito "só desta vez" e ainda sem preço.
+export type ItemAvulso = {
+  id: string;
+  nome: string;
+  unidade: string;
+  quantidade: number;
+  observacao: string | null;
+  cliente: string;
+  dataEntrega: string;
+  notaNumero: number;
+};
+export type PrecosDoDia = { precos: PrecoDoDia[]; avulsos: ItemAvulso[] };
+// `vistoCentavos` é o preço que estava na tela. Sem ele, não havia: a API só compara.
+export type PrecoNovo = { produtoUnidadeId: string; valorCentavos: number; vistoCentavos?: number };
+export type PrecosLancados = { precosSalvos: number; itensPreenchidos: number };
 // `pedidos` é quantos vão juntos.
 export type ProximaEntrega = { data: string; endereco: string; situacao: Situacao; pedidos: number; totalCentavos: number; itensSemPreco: number };
 export type ClienteDaLista = { id: string; nome: string; telefone: string; ativo: boolean; enderecosAtivos: number };

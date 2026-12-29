@@ -1,0 +1,74 @@
+.tela,
+.secao,
+.linhas,
+.linha,
+.dados {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  overflow-wrap: anywhere;
+}
+
+.secao,
+.linhas {
+  gap: var(--espaco-3);
+}
+
+.dados {
+  gap: var(--espaco-1);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.linhas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linha {
+  align-items: stretch;
+  gap: var(--espaco-1);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+}
+
+.desativada {
+  border-style: dashed;
+}
+
+.nome {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.etiqueta {
+  align-self: flex-start;
+  padding: 0 var(--espaco-2);
+  border-radius: var(--espaco-1);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+.total {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.mensagem {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}
+
+.suave {
+  color: var(--cor-texto-suave);
+}

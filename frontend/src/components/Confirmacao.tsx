@@ -6,26 +6,28 @@ import styles from './Confirmacao.module.css';
 
 type Props = {
   gatilho: string;
+  variante?: 'principal' | 'secundaria';
   pergunta: string;
   explicacao: string;
   acao: string;
   enviando: boolean;
   erro?: string;
-  onAbrir?: () => void;
+  // `false` não abre a pergunta: falta algo na tela.
+  onAbrir?: () => boolean | void;
   onFechar?: () => void;
   onConfirmar: () => void;
 };
 
 // O botão que abre e a pergunta. O `<dialog>` do navegador prende o foco e fecha com Esc e com o voltar do Android.
 // Se a ação falhar, a pergunta continua aberta com o erro. Se der certo, quem chama troca de tela.
-export default function Confirmacao({ gatilho, pergunta, explicacao, acao, enviando, erro, onAbrir, onFechar, onConfirmar }: Props) {
+export default function Confirmacao({ gatilho, variante = 'secundaria', pergunta, explicacao, acao, enviando, erro, onAbrir, onFechar, onConfirmar }: Props) {
   const id = useId();
   const dialogo = useRef<HTMLDialogElement>(null);
   const abridor = useRef<HTMLButtonElement>(null);
   const voltar = useRef<HTMLButtonElement>(null);
 
   function abrir() {
-    onAbrir?.();
+    if (onAbrir?.() === false) return;
     dialogo.current?.showModal();
     // O navegador começaria pela ação. Um Enter a mais não pode confirmar.
     voltar.current?.focus();
@@ -33,7 +35,7 @@ export default function Confirmacao({ gatilho, pergunta, explicacao, acao, envia
 
   return (
     <>
-      <Button ref={abridor} variant="secundaria" onClick={abrir}>
+      <Button ref={abridor} variant={variante} onClick={abrir}>
         {gatilho}
       </Button>
       <dialog

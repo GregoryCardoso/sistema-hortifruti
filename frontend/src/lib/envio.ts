@@ -68,8 +68,8 @@ type Gravar<T> = {
   | {
       // Em vez de trocar de tela, entrega o resultado a quem chamou. Ele não é guardado em lugar nenhum daqui.
       mostrar: (resultado: T) => void;
-      // Para quem saiu antes da resposta: o resultado foi descartado, e este texto diz o que fazer.
-      perdido: (resultado: T) => string;
+      // Para quem saiu antes da resposta: o resultado foi descartado, e este texto diz o que fazer. Sem ele, só avisa que deu certo.
+      perdido?: (resultado: T) => string;
     }
 );
 export type Gravacao = ReturnType<typeof useGravacao>;
@@ -107,16 +107,18 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
         throw err;
       }
       esquecerListas(client, muda);
+      const foiFeito = () => avisar({ texto: `${sujeito} foi ${feito}.`, tela: null });
       if ('mostrar' in fim) {
         if (aberto.current) fim.mostrar(resultado);
-        else avisarFalha(fim.perdido(resultado));
+        else if (fim.perdido) avisarFalha(fim.perdido(resultado));
+        else foiFeito();
       } else if (aberto.current) {
         const destino = fim.irPara ? fim.irPara(resultado) : lista;
         const texto = typeof fim.aviso === 'string' ? fim.aviso : fim.aviso();
         if (texto) avisar({ texto, tela: destino.split('?')[0] });
         router.replace(destino);
       } else {
-        avisar({ texto: `${sujeito} foi ${feito}.`, tela: null });
+        foiFeito();
       }
     });
 

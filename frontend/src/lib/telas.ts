@@ -23,6 +23,8 @@ const RESOLVER_ITEM = `${HOJE}item/`;
 export const MAIS = '/equipe/mais/';
 export const PRODUTOS = '/equipe/mais/produtos/';
 export const UNIDADES = '/equipe/mais/unidades/';
+export const PRECOS = '/equipe/mais/precos/';
+const PRECO_DO_ITEM = `${PRECOS}item/`;
 export const CLIENTES = '/equipe/mais/clientes/';
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
@@ -61,7 +63,8 @@ export const TELAS: Tela[] = [
   { caminho: UNIDADES, titulo: 'Unidades', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${UNIDADES}nova/`, titulo: 'Nova unidade', papeis: ADMIN, dentroDe: UNIDADES },
   { caminho: `${UNIDADES}editar/`, titulo: 'Editar unidade', papeis: ADMIN, dentroDe: UNIDADES },
-  { caminho: '/equipe/mais/precos/', titulo: 'Preços do dia', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: PRECOS, titulo: 'Preços do dia', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: PRECO_DO_ITEM, titulo: 'Preço do item', papeis: ADMIN, dentroDe: PRECOS },
   { caminho: CLIENTES, titulo: 'Clientes', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${CLIENTES}novo/`, titulo: 'Novo cliente', papeis: ADMIN, dentroDe: CLIENTES },
   { caminho: CLIENTE_ABERTO, titulo: 'Cliente', papeis: ADMIN, dentroDe: CLIENTES },
@@ -80,6 +83,7 @@ export const TELAS: Tela[] = [
 export const verPedido = (id: string): string => `${PEDIDO_ABERTO}?id=${encodeURIComponent(id)}`;
 export const telaDeAlterar = (id: string): string => `${ALTERAR_PEDIDO}?pedido=${encodeURIComponent(id)}`;
 export const telaDeResolver = (id: string): string => `${RESOLVER_ITEM}?id=${encodeURIComponent(id)}`;
+export const telaDoPreco = (id: string): string => `${PRECO_DO_ITEM}?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.

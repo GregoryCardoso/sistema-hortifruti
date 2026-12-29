@@ -9,6 +9,7 @@ const configuracaoModel = require('../models/configuracaoModel');
 const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
+const precoModel = require('../models/precoModel');
 const unidadeModel = require('../models/unidadeModel');
 const { conferirData, listarDatas, pedirAte } = require('./dataDeEntrega');
 const { limparNome } = require('./produtoService');
@@ -105,10 +106,10 @@ async function montarDigitados(db, digitados) {
   });
 }
 
-// O que será gravado: nome, unidade, conteúdo e preço de agora (RN12, RN53). O preço enviado só compara.
-async function montarItens(db, { itens, digitados, clienteId, agora }) {
+// O que será gravado: nome, unidade, conteúdo e preço de `horaDoPreco` (RN12, RN53). O preço enviado só compara.
+async function montarItens(db, { itens, digitados, clienteId, horaDoPreco }) {
   const ids = itens.map((item) => item.produtoUnidadeId);
-  const doBanco = new Map((await catalogoModel.buscarUnidades(db, { ids, clienteId, agora })).map((u) => [u.produtoUnidadeId, u]));
+  const doBanco = new Map((await catalogoModel.buscarUnidades(db, { ids, clienteId, agora: horaDoPreco })).map((u) => [u.produtoUnidadeId, u]));
   if (doBanco.size < ids.length) throw invalido('itens');
   const prontos = itens.map(({ produtoUnidadeId, quantidade, precoCentavos = null }) => ({
     ...doBanco.get(produtoUnidadeId),
@@ -152,9 +153,12 @@ async function acharOuCriarNota(db, { usuarioId, agora, ...lugarEDia }) {
   return nota.id;
 }
 
-// Ordem das travas, igual em todo o sistema: endereço, cliente, nota, pedido e, por último, unidade e produto.
-async function gravar(db, { usuarioId, clienteId, agora, dados }) {
+// Ordem das travas, igual em todo o sistema: preços, endereço, cliente, nota, pedido e, por último, unidade e produto.
+async function gravar(db, { usuarioId, clienteId, now, agora, dados }) {
   const { id, dataEntrega, enderecoId, observacao, itens, digitados } = dados;
+  await precoModel.travarParaLer(db);
+  // Lida depois da trava: com a hora de chegada, quem esperou um lançamento não veria o preço dele e o item ficaria vazio.
+  const horaDoPreco = now();
   // A fila dos pedidos daquele lugar.
   const endereco = await enderecoModel.travarParaPedido(db, { id: enderecoId, clienteId });
 
@@ -170,7 +174,7 @@ async function gravar(db, { usuarioId, clienteId, agora, dados }) {
   }
   conferirData(dataEntrega, await configuracaoModel.buscar(db), agora);
 
-  const prontos = await montarItens(db, { itens, digitados, clienteId, agora });
+  const prontos = await montarItens(db, { itens, digitados, clienteId, horaDoPreco });
   const notaId = await acharOuCriarNota(db, { clienteId, enderecoId, dataEntrega, usuarioId, agora });
   await pedidoModel.criar(db, { id, notaId, observacao, criadoPor: usuarioId, agora });
   await pedidoModel.criarItens(db, id, prontos);
@@ -179,10 +183,10 @@ async function gravar(db, { usuarioId, clienteId, agora, dados }) {
 
 // `usuarioId` e `clienteId` vêm da sessão, nunca do corpo. Devolve { pedido, repetido }.
 async function criar({ pool, now }, { usuarioId, clienteId }, corpo) {
-  // Lido uma vez, antes de tudo: quem chegou antes do horário limite não o perde esperando a vez.
+  // A hora de chegada, lida antes de tudo: quem chegou antes do horário limite não o perde esperando a vez.
   const agora = now();
   const dados = limparDados(corpo);
-  const tentar = () => escrever(pool, (db) => gravar(db, { usuarioId, clienteId, agora, dados }));
+  const tentar = () => escrever(pool, (db) => gravar(db, { usuarioId, clienteId, now, agora, dados }));
   try {
     return await tentar();
   } catch (err) {

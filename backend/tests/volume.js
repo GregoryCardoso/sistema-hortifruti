@@ -4,12 +4,14 @@ require('./setup');
 const { lerComo } = require('../src/config/transacao');
 const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
+const precoService = require('../src/services/precoService');
 const { criarBanco } = require('./bancoTemporario');
 
 const LIMITE_MS = 2000;
 const HOJE = "(now() at time zone 'America/Sao_Paulo')::date";
 
 // 100 clientes, 100 notas por dia, de 298 dias atrás até amanhã. Dois pedidos de quatro itens por nota.
+// 200 produtos em duas unidades, com um preço geral por dia no último ano, e vinte clientes com preço próprio em alguns.
 const DADOS = `
   insert into clientes (nome, telefone) select 'c' || g, 'c' || g from generate_series(1, 100) g;
   insert into enderecos (cliente_id, descricao) select id, 'rua' from clientes;
@@ -22,13 +24,27 @@ const DADOS = `
   -- algumas atrasadas
   update notas set status = 'em_rota', entregue_por = null, entregue_em = null where numero % 1000 = 0 and data_entrega < ${HOJE};
   insert into pedidos (nota_id, criado_por) select n.id, a.id from notas n cross join generate_series(1, 2) cross join (select id from perfis where papel = 'admin') a;
-  insert into pedido_itens (pedido_id, nome_digitado, unidade_digitada_id, nome, unidade, qtd_pedida, qtd_entregue, preco_unitario)
-    select p.id, 'item', u.id, 'item', u.nome, 2, 2, 12.50 from pedidos p cross join generate_series(1, 4) cross join (select id, nome from unidades where nome = 'Kg') u;
-  -- escritos à mão, nas notas de amanhã de vinte clientes, que ainda estão abertas
-  update notas set status = 'aberta' where data_entrega = ${HOJE} + 1 and cliente_id in (select id from clientes order by nome limit 20);
+  insert into produtos (nome, categoria) select 'Produto ' || g, 'Categoria ' || g % 8 from generate_series(1, 200) g;
+  insert into produto_unidades (produto_id, unidade_id, principal) select p.id, u.id, u.nome = 'Caixa' from produtos p cross join unidades u where u.nome in ('Caixa', 'Kg');
+  insert into precos (produto_unidade_id, valor, valido_desde, definido_por)
+    select v.id, 10 + d % 7, now() - d * interval '1 day', a.id from produto_unidades v cross join generate_series(1, 365) d cross join (select id from perfis where papel = 'admin') a;
+  create temp table vinculo on commit preserve rows as
+    select v.id, p.nome, u.nome as unidade, row_number() over (order by v.id) - 1 as n from produto_unidades v join produtos p on p.id = v.produto_id join unidades u on u.id = v.unidade_id;
+  insert into precos (produto_unidade_id, cliente_id, valor, valido_desde, definido_por)
+    select v.id, c.id, 9, now() - interval '30 days', a.id from vinculo v cross join (select id from clientes order by nome limit 20) c cross join (select id from perfis where papel = 'admin') a where v.n % 10 = 0;
+  insert into pedido_itens (pedido_id, produto_unidade_id, nome, unidade, qtd_pedida, qtd_entregue, preco_unitario)
+    select p.id, v.id, v.nome, v.unidade, 2, 2, 12.50
+    from (select id, row_number() over (order by id) as n from pedidos) p cross join generate_series(0, 3) g join vinculo v on v.n = (p.n * 7 + g * 101) % 400;
+  -- as notas de amanhã ainda estão abertas, com todos os itens sem preço
+  update notas set status = 'aberta' where data_entrega = ${HOJE} + 1;
+  update pedido_itens i set preco_unitario = null from pedidos p join notas n on n.id = p.nota_id where p.id = i.pedido_id and n.status = 'aberta';
+  -- nas de vinte clientes, também escritos à mão; o de um pedido de cada foi aceito só desta vez
   insert into pedido_itens (pedido_id, nome_digitado, unidade_digitada_id, nome, unidade, qtd_pedida, qtd_entregue, situacao)
     select p.id, 'jiló', u.id, 'jiló', u.nome, 2, 2, 'aguardando' from pedidos p join notas n on n.id = p.nota_id cross join (select id, nome from unidades where nome = 'Kg') u
-    where n.status = 'aberta';
+    where n.status = 'aberta' and n.cliente_id in (select id from clientes order by nome limit 20);
+  insert into pedido_itens (pedido_id, nome_digitado, unidade_digitada_id, nome, unidade, qtd_pedida, qtd_entregue)
+    select (select p.id from pedidos p where p.nota_id = n.id limit 1), 'caqui', u.id, 'caqui', u.nome, 2, 2 from notas n cross join (select id, nome from unidades where nome = 'Kg') u
+    where n.status = 'aberta' and n.cliente_id in (select id from clientes order by nome limit 20);
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 200, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 200, recebido_por from pagamentos;
@@ -50,6 +66,21 @@ async function main() {
     const pessoa = async (telefone) => (await db.query('select id from perfis where telefone = $1', [telefone])).rows[0].id;
     const cliente = (await db.query("select id from clientes where nome = 'c1'")).rows[0].id;
     const pedido = (await db.query('select p.id from pedidos p join notas n on n.id = p.nota_id where n.cliente_id = $1 limit 1', [cliente])).rows[0].id;
+    // Preenche tudo de uma vez, no papel dono, e desfaz para a próxima medida.
+    const admin = await pessoa('admin');
+    const contexto = { pool, now: () => new Date() };
+    let valorCentavos = 2000;
+    async function lancarTudo() {
+      const { precos } = await precoService.listar(contexto, admin);
+      valorCentavos += 1;
+      const inicio = performance.now();
+      const { itensPreenchidos } = await precoService.lancar(contexto, admin, {
+        precos: precos.map(({ produtoUnidadeId, precoCentavos }) => ({ produtoUnidadeId, valorCentavos, vistoCentavos: precoCentavos })),
+      });
+      const demorou = performance.now() - inicio;
+      await db.query("update pedido_itens i set preco_unitario = null from pedidos p join notas n on n.id = p.nota_id where p.id = i.pedido_id and n.status = 'aberta'");
+      return { linhas: itensPreenchidos, demorou };
+    }
     const LISTA = `select * from notas_resumo where data_entrega = ${HOJE}`;
     // O último de cada linha é quantas são esperadas. A consulta é um texto ou a função do model que a tela usa.
     const consultas = [
@@ -62,6 +93,8 @@ async function main() {
       ['próxima entrega do cliente', await pessoa('c1'), (c) => notaModel.listarProximas(c, cliente), 1],
       ['itens aguardando, admin', await pessoa('admin'), (c) => pedidoModel.listarAguardando(c), 40],
       ['um pedido do cliente', await pessoa('c1'), async (c) => [await pedidoModel.buscar(c, { id: pedido, clienteId: cliente })].filter(Boolean), 1],
+      ['preços do dia, admin', admin, async () => (await precoService.listar(contexto, admin)).precos, 400],
+      ['só desta vez sem preço, admin', admin, (c) => pedidoModel.listarAvulsosSemPreco(c), 20],
     ];
     const informativas = [
       ['itens do dia, admin', await pessoa('admin'), `select i.* from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.data_entrega = ${HOJE}`, 800],
@@ -70,6 +103,10 @@ async function main() {
     // Logo depois da carga e depois do `analyze`, que em produção roda sozinho.
     for (const momento of ['sem analyze', 'com analyze']) {
       if (momento === 'com analyze') await db.query('analyze');
+      const vezes = [await lancarTudo(), await lancarTudo(), await lancarTudo()];
+      const certo = vezes.every(({ linhas, demorou }) => linhas === 800 && demorou <= LIMITE_MS);
+      if (!certo) falhou = true;
+      console.log(`${certo ? 'ok    ' : 'FALHOU'} ${momento} | lançar 400 preços: ${vezes.map((v) => Math.round(v.demorou)).join(', ')} ms, ${vezes.map((v) => v.linhas).join(', ')} itens preenchidos (esperados 800)`);
       for (const [i, [nome, usuario, sql, linhas]] of [...consultas, ...informativas].entries()) {
         const tempos = [];
         let obtidas;
