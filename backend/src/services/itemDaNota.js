@@ -9,7 +9,8 @@ const itemResolvido = () => new ConflictError('ITEM_RESOLVIDO', 'Este item já f
 
 // Trava a nota, depois o pedido, e só então lê: quem esperou decide pelo que vale agora.
 // Não trava endereço nem cliente: quem os trava o faz antes da nota, e os dois se encontram nela.
-async function travarItemAberto(db, id) {
+// `status` são os da nota em que a mudança pode ser feita.
+async function travarItem(db, id, status = ['aberta']) {
   const onde = await pedidoModel.buscarDoItem(db, id);
   if (!onde) throw itemNaoEncontrado();
   await notaModel.travar(db, onde.notaId);
@@ -17,7 +18,7 @@ async function travarItemAberto(db, id) {
   const pedido = await pedidoModel.buscar(db, { id: onde.pedidoId, clienteId: onde.clienteId });
   const item = pedido.itens.find((outro) => outro.id === id);
   if (!item) throw itemNaoEncontrado();
-  if (pedido.status !== 'enviado' || pedido.notaStatus !== 'aberta') {
+  if (pedido.status !== 'enviado' || !status.includes(pedido.notaStatus)) {
     throw new ConflictError('ITEM_FECHADO', 'O pedido foi cancelado ou a nota já foi fechada.');
   }
   return { ...onde, pedido, item };
@@ -29,4 +30,4 @@ async function guardarAntes(db, { pedido, usuarioId, agora }) {
   await pedidoModel.alterar(db, { id: pedido.id, observacao: pedido.observacao });
 }
 
-module.exports = { guardarAntes, itemNaoEncontrado, itemResolvido, travarItemAberto };
+module.exports = { guardarAntes, itemNaoEncontrado, itemResolvido, travarItem };

@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, Endereco,
-  ItemAguardando, ItemResolvido, LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
+  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinkGerado, NotaDoAdmin, NotasAchadas, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -239,6 +239,33 @@ export function lancarPrecos(precos: PrecoNovo[]): Promise<PrecosLancados> {
 export async function definirPrecoDoItem(id: string, valorCentavos: number): Promise<{ id: string; nome: string; precoCentavos: number }> {
   const caminho = `/precos/itens/${encodeURIComponent(id)}`;
   return (await request<{ item: { id: string; nome: string; precoCentavos: number } }>(caminho, { method: 'POST', body: { valorCentavos } })).item;
+}
+
+export function listarNotas({ numero, ...outros }: FiltrosDasNotas, signal?: AbortSignal): Promise<NotasAchadas> {
+  const filtros = Object.entries(numero ? { numero } : outros).filter(([, valor]) => valor !== '');
+  return request<NotasAchadas>(`/notas?${new URLSearchParams(filtros)}`, { signal });
+}
+
+const daNota = (id: string) => `/notas/${encodeURIComponent(id)}`;
+
+export async function buscarNota(id: string, signal?: AbortSignal): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(daNota(id), { signal })).nota;
+}
+
+export async function editarItemDaNota(itemId: string, dados: EdicaoDoItem): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(`/notas/itens/${encodeURIComponent(itemId)}`, { method: 'PUT', body: dados })).nota;
+}
+
+export async function confirmarNota(id: string, marca: string): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(`${daNota(id)}/confirmar`, { method: 'POST', body: { marca } })).nota;
+}
+
+export async function reabrirNota(id: string): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(`${daNota(id)}/reabrir`, { method: 'POST' })).nota;
+}
+
+export async function cancelarNota(id: string, dados: { marca: string; motivo: string }): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(`${daNota(id)}/cancelar`, { method: 'POST', body: dados })).nota;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

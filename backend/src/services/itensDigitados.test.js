@@ -114,8 +114,8 @@ describe('RN21: escrever à mão', () => {
     const pedido = await pedir({ itens: [TOMATE()], itensDigitados: [escrito({ nome: '  gilo  novo ', observacao: ' bem  verde ' })], observacao: 'cedo' });
     expect(pedido).toMatchObject({ quantosItens: 2, itensSemPreco: 1, totalCentavos: 7500 });
     expect(escritos(pedido)).toEqual([{
-      id: expect.any(String), produtoUnidadeId: null, nome: 'gilo novo', unidade: 'Caixa', conteudo: null, aceitaFracao: false, quantidade: 2, precoCentavos: null,
-      subtotalCentavos: null, situacao: 'aguardando', nomeDigitado: 'gilo novo', observacao: 'bem verde', motivoDaRecusa: null,
+      id: expect.any(String), produtoUnidadeId: null, nome: 'gilo novo', unidade: 'Caixa', conteudo: null, aceitaFracao: false, quantidadePedida: 2, quantidade: 2, precoCentavos: null,
+      subtotalCentavos: null, situacao: 'aguardando', nomeDigitado: 'gilo novo', observacao: 'bem verde', motivoDaRecusa: null, editado: false, mudancas: [],
     }]);
     // Dois com o mesmo nome são dois itens. Só escrito também cria a nota.
     const outro = await pedir({ itensDigitados: [escrito(), escrito({ unidadeId: unidades.Kg.toUpperCase(), quantidade: 2.5 })] }, 'B');
@@ -192,7 +192,7 @@ describe('RN22: as quatro formas', () => {
     expect(outras).toEqual([]);
     expect(versao).toMatchObject({ alterado_por: adminId, alterado_em: new Date(INICIO + 60_000), conteudo: { observacao: 'cedo' } });
     expect(versao.conteudo.itens.find((i) => i.id === id)).toEqual({
-      id, produtoUnidadeId: null, nome: 'gilo', unidade: 'Caixa', conteudo: null, quantidade: 2, precoCentavos: null, situacao: 'aguardando', nomeDigitado: 'gilo', observacao: 'bem verde',
+      id, produtoUnidadeId: null, nome: 'gilo', unidade: 'Caixa', conteudo: null, quantidadePedida: 2, quantidade: 2, precoCentavos: null, situacao: 'aguardando', nomeDigitado: 'gilo', observacao: 'bem verde',
     });
     const depois = await ver(pedido);
     expect(depois).toMatchObject({ versao: 2, observacao: 'cedo', itensSemPreco: resumo.pendencias, quantosItens: forma === 'recusar' ? 1 : 2 });

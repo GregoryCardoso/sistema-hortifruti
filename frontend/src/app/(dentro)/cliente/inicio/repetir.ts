@@ -14,7 +14,8 @@ export function montarRepeticao(pedido: Pedido, produtos: ProdutoDoCatalogo[], {
   const entraram = new Map<string, ItemDoRascunho>();
   for (const { produtoUnidadeId, quantidade } of pedido.itens) {
     const atual = produtoUnidadeId && doCatalogo.get(produtoUnidadeId);
-    if (!atual) continue;
+    // Removido da entrega (RN07): fica de fora.
+    if (!atual || quantidade === 0) continue;
     const { aceitaFracao, ...nomes } = atual;
     const antes = entraram.get(produtoUnidadeId);
     entraram.set(produtoUnidadeId, { produtoUnidadeId, quantidade: antes ? juntarQuantidades(antes.quantidade, quantidade, aceitaFracao) : quantidade, ...nomes });

@@ -11,7 +11,9 @@ import botao from '@/components/ui/Button.module.css';
 import { diaDaSemana, diaDaSemanaEHora, diaEHora } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
-import { consultaDoPedido, MUDA_COM_PEDIDO, NOME_DA_SITUACAO, numeroDaNota, temOQueAlterar, textosDoTotal, usePedido } from '@/lib/pedidos';
+import {
+  consultaDoPedido, foiRemovido, MUDA_COM_PEDIDO, NOME_DA_SITUACAO, numeroDaNota, temOQueAlterar, textoDaMudanca, textoDoMotivo, textosDoTotal, usePedido,
+} from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { PEDIDOS, telaDeAlterar, verPedido } from '@/lib/telas';
 import { cancelarPedido } from '@/services/api';
@@ -20,14 +22,16 @@ import styles from '../Pedidos.module.css';
 import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
 
 function Item({ item, cancelado }: { item: ItemDoPedido; cancelado: boolean }) {
-  const { nome, unidade, conteudo, quantidade, precoCentavos, subtotalCentavos, situacao, produtoUnidadeId, nomeDigitado, observacao, motivoDaRecusa } = item;
+  const { nome, unidade, conteudo, quantidade, precoCentavos, subtotalCentavos, situacao, produtoUnidadeId, nomeDigitado, observacao, motivoDaRecusa, quantidadePedida, mudancas } = item;
+  const removido = foiRemovido(item);
+  const pediu = `Você pediu ${mostrarQuantidade(quantidadePedida)}.`;
   const deQue = conteudo ? `${unidade} (${conteudo})` : unidade;
   const conta = precoCentavos === null ? mostrarQuantidade(quantidade) : `${mostrarQuantidade(quantidade)} × ${reais(precoCentavos)}`;
   return (
     <li className={styles.item}>
       <span className={styles.nome}>{nome}</span>
       {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`Você escreveu: ${nomeDigitado}`}</span>}
-      <span>{`${deQue}: ${conta}`}</span>
+      <span>{removido ? deQue : `${deQue}: ${conta}`}</span>
       {observacao && <span>{`Observação: ${observacao}`}</span>}
       {situacao === 'aguardando' && !cancelado && <span className={styles.etiqueta}>Aguardando confirmação</span>}
       {situacao === 'recusado' ? (
@@ -35,8 +39,22 @@ function Item({ item, cancelado }: { item: ItemDoPedido; cancelado: boolean }) {
           <span className={styles.etiqueta}>Não atendido</span>
           {motivoDaRecusa && <span>{`Motivo: ${motivoDaRecusa}`}</span>}
         </>
+      ) : removido ? (
+        <>
+          <span className={styles.etiqueta}>Removido</span>
+          <span>{pediu}</span>
+        </>
       ) : (
         <span>{subtotalCentavos === null ? 'Preço a confirmar' : reais(subtotalCentavos)}</span>
+      )}
+      {/* RN09. O motivo do não atendido já está acima. */}
+      {situacao !== 'recusado' && (
+        <>
+          {!removido && quantidade !== quantidadePedida && <span>{`${pediu} Ficou ${mostrarQuantidade(quantidade)}.`}</span>}
+          {mudancas.map((mudanca, i) => (
+            <span key={i}>{textoDaMudanca(mudanca)}</span>
+          ))}
+        </>
       )}
     </li>
   );
@@ -75,12 +93,13 @@ function Mudar({ pedido: { id, alterarAte, itens } }: { pedido: Pedido }) {
 }
 
 function TelaDoPedido({ pedido }: { pedido: Pedido }) {
-  const { criadoEm, dataEntrega, endereco, notaNumero, situacao, observacao, itens, outrosPedidos } = pedido;
+  const { criadoEm, dataEntrega, endereco, notaNumero, situacao, motivoCancelamento, observacao, itens, outrosPedidos } = pedido;
   const id = useId();
   return (
     <div className={styles.tela}>
       <div className={styles.dados}>
         <p className={styles.etiqueta}>{NOME_DA_SITUACAO[situacao]}</p>
+        {motivoCancelamento && <p>{textoDoMotivo(motivoCancelamento)}</p>}
         <h2 className={styles.titulo}>{numeroDaNota(notaNumero)}</h2>
         <p>{`Entrega ${diaDaSemana(dataEntrega)}`}</p>
         <p>{endereco}</p>

@@ -24,8 +24,8 @@ const PRODUTOS: ProdutoDoCatalogo[] = [
 const UNIDADES = [{ id: 'u1', nome: 'Caixa', aceitaFracao: false }, { id: 'u2', nome: 'Kg', aceitaFracao: true }];
 const OPCOES = { datas: [{ data: '2026-12-28', pedirAte: '2026-12-27T21:00:00.000Z' }], enderecos: [{ id: 'e1', descricao: 'Rua 1', referencia: null }] };
 const itemDe = (dados: Partial<ItemDoPedido>): ItemDoPedido => ({
-  id: 'i1', produtoUnidadeId: null, nome: 'gilo', unidade: 'Caixa', conteudo: null, aceitaFracao: false, quantidade: 2, precoCentavos: null, subtotalCentavos: null,
-  situacao: 'aguardando', nomeDigitado: 'gilo', observacao: null, motivoDaRecusa: null, ...dados,
+  id: 'i1', produtoUnidadeId: null, nome: 'gilo', unidade: 'Caixa', conteudo: null, aceitaFracao: false, quantidadePedida: dados.quantidade ?? 2, quantidade: 2, precoCentavos: null, subtotalCentavos: null,
+  situacao: 'aguardando', nomeDigitado: 'gilo', observacao: null, motivoDaRecusa: null, editado: false, mudancas: [], ...dados,
 });
 // Como no servidor: os totais saem dos itens, e o recusado não conta.
 const pedidoCom = (itens: ItemDoPedido[], dados: Partial<Pedido> = {}): Pedido => {
@@ -33,7 +33,7 @@ const pedidoCom = (itens: ItemDoPedido[], dados: Partial<Pedido> = {}): Pedido =
   return {
     id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 7, situacao: 'aberta', quantosItens: valem.length,
     totalCentavos: valem.reduce((soma, i) => soma + (i.subtotalCentavos ?? 0), 0), itensSemPreco: valem.filter((i) => i.precoCentavos === null).length,
-    observacao: null, versao: 1, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', itens, ...dados,
+    observacao: null, versao: 1, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null, itens, ...dados,
   };
 };
 
@@ -215,7 +215,9 @@ test('escrito mudado depois de a resposta se perder: avisa que foi sem as últim
   expect(await screen.findByText('Este pedido já tinha sido enviado, sem as últimas mudanças. Confira como ficou.')).toBeInTheDocument();
 });
 
-const RECUSADO = itemDe({ id: 'i4', nome: 'Caqui', nomeDigitado: 'Caqui', situacao: 'recusado', motivoDaRecusa: 'Não achamos esta semana' });
+const RECUSADO = itemDe({ id: 'i4', nome: 'Caqui', nomeDigitado: 'Caqui', situacao: 'recusado', motivoDaRecusa: 'Não achamos esta semana', editado: true,
+  mudancas: [{ qtdAntes: 2, qtdDepois: 0, precoAntesCentavos: null, precoDepoisCentavos: null, motivo: 'Não achamos esta semana', em: '2026-12-27T19:00:00.000Z' }],
+});
 const LIGADO = itemDe({ id: 'i2', produtoUnidadeId: 'v1', nome: 'Jiló', situacao: 'ok', precoCentavos: 4000, subtotalCentavos: 8000, observacao: 'bem verde' });
 const ACEITO = itemDe({ id: 'i3', nome: 'Uva', nomeDigitado: 'Uva', situacao: 'ok' });
 

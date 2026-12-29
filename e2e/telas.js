@@ -22,6 +22,8 @@ const CADASTROS = [
 ];
 // Abertas a partir de Hoje e de Preços do dia, só pelo admin.
 const DE_HOJE = [['Resolver item', '/equipe/hoje/item/']];
+// A partir de Notas e de Nota.
+const DE_NOTAS = [['Nota', '/equipe/notas/ver/'], ['Editar item', '/equipe/notas/item/'], ['Cancelar nota', '/equipe/notas/cancelar/']];
 const DE_PRECOS = [['Preço do item', '/equipe/mais/precos/item/']];
 // Abertas a partir de Catálogo, de Pedidos e de Pedido, só pelo cliente.
 const DO_PEDIDO = [
@@ -29,7 +31,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_HOJE, ...DE_PRECOS] : []), ...(papel === 'cliente' ? DO_PEDIDO : [])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_HOJE, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'cliente' ? DO_PEDIDO : [])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);

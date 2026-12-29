@@ -1,7 +1,7 @@
 const { AppError, ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
 const { escrever, lerComo } = require('../config/transacao');
 const { diaEMes, ehDia } = require('../lib/datas');
-const { juntarNomes, porDescricao, porNome } = require('../lib/ordem');
+const { juntarNomes, porDescricao, porNome, porNomeEUnidade } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const catalogoModel = require('../models/catalogoModel');
@@ -19,6 +19,8 @@ const { conteudoDaVersao, pedidoMudou } = require('./versaoDoPedido');
 const REPETIDO = '23505';
 const MAXIMO_DE_ITENS = 300;
 const TODOS_CANCELADOS = 'Todos os pedidos foram cancelados.';
+const DIMINUIDO = 'Diminuído pelo cliente.';
+const TIRADO = 'Tirado pelo cliente.';
 
 const naoEncontrado = () => new NotFoundError('PEDIDO_NAO_ENCONTRADO', 'Pedido não encontrado.');
 // O cliente foi desativado depois de a sessão ser conferida (RN52).
@@ -33,7 +35,7 @@ function indisponivel(nomes, oQueFazer) {
 // `cancelado` se o pedido ou a nota foi cancelada. Senão, vale o status da nota.
 function paraTela({ status, notaStatus, itens, ...pedido }) {
   const situacao = status === 'cancelado' || notaStatus === 'cancelada' ? 'cancelado' : notaStatus;
-  return { ...pedido, situacao, ...(itens && { itens: itens.sort((a, b) => porNome(a, b) || porNome({ nome: a.unidade }, { nome: b.unidade })) }) };
+  return { ...pedido, situacao, ...(itens && { itens: itens.sort(porNomeEUnidade) }) };
 }
 
 // RN04: enquanto a nota está `aberta` e antes do horário limite do dia dela.
@@ -45,7 +47,9 @@ async function abrir(db, { id, clienteId, agora }) {
   const pedido = await pedidoModel.buscar(db, { id, clienteId });
   if (!pedido) return null;
   const limite = await configuracaoModel.buscar(db);
-  return { ...paraTela(pedido), podeAlterar: podeAlterar(pedido, limite, agora), alterarAte: pedirAte(pedido.dataEntrega, limite) };
+  // Só quando a nota foi cancelada com o pedido dentro. Quem cancelou o próprio pedido não vê o texto automático nem o motivo de depois.
+  const motivoCancelamento = pedido.status === 'enviado' && pedido.notaStatus === 'cancelada' ? pedido.motivoCancelamento : null;
+  return { ...paraTela(pedido), motivoCancelamento, podeAlterar: podeAlterar(pedido, limite, agora), alterarAte: pedirAte(pedido.dataEntrega, limite) };
 }
 
 function limparItens(itens) {
@@ -222,9 +226,19 @@ function limparAlteracao({ versao, observacao, itens }) {
   return { versao, observacao: texto, quantidades };
 }
 
+// Item que o admin já ajustou: o cliente diminui ou tira, mas não aumenta (RN04). A regra inteira é esta função.
+function conferirAjustados(mudados) {
+  const aumentados = mudados.filter((item) => item.editado && item.quantidade > item.antes);
+  if (aumentados.length === 0) return;
+  const nomes = juntarNomes(new Set(aumentados.map((item) => item.nome)));
+  const mensagem = `Já ajustado por nós: ${nomes}. Dá para diminuir, mas não aumentar. Se precisar de mais, faça outro pedido.`;
+  throw new ConflictError('ITEM_AJUSTADO', mensagem, { field: 'itens' });
+}
+
 // Só o que mudou é conferido. Produto indisponível pode ficar como está ou diminuir, mas não aumentar.
 async function conferirMudancas(db, mudados, { clienteId, agora }) {
   conferirQuantidades(mudados);
+  conferirAjustados(mudados);
   const aumentados = mudados.filter((item) => item.quantidade > item.antes && item.produtoUnidadeId);
   if (aumentados.length === 0) return;
   const unidades = await catalogoModel.buscarUnidades(db, { ids: aumentados.map((item) => item.produtoUnidadeId), clienteId, agora });
@@ -234,17 +248,19 @@ async function conferirMudancas(db, mudados, { clienteId, agora }) {
 }
 
 // RN04: muda quantidade, tira item e muda a observação, também do escrito à mão, resolvido ou não.
-// O recusado não conta: não pode vir no corpo e continua no pedido, com o motivo. Preço e nome continuam os de quando foi pedido (RN12, RN53).
+// O recusado e o removido não contam: não podem vir no corpo e continuam no pedido, com o motivo. Preço e nome continuam os de quando foi pedido (RN12, RN53).
 async function alterar({ pool, now }, { usuarioId, clienteId }, id, corpo) {
   if (!ehUuid(id)) throw naoEncontrado();
   const agora = now();
   const { versao, quantidades, ...limpo } = limparAlteracao(corpo);
   return escrever(pool, async (db) => {
-    const { pedido } = await travarParaMudar(db, { id, clienteId });
+    const { notaId, pedido } = await travarParaMudar(db, { id, clienteId });
     await conferirSePodeAlterar(db, pedido, agora);
     if (pedido.versao !== versao) throw pedidoMudou();
     const observacao = limpo.observacao === undefined ? pedido.observacao : limpo.observacao;
-    const mudaveis = pedido.itens.filter((item) => item.situacao !== 'recusado');
+    // Lida depois da trava: `nota_edicoes` segue a ordem em que as mudanças aconteceram.
+    const horaDaMudanca = now();
+    const mudaveis = pedido.itens.filter((item) => item.situacao !== 'recusado' && item.quantidade > 0);
     const ficam = mudaveis
       .filter((item) => quantidades.has(item.id))
       .map((item) => ({ ...item, antes: item.quantidade, quantidade: quantidades.get(item.id) }));
@@ -255,7 +271,15 @@ async function alterar({ pool, now }, { usuarioId, clienteId }, id, corpo) {
     if (mudados.length > 0 || ficam.length < mudaveis.length || observacao !== pedido.observacao) {
       await pedidoModel.guardarVersao(db, { pedidoId: id, conteudo: conteudoDaVersao(pedido), alteradoPor: usuarioId, agora });
       await pedidoModel.alterar(db, { id, observacao });
-      await pedidoModel.trocarItens(db, id, ficam);
+      // O editado que o cliente tira fica como removido (RN07), e toda mudança nele é registrada: o motivo do admin não explica o que o cliente fez.
+      const tirados = mudaveis.filter((item) => item.editado && !quantidades.has(item.id)).map((item) => ({ ...item, antes: item.quantidade, quantidade: 0 }));
+      await pedidoModel.trocarItens(db, id, [...ficam, ...tirados]);
+      for (const item of [...mudados.filter((mudado) => mudado.editado), ...tirados]) {
+        await notaModel.registrarEdicao(db, {
+          notaId, itemId: item.id, qtdAntes: item.antes, qtdDepois: item.quantidade, precoAntesCentavos: item.precoCentavos, precoDepoisCentavos: item.precoCentavos,
+          motivo: item.quantidade === 0 ? TIRADO : DIMINUIDO, editadoPor: usuarioId, agora: horaDaMudanca,
+        });
+      }
     }
     return abrir(db, { id, clienteId, agora });
   });

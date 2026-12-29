@@ -6,8 +6,8 @@ const pedidoMudou = () => new ConflictError('PEDIDO_MUDOU', 'Este pedido mudou d
 // O que vai para `pedido_versoes`. `pedido` é o de `pedidoModel.buscar`.
 const conteudoDaVersao = ({ observacao, itens }) => ({
   observacao,
-  itens: itens.map(({ id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos, situacao, nomeDigitado, observacao: doItem }) => ({
-    id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos, situacao, nomeDigitado, observacao: doItem,
+  itens: itens.map(({ id, produtoUnidadeId, nome, unidade, conteudo, quantidadePedida, quantidade, precoCentavos, situacao, nomeDigitado, observacao: doItem }) => ({
+    id, produtoUnidadeId, nome, unidade, conteudo, quantidadePedida, quantidade, precoCentavos, situacao, nomeDigitado, observacao: doItem,
   })),
 });
 

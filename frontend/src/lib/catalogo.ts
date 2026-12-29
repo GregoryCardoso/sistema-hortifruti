@@ -10,6 +10,7 @@ export const LISTA = { gcTime: Infinity, refetchOnReconnect: true };
 const PRODUTOS = ['produtos'];
 const UNIDADES = ['unidades'];
 const PRECOS = ['precos'];
+export const NOTAS = ['notas'];
 
 export const useProdutos = () => useQuery({ queryKey: PRODUTOS, queryFn: ({ signal }) => listarProdutos(signal), ...LISTA });
 export const useUnidades = () => useQuery({ queryKey: UNIDADES, queryFn: ({ signal }) => listarUnidades(signal), ...LISTA });
@@ -18,8 +19,8 @@ export const usePrecos = () => useQuery({ queryKey: PRECOS, queryFn: ({ signal }
 // RN57. Só para mostrar: a marca não muda pela tela.
 export const ACEITA_QUEBRADA = 'Aceita quantidade quebrada, como 2,5.';
 
-// O que muda ao gravar cada um. Os produtos mostram o nome das unidades, e os preços, o dos dois.
-export const MUDA_COM_PRECO = [PRECOS];
+// O que muda ao gravar cada um. Os produtos mostram o nome das unidades, e os preços, o dos dois. O preço posto entra nas notas abertas.
+export const MUDA_COM_PRECO = [PRECOS, NOTAS];
 export const MUDA_COM_PRODUTO = [PRODUTOS, PRECOS];
 export const MUDA_COM_UNIDADE = [UNIDADES, PRODUTOS, PRECOS];
 

@@ -12,7 +12,11 @@ const PRONTAS_DO_MENU = {
   cliente: {
     Início: 'Próxima entregaNenhuma entrega marcada.', Catálogo: 'Nenhum produto no catálogo.Não encontrei o produto', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo',
   },
-  admin: { Hoje: 'Itens aguardandoNenhum item aguardando.As notas do dia ainda não estão prontas.' },
+  admin: {
+    Hoje: 'Itens aguardandoNenhum item aguardando.As notas do dia ainda não estão prontas.',
+    // As opções das duas listas também são texto da tela.
+    Notas: 'Número da notaSituaçãoEm andamentoAbertaConfirmadaEm rotaEntregueCanceladaTodasData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
+  },
   funcionario: {},
 };
 const PRONTAS = {
@@ -59,7 +63,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -127,7 +131,7 @@ for (const papel of PAPEIS) {
     const semEspacos = (texto) => texto.replace(/\s+/g, ' ').trim();
     const daInicial = [inicio, inicio.replace(/Nenhuma entrega marcada\.|Nenhum item aguardando\./, 'Carregando...')].map(semEspacos);
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 28, funcionario: 32, admin: 9 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 31, funcionario: 35, admin: 9 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

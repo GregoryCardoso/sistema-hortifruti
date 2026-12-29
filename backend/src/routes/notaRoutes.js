@@ -1,0 +1,20 @@
+const { Router } = require('express');
+const controller = require('../controllers/notaController');
+const { exigirPapel } = require('../middlewares/sessao');
+const { validarConsulta, validarCorpo } = require('../middlewares/validarCorpo');
+
+const EDICAO = {
+  opcionais: ['precoCentavos', 'precoVistoCentavos'],
+  tipos: { quantidade: 'quantidadeOuZero', quantidadeVista: 'quantidadeOuZero', precoCentavos: 'inteiro', precoVistoCentavos: 'inteiro' },
+};
+
+const router = Router();
+
+router.get('/', exigirPapel('admin'), validarConsulta(['status', 'data', 'clienteId', 'numero']), controller.listar);
+router.get('/:id', exigirPapel('admin'), controller.buscar);
+router.put('/itens/:id', exigirPapel('admin'), validarCorpo(['quantidade', 'quantidadeVista', 'motivo'], EDICAO), controller.editarItem);
+router.post('/:id/confirmar', exigirPapel('admin'), validarCorpo(['marca']), controller.confirmar);
+router.post('/:id/reabrir', exigirPapel('admin'), validarCorpo([]), controller.reabrir);
+router.post('/:id/cancelar', exigirPapel('admin'), validarCorpo(['marca', 'motivo']), controller.cancelar);
+
+module.exports = router;

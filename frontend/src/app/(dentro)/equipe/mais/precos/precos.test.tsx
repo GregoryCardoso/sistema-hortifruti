@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Preços do dia e Preço do item, dentro da moldura e com uma API falsa que confere e preenche como o servidor.
 import '@testing-library/jest-dom/vitest';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
@@ -146,6 +147,22 @@ test('salva as mudadas e as que têm valor e item esperando; a pergunta conta e 
   expect(pergunta()).toHaveAccessibleName('Salvar 1 preço?');
   confirmar();
   expect(await screen.findByText('1 preço salvo.')).toBeInTheDocument();
+});
+
+test('lançar esquece as notas já vistas: a pendência antiga não volta à tela', async () => {
+  let client!: QueryClient;
+  function Espiao() {
+    client = useQueryClient();
+    return null;
+  }
+  abrir(<><Espiao /><PrecosDoDia /></>, '/equipe/mais/precos/');
+  await screen.findByLabelText('Buscar produto');
+  client.setQueryData(['notas', 'n1'], { pendencias: 1 });
+  digitar(COUVE, '3');
+  abrirPergunta();
+  confirmar();
+  await screen.findByText(/itens receberam preço/);
+  expect(client.getQueryData(['notas', 'n1'])).toBeUndefined();
 });
 
 test('o texto errado não abre a pergunta e recebe o foco, também se a busca o esconde', async () => {

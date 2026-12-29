@@ -1,4 +1,8 @@
-const { mapRow } = require('./modelHelpers');
+const { mapRow, paraNumeric } = require('./modelHelpers');
+const { itensDoPedido, lerItens } = require('./pedidoModel');
+
+// O registro novo fica sempre depois dos anteriores, mesmo no mesmo milissegundo ou com o relógio do servidor atrasado.
+const DEPOIS_DO_ULTIMO = "+ interval '1 microsecond'";
 
 // Todas as não canceladas daquele lugar e dia, travadas. Quem esperou recebe o status de agora, e não o de antes da espera.
 async function travarDoDia(db, { clienteId, enderecoId, dataEntrega }) {
@@ -28,6 +32,15 @@ async function travar(db, id) {
   await db.query('select 1 from notas where id = $1 for update', [id]);
 }
 
+async function confirmar(db, { id, confirmadaPor, agora }) {
+  await db.query("update notas set status = 'confirmada', confirmada_por = $2, confirmada_em = $3 where id = $1", [id, confirmadaPor, agora]);
+}
+
+// Quem confirmou, e quando, continua em `nota_historico`.
+async function reabrir(db, id) {
+  await db.query("update notas set status = 'aberta', confirmada_por = null, confirmada_em = null where id = $1", [id]);
+}
+
 async function cancelar(db, { id, motivo }) {
   await db.query("update notas set status = 'cancelada', motivo_cancelamento = $2 where id = $1", [id, motivo]);
 }
@@ -36,17 +49,17 @@ async function cancelar(db, { id, motivo }) {
 async function registrarStatus(db, { notaId, pedidoId = null, antes = null, depois, motivo = null, automatico = false, feitoPor, agora }) {
   await db.query(
     `insert into nota_historico (nota_id, pedido_id, status_antes, status_depois, motivo, automatico, feito_por, feito_em)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+     values ($1, $2, $3, $4, $5, $6, $7, greatest($8::timestamptz, (select max(feito_em) ${DEPOIS_DO_ULTIMO} from nota_historico where nota_id = $1)))`,
     [notaId, pedidoId, antes, depois, motivo, automatico, feitoPor, agora]
   );
 }
 
 // RN08: o que mudou em um item, por quem e por quê.
-async function registrarEdicao(db, { notaId, itemId, qtdAntes, qtdDepois, motivo, editadoPor, agora }) {
+async function registrarEdicao(db, { notaId, itemId, qtdAntes, qtdDepois, precoAntesCentavos = null, precoDepoisCentavos = null, motivo, editadoPor, agora }) {
   await db.query(
-    `insert into nota_edicoes (nota_id, pedido_item_id, qtd_antes, qtd_depois, motivo, editado_por, editado_em)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    [notaId, itemId, qtdAntes, qtdDepois, motivo, editadoPor, agora]
+    `insert into nota_edicoes (nota_id, pedido_item_id, qtd_antes, qtd_depois, preco_antes, preco_depois, motivo, editado_por, editado_em)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, greatest($9::timestamptz, (select max(editado_em) ${DEPOIS_DO_ULTIMO} from nota_edicoes where pedido_item_id = $2)))`,
+    [notaId, itemId, qtdAntes, qtdDepois, paraNumeric(precoAntesCentavos), paraNumeric(precoDepoisCentavos), motivo, editadoPor, agora]
   );
 }
 
@@ -65,4 +78,57 @@ async function listarProximas(db, clienteId) {
   return rows.map((row) => mapRow(row, { dinheiro: ['total'] }));
 }
 
-module.exports = { cancelar, criar, listarProximas, registrarEdicao, registrarStatus, travar, travarDoDia };
+// Para o admin. Filtro vazio não filtra; `status` é uma lista. Corta antes de juntar os totais, que custam por nota.
+async function listar(db, { status = null, data = null, clienteId = null, numero = null, antigasPrimeiro, limite }) {
+  const ordem = (nota) => `${nota}.data_entrega ${antigasPrimeiro ? 'asc' : 'desc'}, ${nota}.numero`;
+  const { rows } = await db.query(
+    `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, r.data_entrega, r.status, r.total, r.pendencias::int as pendencias
+     from (
+       select n.id from notas n
+       where ($1::status_nota[] is null or n.status = any($1)) and ($2::date is null or n.data_entrega = $2)
+         and ($3::uuid is null or n.cliente_id = $3) and ($4::bigint is null or n.numero = $4)
+       order by ${ordem('n')}
+       limit $5
+     ) achadas
+     join notas_resumo r on r.id = achadas.id
+     join clientes c on c.id = r.cliente_id
+     join enderecos e on e.id = r.endereco_id
+     order by ${ordem('r')}`,
+    [status, data, clienteId, numero, limite]
+  );
+  return rows.map((row) => mapRow(row, { dinheiro: ['total'], inteiro: ['numero'] }));
+}
+
+// Uma nota para o admin, de qualquer cliente, com os pedidos e o histórico. Em uma consulta só: total e itens são do mesmo instante.
+async function buscar(db, id) {
+  const { rows } = await db.query(
+    `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, r.data_entrega, r.status, r.total, r.pago, r.pendencias::int as pendencias, r.motivo_cancelamento,
+            (
+              select json_agg(json_build_object(
+                'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, 'criadoPor', a.nome, 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: true })}
+              ) order by p.criado_em, p.id)
+              from pedidos p join perfis a on a.id = p.criado_por where p.nota_id = r.id
+            ) as pedidos,
+            (
+              select json_agg(json_build_object(
+                'antes', h.status_antes, 'depois', h.status_depois, 'pedidoId', h.pedido_id, 'motivo', h.motivo, 'automatico', h.automatico, 'por', a.nome, 'em', h.feito_em
+              ) order by h.feito_em, h.id)
+              from nota_historico h join perfis a on a.id = h.feito_por where h.nota_id = r.id
+            ) as historico
+     from notas_resumo r
+     join clientes c on c.id = r.cliente_id
+     join enderecos e on e.id = r.endereco_id
+     where r.id = $1`,
+    [id]
+  );
+  const nota = mapRow(rows[0], { dinheiro: ['total', 'pago'], inteiro: ['numero'] });
+  return (
+    nota && {
+      ...nota,
+      pedidos: (nota.pedidos ?? []).map((pedido) => ({ ...pedido, criadoEm: new Date(pedido.criadoEm), itens: lerItens(pedido.itens) })),
+      historico: (nota.historico ?? []).map((passo) => ({ ...passo, em: new Date(passo.em) })),
+    }
+  );
+}
+
+module.exports = { buscar, cancelar, confirmar, criar, listar, listarProximas, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia };

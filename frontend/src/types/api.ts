@@ -63,6 +63,16 @@ export type PedidoDaLista = {
 };
 // `aguardando`: escrito à mão, e o admin ainda não resolveu. Do `recusado`, `quantidade` é a pedida.
 export type SituacaoDoItem = 'ok' | 'aguardando' | 'recusado';
+// Da mais antiga para a mais nova. `por` só vem para o admin.
+export type Mudanca = {
+  qtdAntes: number;
+  qtdDepois: number;
+  precoAntesCentavos: number | null;
+  precoDepoisCentavos: number | null;
+  motivo: string;
+  em: string;
+  por?: string;
+};
 export type ItemDoPedido = {
   id: string;
   produtoUnidadeId: string | null;
@@ -70,6 +80,8 @@ export type ItemDoPedido = {
   unidade: string;
   conteudo: string | null;
   aceitaFracao: boolean;
+  quantidadePedida: number;
+  // A que vale. Zero é removido (RN07).
   quantidade: number;
   precoCentavos: number | null;
   subtotalCentavos: number | null;
@@ -78,6 +90,9 @@ export type ItemDoPedido = {
   nomeDigitado: string | null;
   observacao: string | null;
   motivoDaRecusa: string | null;
+  // Já mudou alguma vez depois de pedido, pelo admin ou, depois dele, pelo cliente.
+  editado: boolean;
+  mudancas: Mudanca[];
 };
 export type Pedido = PedidoDaLista & {
   observacao: string | null;
@@ -88,9 +103,41 @@ export type Pedido = PedidoDaLista & {
   // RN04, calculado no servidor. `alterarAte` é o instante em que o horário acaba.
   podeAlterar: boolean;
   alterarAte: string;
+  // Só quando o admin cancelou a nota com o pedido dentro.
+  motivoCancelamento: string | null;
 };
 // `versao` é a que estava na tela. Item que não vem é tirado do pedido.
 export type AlteracaoDoPedido = { versao: number; observacao: string; itens: { id: string; quantidade: number }[] };
+export type StatusDaNota = 'aberta' | 'confirmada' | 'em_rota' | 'entregue' | 'cancelada';
+export type NotaDaLista = {
+  id: string;
+  numero: number;
+  cliente: string;
+  endereco: string;
+  dataEntrega: string;
+  status: StatusDaNota;
+  totalCentavos: number;
+  // Itens aguardando ou sem preço.
+  pendencias: number;
+};
+// Vazio não filtra. Com `numero`, os outros não valem.
+export type FiltrosDasNotas = { status: StatusDaNota | 'andamento' | 'todas'; data: string; clienteId: string; numero: string };
+export type NotasAchadas = { notas: NotaDaLista[]; temMais: boolean };
+export type PassoDaNota = {
+  antes: StatusDaNota | null;
+  depois: StatusDaNota;
+  // Cancelamento de um pedido, e não da nota.
+  pedidoId: string | null;
+  motivo: string | null;
+  automatico: boolean;
+  por: string;
+  em: string;
+};
+export type PedidoDaNota = { id: string; criadoEm: string; criadoPor: string; status: 'enviado' | 'cancelado'; observacao: string | null; itens: ItemDoPedido[] };
+// `marca` muda com qualquer item ou preço: volta para a API ao confirmar e ao cancelar. `semItens`: nada para entregar.
+export type NotaDoAdmin = NotaDaLista & { marca: string; motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDaNota[]; historico: PassoDaNota[] };
+// Os vistos são os que estavam na tela: a API só compara. Sem `precoCentavos`, o preço fica como está.
+export type EdicaoDoItem = { quantidade: number; quantidadeVista: number; precoCentavos?: number; precoVistoCentavos?: number; motivo: string };
 // O que o admin precisa para resolver. `versao` é a do pedido.
 export type ItemAguardando = {
   id: string;

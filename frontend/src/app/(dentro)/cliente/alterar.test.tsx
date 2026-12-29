@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
-import type { Pedido, PedidoDaLista, ProdutoDoCatalogo, ProximaEntrega } from '@/types/api';
+import type { ItemDoPedido, Mudanca, Pedido, PedidoDaLista, ProdutoDoCatalogo, ProximaEntrega } from '@/types/api';
 import RevisarPedido from './catalogo/revisar/RevisarPedido';
 import Inicio from './inicio/Inicio';
 import AlterarPedido from './pedidos/alterar/AlterarPedido';
@@ -29,13 +29,13 @@ const OPCOES = {
   enderecos: [{ id: 'e1', descricao: 'Rua 1', referencia: null }, { id: 'e2', descricao: 'Rua 2', referencia: null }],
 };
 // O que todo item do catálogo traz a mais: nada escrito à mão.
-const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null } as const;
+const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null, editado: false } as const;
 const PEDIDO: Pedido = {
   id: 'p1', criadoEm: '2026-12-26T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 2', notaNumero: 152, situacao: 'aberta', quantosItens: 2, totalCentavos: 1125,
-  itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 4, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z',
+  itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 4, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null,
   itens: [
-    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null, ...DO_CATALOGO },
-    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, ...DO_CATALOGO },
+    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidadePedida: 3, quantidade: 3, precoCentavos: null, subtotalCentavos: null, mudancas: [], ...DO_CATALOGO },
+    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidadePedida: 2.5, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, mudancas: [], ...DO_CATALOGO },
   ],
 };
 const ENTREGA: ProximaEntrega = { data: '2026-12-28', endereco: 'Rua 1', situacao: 'aberta', pedidos: 2, totalCentavos: 16125, itensSemPreco: 1 };
@@ -288,4 +288,57 @@ test('alterar: quantidade quebrada já gravada fora de Kg não trava; fechado ou
     abrir(<AlterarPedido />, `/cliente/pedidos/alterar/${endereco}`);
     expect(await screen.findByText('Pedido não encontrado.')).toBeInTheDocument();
   }
+});
+
+const mudanca = (dados: Partial<Mudanca>): Mudanca => ({ qtdAntes: 10, qtdDepois: 5, precoAntesCentavos: 450, precoDepoisCentavos: 450, motivo: 'Faltou na lavoura', em: '2026-12-26T19:00:00.000Z', ...dados });
+const [RUCULA, TOMATE] = PEDIDO.itens;
+const AJUSTADO: ItemDoPedido = { ...TOMATE, quantidadePedida: 10, quantidade: 5, subtotalCentavos: 2250, editado: true, mudancas: [mudanca({})] };
+const REMOVIDO: ItemDoPedido = { ...RUCULA, quantidade: 0, editado: true, mudancas: [mudanca({ qtdAntes: 3, qtdDepois: 0, precoAntesCentavos: null, precoDepoisCentavos: null, motivo: 'Acabou!' })] };
+
+test('pedido ajustado: o que pediu, o que ficou e por quê (RN09)', async () => {
+  const linhas = async (...itens: ItemDoPedido[]) => {
+    cleanup();
+    api['GET /api/pedidos/p1'] = () => ok({ pedido: { ...PEDIDO, itens } });
+    abrir(<VerPedido />, '/cliente/pedidos/ver/?id=p1');
+    return within(await screen.findByRole('region', { name: 'Itens' })).getAllByRole('listitem').map((li) => li.textContent!.replaceAll('\u00a0', ' '));
+  };
+  expect(await linhas(REMOVIDO, AJUSTADO)).toEqual([
+    'RúculaMolhoRemovidoVocê pediu 3.De 3 para 0. Motivo: Acabou!', 'TomateKg: 5 × R$ 4,50R$ 22,50Você pediu 10. Ficou 5.De 10 para 5. Motivo: Faltou na lavoura.',
+  ]);
+  // Só o preço, os dois juntos, preço em item que não tinha e a volta ao que foi pedido.
+  const mudancas = [mudanca({ qtdDepois: 10, precoDepoisCentavos: 400, motivo: 'a' }), mudanca({ precoAntesCentavos: 400, motivo: 'b' }), mudanca({ qtdAntes: 5, qtdDepois: 10, motivo: 'c' }), mudanca({ qtdDepois: 10, precoAntesCentavos: null, motivo: 'd' })];
+  expect(await linhas({ ...AJUSTADO, quantidade: 10, subtotalCentavos: 4500, mudancas })).toEqual([
+    'TomateKg: 10 × R$ 4,50R$ 45,00Preço de R$ 4,50 para R$ 4,00. Motivo: a.De 10 para 5. Preço de R$ 4,00 para R$ 4,50. Motivo: b.De 5 para 10. Motivo: c.Preço de R$ 4,50. Motivo: d.',
+  ]);
+  // Só removido: não há o que alterar, mas dá para cancelar.
+  await linhas(REMOVIDO);
+  expect(screen.queryByRole('link', { name: 'Alterar pedido' })).toBeNull();
+  expect(botao('Cancelar pedido')).toBeInTheDocument();
+});
+
+test('pedido cancelado com a nota mostra o motivo; o que a própria pessoa cancelou, não', async () => {
+  api['GET /api/pedidos/p1'] = () => ok({ pedido: { ...PEDIDO, situacao: 'cancelado', podeAlterar: false, motivoCancelamento: 'Faltou mercadoria' } });
+  abrir(<VerPedido />, '/cliente/pedidos/ver/?id=p1');
+  await screen.findByText('Motivo: Faltou mercadoria.');
+  expect(texto()).toMatch(/^CanceladoMotivo: Faltou mercadoria\.Nota 0152/);
+  cleanup();
+  api['GET /api/pedidos/p1'] = () => ok({ pedido: { ...PEDIDO, situacao: 'cancelado', podeAlterar: false } });
+  abrir(<VerPedido />, '/cliente/pedidos/ver/?id=p1');
+  await screen.findByText('Nota 0152');
+  expect(texto()).not.toContain('Motivo');
+});
+
+test('alterar: o ajustado vem marcado, o removido não aparece nem vai, e a recusa do aumento fica na tela', async () => {
+  const outro = { ...RUCULA, id: 'i3', produtoUnidadeId: 'al', nome: 'Alface' };
+  api['GET /api/pedidos/p1'] = () => ok({ pedido: { ...PEDIDO, itens: [outro, REMOVIDO, AJUSTADO] } });
+  const recusou = 'Já ajustado por nós: Tomate. Dá para diminuir, mas não aumentar. Se precisar de mais, faça outro pedido.';
+  api['PUT /api/pedidos/p1'] = () => recusa(409, 'ITEM_AJUSTADO', recusou, 'itens');
+  abrirAlterar();
+  await screen.findByLabelText('Quantidade de Tomate, Kg');
+  expect(within(screen.getByRole('main')).getAllByRole('listitem').map((li) => li.textContent!.includes('Já ajustado por nós. Dá para diminuir ou tirar.'))).toEqual([false, true]);
+  fireEvent.click(botao('Aumentar Tomate, Kg'));
+  fireEvent.click(botao('Salvar'));
+  expect(await screen.findByText(recusou)).toBeInTheDocument();
+  expect(campo('Tomate, Kg')).toHaveValue('6');
+  expect(enviados('PUT')).toEqual([['/api/pedidos/p1', { versao: 4, observacao: 'Sem folha murcha', itens: [{ id: 'i3', quantidade: 3 }, { id: 'i2', quantidade: 6 }] }]]);
 });

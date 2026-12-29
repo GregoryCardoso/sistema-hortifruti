@@ -34,3 +34,11 @@ test('o que ficou de fora: em falta, fora do catálogo, escrito à mão e outra 
   expect(fora(item('kg', 'Tomate', 'Kg'), item('cx', 'Tomate', 'Caixa'))).toBe('Ficaram de fora: Tomate (Caixa).');
   expect(fora(item('x', 'Alface', 'Molho'), item('y', 'Alface', 'Caixa'))).toBe('Ficaram de fora: Alface.');
 });
+
+test('repete a quantidade final, e o removido fica de fora', () => {
+  const catalogo = [produto('Tomate', [['kg', 'Kg'], ['cx', 'Caixa']])];
+  const ajustado = { ...item('kg', 'Tomate', 'Kg', 5), quantidadePedida: 10 };
+  expect(montarRepeticao(pedido(ajustado, item('cx', 'Tomate', 'Caixa', 0)), catalogo, opcoes())).toMatchObject({
+    itens: [{ produtoUnidadeId: 'kg', quantidade: 5 }], fora: 'Ficaram de fora: Tomate (Caixa).',
+  });
+});

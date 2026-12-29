@@ -16,13 +16,13 @@ const marcadas = async () => (await sql('select nome from unidades where aceita_
 
 const voltarParaV006 = () =>
   sql(`
-    alter table unidades drop column aceita_fracao; alter table pedido_itens drop column nome, drop column unidade, drop column conteudo;
+    drop index edicoes_por_item; alter table unidades drop column aceita_fracao; alter table pedido_itens drop column nome, drop column unidade, drop column conteudo;
     alter table pedidos drop column versao; delete from migracoes where versao >= 7`);
-async function migrarTudo() {
+async function migrarAte(versao = 7) {
   const client = createClient({ ...env.db, database: banco.nome });
   await client.connect();
   try {
-    return (await migrar(client, MIGRATIONS.slice(0, 7))).aplicadas;
+    return (await migrar(client, MIGRATIONS.slice(0, versao))).aplicadas;
   } finally {
     await client.end();
   }
@@ -43,7 +43,7 @@ test('sobre a v006 com os dados de exemplo: preenche todo item e não muda mais 
   await voltarParaV006();
   const antes = await itens();
   const pedidos = await sql('select * from pedidos order by id');
-  expect(await migrarTudo()).toEqual([7]);
+  expect(await migrarAte()).toEqual([7]);
   // O mesmo que o exemplo grava hoje.
   expect(await itens()).toEqual(comNomes);
   const semNomes = (item) => Object.fromEntries(Object.entries(item).filter(([coluna]) => !['nome', 'unidade', 'conteudo'].includes(coluna)));
@@ -57,13 +57,14 @@ test('sobre a v006 com os dados de exemplo: preenche todo item e não muda mais 
   const admin = (await sql("select id from perfis where papel = 'admin'"))[0].id;
   const lidas = await lerComo(banco.pool, admin, (db) => db.query('select aceita_fracao from unidades where aceita_fracao'));
   expect(lidas.rowCount).toBe(1);
+  await migrarAte(MIGRATIONS.length);
   expect((await criarExemplo(config)).notasCriadas).toBe(0);
 });
 
 test.each([['KG', ['KG']], [' Quilo ', [' Quilo ']], ['Quílos', ['Quílos']], ['Peso', []]])('a Kg que virou "%s"', async (nome, esperado) => {
   await voltarParaV006();
   await sql("update unidades set nome = $1 where nome = 'Kg'", [nome]);
-  await migrarTudo();
+  await migrarAte();
   expect(await marcadas()).toEqual(esperado);
 });
 

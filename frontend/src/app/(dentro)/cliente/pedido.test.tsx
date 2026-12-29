@@ -32,14 +32,14 @@ const OPCOES = {
   enderecos: [{ id: 'e1', descricao: 'Rua 1', referencia: 'Portão azul' }],
 };
 // O que todo item do catálogo traz a mais: nada escrito à mão.
-const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null } as const;
+const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null, editado: false } as const;
 const PEDIDO: Pedido = {
   id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 152, situacao: 'aberta', quantosItens: 2, totalCentavos: 1125,
   itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [{ id: 'p0', criadoEm: '2026-12-27T17:00:00.000Z' }],
-  podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z',
+  podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null,
   itens: [
-    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null, ...DO_CATALOGO },
-    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, ...DO_CATALOGO },
+    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidadePedida: 3, quantidade: 3, precoCentavos: null, subtotalCentavos: null, mudancas: [], ...DO_CATALOGO },
+    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidadePedida: 2.5, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, mudancas: [], ...DO_CATALOGO },
   ],
 };
 

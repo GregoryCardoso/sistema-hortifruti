@@ -14,10 +14,48 @@ const COLUNAS = `
   t.quantos_itens, t.total, t.itens_sem_preco`;
 const TOTAIS = `
   cross join lateral (
-    select count(*) filter (where i.situacao <> 'recusado')::int as quantos_itens, coalesce(sum(${SUBTOTAL}), 0) as total,
+    select count(*) filter (where i.situacao = 'aguardando' or i.qtd_entregue > 0)::int as quantos_itens, coalesce(sum(${SUBTOTAL}), 0) as total,
            count(*) filter (where i.situacao = 'aguardando' or (i.qtd_entregue > 0 and i.preco_unitario is null))::int as itens_sem_preco
     from pedido_itens i where i.pedido_id = p.id
   ) t`;
+
+// Os itens do pedido `p`, em JSON, para ler com `lerItens`. Números em texto: dentro do JSON, numeric viraria número quebrado.
+// Do item recusado, a quantidade é a pedida: a entregue é sempre zero. Quem fez cada mudança só vai com `comAutor`, para o admin.
+const itensDoPedido = ({ comAutor = false } = {}) => `(
+  select json_agg(json_build_object(
+    'id', i.id, 'produtoUnidadeId', i.produto_unidade_id, 'nome', i.nome, 'unidade', i.unidade, 'conteudo', i.conteudo,
+    'aceitaFracao', u.aceita_fracao, 'quantidadePedida', i.qtd_pedida::text, 'quantidade', (case when i.situacao = 'recusado' then i.qtd_pedida else i.qtd_entregue end)::text,
+    'preco', i.preco_unitario::text, 'subtotal', (${SUBTOTAL})::text, 'situacao', i.situacao, 'nomeDigitado', i.nome_digitado, 'observacao', i.observacao,
+    'mudancas', (
+      select json_agg(json_build_object(
+        'qtdAntes', x.qtd_antes::text, 'qtdDepois', x.qtd_depois::text, 'precoAntes', x.preco_antes::text, 'precoDepois', x.preco_depois::text, 'motivo', x.motivo,
+        'em', x.editado_em${comAutor ? ", 'por', autor.nome" : ''}
+      ) order by x.editado_em, x.id)
+      from nota_edicoes x ${comAutor ? 'join perfis autor on autor.id = x.editado_por' : ''} where x.pedido_item_id = i.id
+    )) order by i.id)
+  from pedido_itens i
+  left join produto_unidades v on v.id = i.produto_unidade_id
+  join unidades u on u.id = coalesce(v.unidade_id, i.unidade_digitada_id)
+  where i.pedido_id = p.id
+)`;
+
+function lerItens(itens) {
+  return (itens ?? []).map(({ quantidadePedida, quantidade, preco, subtotal, mudancas: feitas, ...item }) => {
+    const mudancas = (feitas ?? []).map(({ qtdAntes, qtdDepois, precoAntes, precoDepois, em, ...mudanca }) => ({
+      ...mudanca, qtdAntes: Number(qtdAntes), qtdDepois: Number(qtdDepois), precoAntesCentavos: paraCentavos(precoAntes), precoDepoisCentavos: paraCentavos(precoDepois), em: new Date(em),
+    }));
+    return {
+      ...item,
+      quantidadePedida: Number(quantidadePedida),
+      quantidade: Number(quantidade),
+      precoCentavos: paraCentavos(preco),
+      subtotalCentavos: paraCentavos(subtotal),
+      motivoDaRecusa: item.situacao === 'recusado' ? (mudancas.at(-1)?.motivo ?? null) : null,
+      editado: mudancas.length > 0,
+      mudancas,
+    };
+  });
+}
 
 // Filtra pelo cliente mesmo com o RLS: logo depois de gravar, quem lê é o papel dono.
 async function listar(db, clienteId) {
@@ -38,24 +76,11 @@ async function listar(db, clienteId) {
   return rows.map((row) => mapRow(row, LINHA));
 }
 
-// Em uma consulta só, para tudo ser do mesmo instante. Números em texto: dentro do JSON, numeric viraria número quebrado.
-// Do item recusado, a quantidade é a pedida: a entregue é sempre zero.
+// Em uma consulta só, para tudo ser do mesmo instante. O motivo é o da nota: quem decide se o cliente o vê é o service.
 async function buscar(db, { id, clienteId }) {
   const { rows } = await db.query(
-    `select ${COLUNAS}, p.observacao, p.versao,
-            (
-              select json_agg(json_build_object(
-                'id', i.id, 'produtoUnidadeId', i.produto_unidade_id, 'nome', i.nome, 'unidade', i.unidade, 'conteudo', i.conteudo,
-                'aceitaFracao', u.aceita_fracao, 'quantidade', (case when i.situacao = 'recusado' then i.qtd_pedida else i.qtd_entregue end)::text, 'preco', i.preco_unitario::text, 'subtotal', (${SUBTOTAL})::text,
-                'situacao', i.situacao, 'nomeDigitado', i.nome_digitado, 'observacao', i.observacao,
-                'motivoDaRecusa', case when i.situacao = 'recusado' then (
-                  select x.motivo from nota_edicoes x where x.pedido_item_id = i.id order by x.editado_em desc, x.id limit 1
-                ) end) order by i.id)
-              from pedido_itens i
-              left join produto_unidades v on v.id = i.produto_unidade_id
-              join unidades u on u.id = coalesce(v.unidade_id, i.unidade_digitada_id)
-              where i.pedido_id = p.id
-            ) as itens,
+    `select ${COLUNAS}, p.observacao, p.versao, n.motivo_cancelamento,
+            ${itensDoPedido()} as itens,
             (
               select json_agg(json_build_object('id', o.id, 'criadoEm', o.criado_em) order by o.criado_em, o.id)
               from pedidos o where o.nota_id = n.id and o.id <> p.id and o.status = 'enviado' and n.status <> 'cancelada'
@@ -71,12 +96,7 @@ async function buscar(db, { id, clienteId }) {
   return (
     pedido && {
       ...pedido,
-      itens: (pedido.itens ?? []).map(({ quantidade, preco, subtotal, ...item }) => ({
-        ...item,
-        quantidade: Number(quantidade),
-        precoCentavos: paraCentavos(preco),
-        subtotalCentavos: paraCentavos(subtotal),
-      })),
+      itens: lerItens(pedido.itens),
       outrosPedidos: (pedido.outrosPedidos ?? []).map((outro) => ({ ...outro, criadoEm: new Date(outro.criadoEm) })),
     }
   );
@@ -155,12 +175,17 @@ async function alterar(db, { id, observacao }) {
 }
 
 // Deixa só os itens da lista, cada um com a quantidade dela. O que sai continua em `pedido_versoes`.
-// O recusado nunca sai nem muda: é ele que mostra o motivo ao cliente, e `nota_edicoes` aponta para ele.
+// O editado nunca sai: vem na lista com zero, e `qtd_pedida` guarda o que foi pedido (RN09). O recusado e o já removido nem mudam.
 async function trocarItens(db, pedidoId, itens) {
   const ids = itens.map((item) => item.id);
-  await db.query("delete from pedido_itens where pedido_id = $1 and id <> all($2::uuid[]) and situacao <> 'recusado'", [pedidoId, ids]);
   await db.query(
-    `update pedido_itens i set qtd_pedida = novo.quantidade, qtd_entregue = novo.quantidade
+    `delete from pedido_itens i where i.pedido_id = $1 and i.id <> all($2::uuid[]) and i.situacao <> 'recusado' and i.qtd_entregue > 0
+       and not exists (select 1 from nota_edicoes x where x.pedido_item_id = i.id)`,
+    [pedidoId, ids]
+  );
+  await db.query(
+    `update pedido_itens i set qtd_entregue = novo.quantidade,
+       qtd_pedida = case when exists (select 1 from nota_edicoes x where x.pedido_item_id = i.id) then i.qtd_pedida else novo.quantidade end
      from unnest($2::uuid[], $3::numeric[]) as novo(id, quantidade)
      where i.pedido_id = $1 and i.id = novo.id and i.situacao <> 'recusado' and i.qtd_entregue <> novo.quantidade`,
     [pedidoId, ids, itens.map((item) => item.quantidade)]
@@ -264,6 +289,10 @@ async function definirPreco(db, id, precoCentavos) {
   await db.query('update pedido_itens set preco_unitario = $2 where id = $1', [id, paraNumeric(precoCentavos)]);
 }
 
+async function editarItem(db, id, { quantidade, precoCentavos }) {
+  await db.query('update pedido_itens set qtd_entregue = $2, preco_unitario = $3 where id = $1', [id, quantidade, paraNumeric(precoCentavos)]);
+}
+
 async function cancelar(db, id) {
   await db.query("update pedidos set status = 'cancelado' where id = $1", [id]);
 }
@@ -274,6 +303,6 @@ async function temEnviado(db, notaId) {
 }
 
 module.exports = {
-  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, cancelar, contarSemPreco, criar, criarItens, definirPreco, guardarVersao, ligarItem, listar,
-  listarAguardando, listarAvulsosSemPreco, preencherPrecos, recusarItem, temEnviado, travar, travarNotasSemPreco, trocarItens,
+  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, cancelar, contarSemPreco, criar, criarItens, definirPreco, editarItem, guardarVersao,
+  itensDoPedido, lerItens, ligarItem, listar, listarAguardando, listarAvulsosSemPreco, preencherPrecos, recusarItem, temEnviado, travar, travarNotasSemPreco, trocarItens,
 };

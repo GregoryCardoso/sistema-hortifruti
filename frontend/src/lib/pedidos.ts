@@ -1,9 +1,9 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { LISTA, MUDA_COM_PRECO } from '@/lib/catalogo';
 import { reais } from '@/lib/dinheiro';
-import { subtotal } from '@/lib/quantidade';
+import { mostrarQuantidade, subtotal } from '@/lib/quantidade';
 import { buscarPedido, listarItensAguardando, listarPedidos, verOpcoesDeEntrega, verProximasEntregas, verUnidadesParaPedir } from '@/services/api';
-import type { ItemDoPedido, PedidoDaLista, Situacao } from '@/types/api';
+import type { ItemDoPedido, Mudanca, PedidoDaLista, Situacao } from '@/types/api';
 
 const PEDIDOS = ['pedidos'];
 const PROXIMAS_ENTREGAS = ['proximas-entregas'];
@@ -37,9 +37,24 @@ export const NOME_DA_SITUACAO: Record<Situacao, string> = {
   aberta: 'Enviado', confirmada: 'Confirmado', em_rota: 'Saiu para entrega', entregue: 'Entregue', cancelado: 'Cancelado',
 };
 
-// O item recusado não muda nem sai do pedido.
-export const mudaveis = (itens: ItemDoPedido[]) => itens.filter((item) => item.situacao !== 'recusado');
+// O item recusado e o removido não mudam nem saem do pedido.
+export const mudaveis = (itens: ItemDoPedido[]) => itens.filter((item) => item.situacao !== 'recusado' && item.quantidade > 0);
 export const temOQueAlterar = (itens: ItemDoPedido[]) => mudaveis(itens).length > 0;
+
+export const foiRemovido = ({ situacao, quantidade }: ItemDoPedido) => situacao !== 'recusado' && quantidade === 0;
+
+// "Motivo: Faltou na lavoura."
+export const textoDoMotivo = (motivo: string): string => `Motivo: ${motivo}${/[.!?…]$/.test(motivo) ? '' : '.'}`;
+
+// RN09: "De 10 para 5. Preço de R$ 75,00 para R$ 70,00. Motivo: Faltou na lavoura."
+export function textoDaMudanca({ qtdAntes, qtdDepois, precoAntesCentavos, precoDepoisCentavos, motivo }: Mudanca): string {
+  const partes: string[] = [];
+  if (qtdAntes !== qtdDepois) partes.push(`De ${mostrarQuantidade(qtdAntes)} para ${mostrarQuantidade(qtdDepois)}.`);
+  if (precoDepoisCentavos !== null && precoAntesCentavos !== precoDepoisCentavos) {
+    partes.push(precoAntesCentavos === null ? `Preço de ${reais(precoDepoisCentavos)}.` : `Preço de ${reais(precoAntesCentavos)} para ${reais(precoDepoisCentavos)}.`);
+  }
+  return [...partes, textoDoMotivo(motivo)].join(' ');
+}
 
 export const numeroDaNota = (numero: number): string => `Nota ${String(numero).padStart(4, '0')}`;
 export const quantosItens = (n: number): string => (n === 1 ? '1 item' : `${n} itens`);

@@ -19,6 +19,9 @@ import ItemComQuantidade from '../../ItemComQuantidade';
 import styles from '../Pedidos.module.css';
 import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
 
+// RN04. Quem recusa o aumento é a API.
+const JA_AJUSTADO = 'Já ajustado por nós. Dá para diminuir ou tirar.';
+
 function FormularioDoPedido({ pedido, verComoFicou }: { pedido: Pedido; verComoFicou: () => Promise<void> }) {
   const { enviando, erro, gravar } = useGravacao({ lista: verPedido(pedido.id), muda: MUDA_COM_PEDIDO });
   const recarga = useEnvio();
@@ -61,13 +64,14 @@ function FormularioDoPedido({ pedido, verComoFicou }: { pedido: Pedido; verComoF
         </h2>
         {itens.length === 0 && <p>Nenhum item.</p>}
         <Cartoes>
-          {itens.map(({ id, nome, unidade, conteudo, quantidade, precoCentavos, aceitaFracao, observacao: doItem }) => {
+          {itens.map(({ id, nome, unidade, conteudo, quantidade, precoCentavos, aceitaFracao, observacao: doItem, editado }) => {
             // A quantidade gravada é sempre aceita, também a quebrada em unidade que não aceita mais. Se mudar, a API confere.
             const jaQuebrada = !Number.isInteger(pedido.itens.find((item) => item.id === id)!.quantidade);
             return (
               <ItemComQuantidade
                 key={id}
                 {...{ nome, unidade, conteudo, quantidade }}
+                marcas={editado ? [JA_AJUSTADO] : []}
                 observacao={doItem}
                 preco={{ centavos: precoCentavos, aceitaFracao: aceitaFracao || jaQuebrada }}
                 onMudar={(nova) => mudar(id, nova)}

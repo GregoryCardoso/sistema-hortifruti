@@ -4,6 +4,7 @@ require('./setup');
 const { lerComo } = require('../src/config/transacao');
 const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
+const notaService = require('../src/services/notaService');
 const precoService = require('../src/services/precoService');
 const { criarBanco } = require('./bancoTemporario');
 
@@ -45,9 +46,15 @@ const DADOS = `
   insert into pedido_itens (pedido_id, nome_digitado, unidade_digitada_id, nome, unidade, qtd_pedida, qtd_entregue)
     select (select p.id from pedidos p where p.nota_id = n.id limit 1), 'caqui', u.id, 'caqui', u.nome, 2, 2 from notas n cross join (select id, nome from unidades where nome = 'Kg') u
     where n.status = 'aberta' and n.cliente_id in (select id from clientes order by nome limit 20);
+  -- um item em cada cinco foi ajustado pelo admin
+  insert into nota_edicoes (nota_id, pedido_item_id, qtd_antes, qtd_depois, preco_antes, preco_depois, motivo, editado_por, editado_em)
+    select p.nota_id, i.id, 2, 1, i.preco_unitario, i.preco_unitario, 'Faltou na lavoura', a.id, now()
+    from (select *, row_number() over (order by id) as n from pedido_itens where situacao = 'ok') i join pedidos p on p.id = i.pedido_id
+    cross join (select id from perfis where papel = 'admin') a where i.n % 5 = 0;
+  update pedido_itens i set qtd_entregue = 1 where exists (select 1 from nota_edicoes x where x.pedido_item_id = i.id);
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
-    select n.id, n.cliente_id, 200, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
-  insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 200, recebido_por from pagamentos;
+    select n.id, n.cliente_id, 100, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
+  insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 100, recebido_por from pagamentos;
 `;
 
 async function main() {
@@ -66,6 +73,7 @@ async function main() {
     const pessoa = async (telefone) => (await db.query('select id from perfis where telefone = $1', [telefone])).rows[0].id;
     const cliente = (await db.query("select id from clientes where nome = 'c1'")).rows[0].id;
     const pedido = (await db.query('select p.id from pedidos p join notas n on n.id = p.nota_id where n.cliente_id = $1 limit 1', [cliente])).rows[0].id;
+    const { rows: [{ nota }] } = await db.query('select nota_id as nota from pedidos where id = $1', [pedido]);
     // Preenche tudo de uma vez, no papel dono, e desfaz para a próxima medida.
     const admin = await pessoa('admin');
     const contexto = { pool, now: () => new Date() };
@@ -95,6 +103,9 @@ async function main() {
       ['um pedido do cliente', await pessoa('c1'), async (c) => [await pedidoModel.buscar(c, { id: pedido, clienteId: cliente })].filter(Boolean), 1],
       ['preços do dia, admin', admin, async () => (await precoService.listar(contexto, admin)).precos, 400],
       ['só desta vez sem preço, admin', admin, (c) => pedidoModel.listarAvulsosSemPreco(c), 20],
+      ['notas em andamento, admin', admin, async () => (await notaService.listar(contexto, admin, {})).notas, 100],
+      ['todas as notas, admin', admin, async () => (await notaService.listar(contexto, admin, { status: 'todas' })).notas, 100],
+      ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
     const informativas = [
       ['itens do dia, admin', await pessoa('admin'), `select i.* from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.data_entrega = ${HOJE}`, 800],

@@ -5,7 +5,7 @@ const { juntarNomes, porNome } = require('../lib/ordem');
 const { ehUuid } = require('../lib/uuid');
 const pedidoModel = require('../models/pedidoModel');
 const precoModel = require('../models/precoModel');
-const { guardarAntes, itemNaoEncontrado, itemResolvido, travarItemAberto } = require('./itemDaNota');
+const { guardarAntes, itemNaoEncontrado, itemResolvido, travarItem } = require('./itemDaNota');
 
 const MAXIMO_DE_LINHAS = 500;
 const VALOR_MAXIMO = 9_999_999;
@@ -85,7 +85,7 @@ async function definirDoItem({ pool, now }, usuarioId, itemId, { valorCentavos }
   if (!ehUuid(itemId)) throw itemNaoEncontrado();
   const agora = now();
   return escrever(pool, async (db) => {
-    const { pedido, item } = await travarItemAberto(db, itemId.toLowerCase());
+    const { pedido, item } = await travarItem(db, itemId.toLowerCase());
     if (item.situacao === 'aguardando') throw new ConflictError('ITEM_AGUARDANDO', 'Resolva este item em Hoje antes de pôr o preço.');
     if (item.situacao === 'recusado') throw itemResolvido();
     if (item.precoCentavos !== null) throw new ConflictError('ITEM_COM_PRECO', 'Este item já tem preço.');
@@ -100,4 +100,4 @@ async function definirDoItem({ pool, now }, usuarioId, itemId, { valorCentavos }
   });
 }
 
-module.exports = { definirDoItem, lancar, listar };
+module.exports = { conferirValor, definirDoItem, lancar, listar };

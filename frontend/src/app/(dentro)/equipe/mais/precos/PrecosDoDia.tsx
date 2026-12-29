@@ -7,7 +7,7 @@ import Confirmacao from '@/components/Confirmacao';
 import Consulta from '@/components/Consulta';
 import Campo from '@/components/ui/Campo';
 import { combina } from '@/lib/busca';
-import { usePrecos } from '@/lib/catalogo';
+import { NOTAS, usePrecos } from '@/lib/catalogo';
 import { diaDaSemana, diaEHora } from '@/lib/datas';
 import { lerPreco, mostrarPreco, reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
@@ -65,8 +65,8 @@ type PropsDoSalvar = {
 
 // O botão e a pergunta. Recomeça a cada resposta que fecha a pergunta: o envio que deu certo fica ocupado até a tela trocar, e aqui ela não troca.
 function Salvar({ linhas, conferir, buscar, esquecer, aoSalvar, aoMudar }: PropsDoSalvar) {
-  // Quem busca a lista de novo é a própria ação, para a pergunta só fechar com os preços novos na tela.
-  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PRECOS, muda: [] });
+  // Quem busca a lista de novo é a própria ação, para a pergunta só fechar com os preços novos na tela. O preço entra nas notas abertas.
+  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PRECOS, muda: [NOTAS] });
   const recusado = useRef<{ enviados: PrecoNovo[]; agora: PrecoDoDia[] } | null>(null);
   const novos = linhas.filter((linha) => linha.novo);
   const enviados = novos.map((linha) => linha.novo as PrecoNovo);

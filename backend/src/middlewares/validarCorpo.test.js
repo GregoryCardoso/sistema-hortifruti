@@ -1,4 +1,4 @@
-const { validarCorpo } = require('./validarCorpo');
+const { validarConsulta, validarCorpo } = require('./validarCorpo');
 
 const passar = (validar, body) => {
   const next = jest.fn();
@@ -47,4 +47,27 @@ test('quantidade: número maior que zero, com até 3 casas e dentro do máximo',
   const validar = validarCorpo(['q'], { tipos: { q: 'quantidade' } });
   for (const q of [1, 0.125, 2.5, 0.001, 1.005, 99999.999]) passar(validar, { q });
   for (const q of [0, -1, 1.2345, 0.0001, 100000, '2', null, true, [1], JSON.parse('1e999'), NaN]) expect([q, erroDe(validar, { q })]).toEqual([q, [400, 'CAMPO_INVALIDO', 'q']]);
+});
+
+test('quantidade com zero, para remover', () => {
+  const validar = validarCorpo(['q'], { tipos: { q: 'quantidadeOuZero' } });
+  for (const q of [0, 0.125, 3]) passar(validar, { q });
+  for (const q of [-1, 0.0001, '0', null, NaN, 1e9]) expect(erroDe(validar, { q })).toEqual([400, 'CAMPO_INVALIDO', 'q']);
+  expect(erroDe(validarCorpo(['q'], { tipos: { q: 'quantidade' } }), { q: 0 })).toEqual([400, 'CAMPO_INVALIDO', 'q']);
+});
+
+test('filtros do endereço: opcionais, em texto e sem repetir', () => {
+  const erro = (query) => {
+    try {
+      validarConsulta(['data'])({ query }, {}, () => {});
+    } catch ({ code, field }) {
+      return [code, field];
+    }
+    return null;
+  };
+  expect(erro({})).toBe(null);
+  expect(erro({ data: '2026-12-28' })).toBe(null);
+  expect(erro({ data: ['a', 'b'] })).toEqual(['CAMPO_INVALIDO', 'data']);
+  expect(erro({ data: { a: 'b' } })).toEqual(['CAMPO_INVALIDO', 'data']);
+  expect(erro({ x: '1' })).toEqual(['CAMPO_DESCONHECIDO', undefined]);
 });

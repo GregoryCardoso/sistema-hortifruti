@@ -585,8 +585,8 @@ describe('quem pode', () => {
     };
     respostas.forEach((r) => andar(r.body));
     expect([...campos].sort()).toEqual([
-      'aceitaFracao', 'alterarAte', 'code', 'conteudo', 'criadoEm', 'data', 'dataEntrega', 'datas', 'descricao', 'endereco', 'enderecos', 'error', 'field', 'id', 'itens', 'itensSemPreco', 'message',
-      'motivoDaRecusa', 'nome', 'nomeDigitado', 'notaNumero', 'observacao', 'outrosPedidos', 'pedido', 'pedidos', 'pedirAte', 'podeAlterar', 'precoCentavos', 'produtoUnidadeId', 'quantidade', 'quantosItens', 'referencia', 'repetido',
+      'aceitaFracao', 'alterarAte', 'code', 'conteudo', 'criadoEm', 'data', 'dataEntrega', 'datas', 'descricao', 'editado', 'endereco', 'enderecos', 'error', 'field', 'id', 'itens', 'itensSemPreco', 'message',
+      'motivoCancelamento', 'motivoDaRecusa', 'mudancas', 'nome', 'nomeDigitado', 'notaNumero', 'observacao', 'outrosPedidos', 'pedido', 'pedidos', 'pedirAte', 'podeAlterar', 'precoCentavos', 'produtoUnidadeId', 'quantidade', 'quantidadePedida', 'quantosItens', 'referencia', 'repetido',
       'situacao', 'subtotalCentavos', 'success', 'totalCentavos', 'unidade', 'versao',
     ]);
     for (const r of respostas) {

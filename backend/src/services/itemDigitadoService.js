@@ -8,7 +8,7 @@ const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
 const precoModel = require('../models/precoModel');
 const produtoModel = require('../models/produtoModel');
-const { guardarAntes, itemNaoEncontrado, itemResolvido, travarItemAberto } = require('./itemDaNota');
+const { guardarAntes, itemNaoEncontrado, itemResolvido, travarItem } = require('./itemDaNota');
 const { comNomeUnico } = require('./nomeRepetido');
 const { inserir, limparNome, naoEncontrado: produtoNaoEncontrado } = require('./produtoService');
 const { pedidoMudou } = require('./versaoDoPedido');
@@ -34,8 +34,8 @@ async function acharProduto(db, { produtoId, unidadeId, unidade }) {
   return produtoUnidadeId;
 }
 
-async function travarItem(db, { id, versao }) {
-  const achado = await travarItemAberto(db, id);
+async function travarAguardando(db, { id, versao }) {
+  const achado = await travarItem(db, id);
   if (achado.item.situacao !== 'aguardando') throw itemResolvido();
   if (achado.pedido.versao !== versao) throw pedidoMudou();
   return achado;
@@ -51,7 +51,7 @@ async function resolverItem({ pool, now }, usuarioId, itemId, versao, gravar) {
     await precoModel.travarParaLer(db);
     // Lida depois da trava: quem esperou um lançamento grava o preço que acabou de entrar (RN22).
     const horaDoPreco = now();
-    const { pedido, ...achado } = await travarItem(db, { id, versao });
+    const { pedido, ...achado } = await travarAguardando(db, { id, versao });
     await gravar(db, { ...achado, agora, horaDoPreco });
     await guardarAntes(db, { pedido, usuarioId, agora });
     const { itens } = await pedidoModel.buscar(db, { id: pedido.id, clienteId: achado.clienteId });
