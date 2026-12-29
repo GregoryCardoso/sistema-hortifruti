@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
-  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinkGerado, NotaDoAdmin, NotasAchadas, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, Painel, Pedido, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -256,6 +256,14 @@ export async function editarItemDaNota(itemId: string, dados: EdicaoDoItem): Pro
   return (await request<{ nota: NotaDoAdmin }>(`/notas/itens/${encodeURIComponent(itemId)}`, { method: 'PUT', body: dados })).nota;
 }
 
+export async function alterarPedidoDaNota(pedidoId: string, dados: { versao: number; observacao: string }): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(`/notas/pedidos/${encodeURIComponent(pedidoId)}`, { method: 'PUT', body: dados })).nota;
+}
+
+export async function cancelarPedidoDaNota(pedidoId: string, dados: { versao: number; motivo: string }): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(`/notas/pedidos/${encodeURIComponent(pedidoId)}/cancelar`, { method: 'POST', body: dados })).nota;
+}
+
 export async function confirmarNota(id: string, marca: string): Promise<NotaDoAdmin> {
   return (await request<{ nota: NotaDoAdmin }>(`${daNota(id)}/confirmar`, { method: 'POST', body: { marca } })).nota;
 }
@@ -266,6 +274,15 @@ export async function reabrirNota(id: string): Promise<NotaDoAdmin> {
 
 export async function cancelarNota(id: string, dados: { marca: string; motivo: string }): Promise<NotaDoAdmin> {
   return (await request<{ nota: NotaDoAdmin }>(`${daNota(id)}/cancelar`, { method: 'POST', body: dados })).nota;
+}
+
+// Sem data, o servidor usa hoje.
+export function verPainel(data: string, signal?: AbortSignal): Promise<Painel> {
+  return request<Painel>(data ? `/painel?${new URLSearchParams({ data })}` : '/painel', { signal });
+}
+
+export async function buscarNotaDoDia(id: string, signal?: AbortSignal): Promise<NotaDoDia> {
+  return (await request<{ nota: NotaDoDia }>(`/painel/notas/${encodeURIComponent(id)}`, { signal })).nota;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

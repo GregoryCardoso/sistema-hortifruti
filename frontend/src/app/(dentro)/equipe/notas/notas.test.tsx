@@ -9,6 +9,7 @@ import type { EdicaoDoItem, ItemDoPedido, NotaDaLista, NotaDoAdmin } from '@/typ
 import CancelarNota from './cancelar/CancelarNota';
 import EditarItem from './item/EditarItem';
 import ListaDeNotas from './ListaDeNotas';
+import MudarPedido from './pedido/MudarPedido';
 import VerNota from './ver/VerNota';
 
 const router = { replace: vi.fn(), push: vi.fn() };
@@ -27,7 +28,7 @@ const EM = '2026-12-27T18:00:00.000Z';
 const CRIADA: NotaDoAdmin['historico'][number] = { antes: null, depois: 'aberta', pedidoId: null, motivo: null, automatico: false, por: 'Ana', em: EM };
 // Como no servidor: total, pendências e "sem itens" saem dos itens dos pedidos que valem.
 function notaCom(itens: ItemDoPedido[], dados: Partial<NotaDoAdmin> = {}): NotaDoAdmin {
-  const pedidos = dados.pedidos ?? [{ id: 'p1', criadoEm: EM, criadoPor: 'Ana', status: 'enviado' as const, observacao: null, itens }];
+  const pedidos = dados.pedidos ?? [{ id: 'p1', criadoEm: EM, criadoPor: 'Ana', versao: 1, status: 'enviado' as const, observacao: null, itens }];
   const valem = pedidos.filter((p) => p.status === 'enviado').flatMap((p) => p.itens).filter((i) => i.situacao !== 'recusado' && i.quantidade > 0);
   return {
     id: 'n1', numero: 152, cliente: 'Mercado do João', endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'aberta', totalCentavos: valem.reduce((soma, i) => soma + (i.subtotalCentavos ?? 0), 0),
@@ -150,7 +151,7 @@ test('nota: pedidos, itens em cada situação, mudanças com autor, total e hist
   });
   const removido = { ...COUVE, quantidade: 0, editado: true };
   const recusado = { ...GILO, id: 'i4', nome: 'Caqui', nomeDigitado: 'Caqui', situacao: 'recusado' as const, motivoDaRecusa: 'Não achamos' };
-  const enviado = { id: 'p1', criadoEm: EM, criadoPor: 'Ana', status: 'enviado' as const, observacao: 'cedo', itens: [editado, removido, GILO, recusado] };
+  const enviado = { id: 'p1', criadoEm: EM, criadoPor: 'Ana', versao: 1, status: 'enviado' as const, observacao: 'cedo', itens: [editado, removido, GILO, recusado] };
   nota = notaCom([], {
     pedidos: [enviado, { ...enviado, id: 'p2', status: 'cancelado', observacao: null, itens: [COUVE] }],
     historico: [
@@ -166,6 +167,9 @@ test('nota: pedidos, itens em cada situação, mudanças com autor, total e hist
     'giloCaixa: 2Aguardando confirmaçãoResolver item', 'CaquiCaixa: 2Não atendidoMotivo: Não achamos.',
   ]);
   expect(linhas(segundo)).toEqual(['CouveMolho: 3Sem preço']);
+  // Só o pedido que vale.
+  expect(within(primeiro).getByRole('link', { name: 'Mudar pedido de 27/12, 15:00, por Ana' })).toHaveAttribute('href', expect.stringMatching(/\/equipe\/notas\/pedido\/?\?nota=n1&id=p1/));
+  expect(within(segundo).queryByRole('link')).toBeNull();
   expect(segundo).toHaveTextContent('Cancelado');
   expect(screen.getByRole('link', { name: 'Editar item: Tomate, Caixa' })).toHaveAttribute('href', expect.stringMatching(/\/equipe\/notas\/item\/?\?nota=n1&id=i1/));
   expect(screen.getByRole('link', { name: 'Resolver item: gilo, Caixa' })).toHaveAttribute('href', expect.stringContaining('/equipe/hoje/item'));
@@ -175,15 +179,15 @@ test('nota: pedidos, itens em cada situação, mudanças com autor, total e hist
 });
 
 test('nota: cada status só tem as suas ações', async () => {
+  const [EDITAR, MUDAR] = ['Editar item: Tomate, Caixa', 'Mudar pedido de 27/12, 15:00, por Ana'];
   const acoes = async (dados: Partial<NotaDoAdmin>, itens = [itemDe({})]) => {
     cleanup();
     nota = notaCom(itens, dados);
     await abrirNota();
-    return ['Confirmar nota', 'Reabrir nota'].filter((name) => screen.queryByRole('button', { name })).concat(['Cancelar nota', 'Editar item: Tomate, Caixa'].filter((name) => screen.queryByRole('link', { name })));
+    return ['Confirmar nota', 'Reabrir nota'].filter((name) => screen.queryByRole('button', { name })).concat(['Cancelar nota', EDITAR, MUDAR].filter((name) => screen.queryByRole('link', { name })));
   };
-  const EDITAR = 'Editar item: Tomate, Caixa';
-  expect(await acoes({})).toEqual(['Confirmar nota', 'Cancelar nota', EDITAR]);
-  expect(await acoes({}, [itemDe({ quantidade: 0 })])).toEqual(['Cancelar nota', EDITAR]);
+  expect(await acoes({})).toEqual(['Confirmar nota', 'Cancelar nota', EDITAR, MUDAR]);
+  expect(await acoes({}, [itemDe({ quantidade: 0 })])).toEqual(['Cancelar nota', EDITAR, MUDAR]);
   expect(texto()).toContain('Nenhum item para entregar. Se for o caso, cancele a nota.');
   expect(await acoes({ status: 'confirmada' })).toEqual(['Reabrir nota', 'Cancelar nota', EDITAR]);
   expect(await acoes({ status: 'em_rota' })).toEqual(['Cancelar nota', EDITAR]);
@@ -241,10 +245,11 @@ test('reabrir fica na nota, avisa, põe o foco no título e já deixa confirmar 
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/notas/'));
 });
 
-test('nota que não existe mostra a saída nas três telas', async () => {
+test('nota que não existe mostra a saída nas quatro telas', async () => {
   api['GET /api/notas/n1'] = () => recusa(404, 'NOTA_NAO_ENCONTRADA', 'Nota não encontrada.');
   for (const [tela, endereco] of [
     [<VerNota key="1" />, 'ver/?id=n1'], [<VerNota key="2" />, 'ver/'], [<EditarItem key="3" />, 'item/?nota=n1&id=i1'], [<EditarItem key="4" />, 'item/?nota=n1'], [<CancelarNota key="5" />, 'cancelar/?nota=n1'], [<CancelarNota key="6" />, 'cancelar/'],
+    [<MudarPedido key="7" />, 'pedido/?nota=n1&id=p1'], [<MudarPedido key="8" />, 'pedido/?nota=n1'],
   ] as const) {
     abrir(tela, `/equipe/notas/${endereco}`);
     expect(await screen.findByText('Nota não encontrada.')).toBeInTheDocument();
@@ -374,4 +379,110 @@ test('cancelar: motivo obrigatório, nota que mudou guarda o motivo, e volta par
   cancelar();
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/notas/ver/?id=n1'));
   expect(enviados().slice(1)).toEqual(['m1', 'm2'].map((marca) => ['/api/notas/n1/cancelar', { marca, motivo: 'Faltou mercadoria' }]));
+});
+
+const abrirPedido = async () => {
+  abrir(<MudarPedido />, '/equipe/notas/pedido/?nota=n1&id=p1');
+  return screen.findByLabelText('Observação (opcional)');
+};
+
+test('mudar pedido: abre com a observação de agora, salva uma vez com a versão vista e volta para a nota', async () => {
+  nota.pedidos[0] = { ...nota.pedidos[0], versao: 3, observacao: 'cedo' };
+  api['PUT /api/notas/pedidos/p1'] = () => ok({ nota });
+  const campo = await abrirPedido();
+  expect(campo).toHaveValue('cedo');
+  expect(texto()).toBe('Mercado do JoãoNota 0152Pedido de 27/12, 15:00, por AnaObservação (opcional)SalvarCancelar pedidoMotivoO cliente vai ver este texto.Cancelar pedidoCancelar este pedido?É o único pedido: a nota também será cancelada. Não dá para desfazer.Sim, cancelarVoltar');
+  mudar(campo, 'Entregar nos fundos');
+  fireEvent.click(botao('Salvar'));
+  fireEvent.click(botao('Salvar'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/notas/ver/?id=n1'));
+  expect(enviados('PUT')).toEqual([['/api/notas/pedidos/p1', { versao: 3, observacao: 'Entregar nos fundos' }]]);
+});
+
+test('mudar pedido: em erro o digitado fica; "Ver como ficou" traz o que outra pessoa salvou e a versão nova', async () => {
+  const campo = await abrirPedido();
+  mudar(campo, 'nova');
+  api['PUT /api/notas/pedidos/p1'] = semRede;
+  fireEvent.click(botao('Salvar'));
+  await screen.findByRole('alert');
+  expect(campo).toHaveValue('nova');
+  api['PUT /api/notas/pedidos/p1'] = () => recusa(400, 'TEXTO_LONGO', 'Use no máximo 200 caracteres.', 'observacao');
+  fireEvent.click(botao('Salvar'));
+  await waitFor(() => expect(campo).toHaveAccessibleDescription('Use no máximo 200 caracteres.'));
+  await waitFor(() => expect(campo).toHaveFocus());
+  api['PUT /api/notas/pedidos/p1'] = () => recusa(409, 'PEDIDO_MUDOU', 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.');
+  fireEvent.click(botao('Salvar'));
+  nota = { ...nota, pedidos: [{ ...nota.pedidos[0], versao: 2, observacao: 'de outra pessoa' }] };
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver como ficou' }));
+  await waitFor(() => expect(screen.getByLabelText('Observação (opcional)')).toHaveValue('de outra pessoa'));
+  api['PUT /api/notas/pedidos/p1'] = () => ok({ nota });
+  fireEvent.click(botao('Salvar'));
+  await waitFor(() => expect(enviados('PUT').at(-1)).toEqual(['/api/notas/pedidos/p1', { versao: 2, observacao: 'de outra pessoa' }]));
+});
+
+const motivoDoPedido = () => screen.getByLabelText('Motivo');
+const abrirPergunta = () => {
+  fireEvent.click(botao('Cancelar pedido'));
+  return screen.getByRole('dialog', { name: 'Cancelar este pedido?' });
+};
+
+test('cancelar pedido: sem motivo não pergunta; com motivo, cancela uma vez com a versão vista e volta para a nota', async () => {
+  nota.pedidos = [{ ...nota.pedidos[0], versao: 3 }, { ...nota.pedidos[0], id: 'p2' }, { ...nota.pedidos[0], id: 'p3', status: 'cancelado' }];
+  api['POST /api/notas/pedidos/p1/cancelar'] = () => ok({ nota });
+  await abrirPedido();
+  mudar(motivoDoPedido(), '  ');
+  fireEvent.click(botao('Cancelar pedido'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(motivoDoPedido()).toHaveFocus());
+  expect(motivoDoPedido()).toHaveAccessibleDescription('Preencha este campo. O cliente vai ver este texto.');
+  mudar(motivoDoPedido(), 'Acabou');
+  expect(motivoDoPedido()).toHaveAccessibleDescription('O cliente vai ver este texto.');
+  // Enter no motivo não salva a observação.
+  expect(motivoDoPedido().closest('form')).toBeNull();
+  expect(abrirPergunta()).toHaveAccessibleDescription('Os outros pedidos desta nota continuam. Não dá para desfazer.');
+  expect(enviados()).toEqual([]);
+  fireEvent.click(botao('Sim, cancelar'));
+  fireEvent.click(botao('Sim, cancelar'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/notas/ver/?id=n1'));
+  expect(enviados()).toEqual([['/api/notas/pedidos/p1/cancelar', { versao: 3, motivo: 'Acabou' }]]);
+  expect(enviados('PUT')).toEqual([]);
+});
+
+test('cancelar pedido: em erro o motivo fica; a volta ao app não troca o que o admin viu, e só "Ver como ficou" traz a versão nova', async () => {
+  await abrirPedido();
+  mudar(motivoDoPedido(), 'Acabou');
+  api['POST /api/notas/pedidos/p1/cancelar'] = semRede;
+  let pergunta = abrirPergunta();
+  fireEvent.click(botao('Sim, cancelar'));
+  await within(pergunta).findByRole('alert');
+  expect(motivoDoPedido()).toHaveValue('Acabou');
+  expect(screen.queryByRole('button', { name: 'Ver como ficou' })).toBeNull();
+  // Outra pessoa mudou o pedido e entrou outro na nota, com a pergunta aberta.
+  nota = { ...nota, pedidos: [{ ...nota.pedidos[0], versao: 2, observacao: 'nova' }, { ...nota.pedidos[0], id: 'p2' }] };
+  fireEvent(window, new Event('visibilitychange'));
+  api['POST /api/notas/pedidos/p1/cancelar'] = ({ versao }: { versao: number }) => (versao === 2 ? ok({ nota }) : recusa(409, 'PEDIDO_MUDOU', 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.'));
+  await waitFor(() => expect(botao('Sim, cancelar')).toBeEnabled());
+  fireEvent.click(botao('Sim, cancelar'));
+  expect(await within(pergunta).findByText(/^Este pedido mudou depois que você abriu/)).toBeInTheDocument();
+  expect(pergunta).toHaveAccessibleDescription(/^É o único pedido/);
+  fireEvent.click(within(pergunta).getByRole('button', { name: 'Voltar' }));
+  fireEvent.click(botao('Ver como ficou'));
+  await waitFor(() => expect(screen.getByLabelText('Observação (opcional)')).toHaveValue('nova'));
+  expect(motivoDoPedido()).toHaveValue('Acabou');
+  pergunta = abrirPergunta();
+  expect(pergunta).toHaveAccessibleDescription(/^Os outros pedidos desta nota continuam/);
+  fireEvent.click(botao('Sim, cancelar'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/notas/ver/?id=n1'));
+  expect(enviados().map(([, corpo]) => corpo)).toEqual([1, 1, 2].map((versao) => ({ versao, motivo: 'Acabou' })));
+});
+
+test('mudar pedido: nota que não está aberta, pedido cancelado ou de outra nota mostra a saída', async () => {
+  const [enviado] = nota.pedidos;
+  for (const dados of [{ status: 'confirmada' as const }, { status: 'cancelada' as const }, { pedidos: [{ ...enviado, status: 'cancelado' as const }] }, { pedidos: [{ ...enviado, id: 'p9' }] }]) {
+    nota = notaCom([itemDe({})], dados);
+    abrir(<MudarPedido />, '/equipe/notas/pedido/?nota=n1&id=p1');
+    expect(await screen.findByText('Este pedido não pode ser mudado.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver nota' })).toHaveAttribute('href', expect.stringContaining('id=n1'));
+    cleanup();
+  }
 });

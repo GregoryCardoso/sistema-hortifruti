@@ -41,6 +41,14 @@ async function criarBanco({ migrar = true } = {}) {
   return { pool, nome, apagar };
 }
 
+// O RLS de `notas` usa o relógio do banco, que nenhum teste controla. Troca só o `now()` dele por um instante fixo: o resto da regra continua o da migração.
+async function pararRelogioDoRls(pool, instante) {
+  const { rows } = await pool.query("select qual from pg_policies where schemaname = 'public' and tablename = 'notas' and policyname = 'ler'");
+  const RELOGIO = /now\(\)|'[^']+'::timestamp with time zone/g;
+  if (!RELOGIO.test(rows[0].qual)) throw new Error('A política de notas não usa mais now().');
+  await pool.query(`alter policy ler on notas using (${rows[0].qual.replace(RELOGIO, `'${new Date(instante).toISOString()}'::timestamptz`)})`);
+}
+
 // Sobras de execução interrompida. Os recentes podem ser de outra execução em andamento.
 async function apagarEsquecidos() {
   await comoAdmin(async (client) => {
@@ -52,4 +60,4 @@ async function apagarEsquecidos() {
   });
 }
 
-module.exports = { criarBanco, apagarBanco, apagarEsquecidos };
+module.exports = { criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };

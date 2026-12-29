@@ -13,6 +13,8 @@ const router = Router();
 router.get('/', exigirPapel('admin'), validarConsulta(['status', 'data', 'clienteId', 'numero']), controller.listar);
 router.get('/:id', exigirPapel('admin'), controller.buscar);
 router.put('/itens/:id', exigirPapel('admin'), validarCorpo(['quantidade', 'quantidadeVista', 'motivo'], EDICAO), controller.editarItem);
+router.put('/pedidos/:id', exigirPapel('admin'), validarCorpo(['versao'], { opcionais: ['observacao'], tipos: { versao: 'inteiro' } }), controller.alterarPedido);
+router.post('/pedidos/:id/cancelar', exigirPapel('admin'), validarCorpo(['versao', 'motivo'], { tipos: { versao: 'inteiro' } }), controller.cancelarPedido);
 router.post('/:id/confirmar', exigirPapel('admin'), validarCorpo(['marca']), controller.confirmar);
 router.post('/:id/reabrir', exigirPapel('admin'), validarCorpo([]), controller.reabrir);
 router.post('/:id/cancelar', exigirPapel('admin'), validarCorpo(['marca', 'motivo']), controller.cancelar);

@@ -1,4 +1,4 @@
-// A nota para o admin: achar, corrigir item com motivo, confirmar, reabrir e cancelar (RN07 a RN10, RN16 e seção 4).
+// A nota para o admin: achar, corrigir item com motivo, mudar a observação de um pedido ou cancelá-lo, confirmar, reabrir e cancelar (RN04, RN07 a RN10, RN16 e seção 4).
 const { createHash } = require('crypto');
 const { ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
 const { escrever, lerComo } = require('../config/transacao');
@@ -9,9 +9,11 @@ const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
-const { guardarAntes, itemNaoEncontrado, travarItem } = require('./itemDaNota');
+const { cancelarTravado } = require('./cancelamentoDoPedido');
+const { guardarAntes, itemNaoEncontrado, travarItem, travarPedido } = require('./itemDaNota');
 const { conferirValor } = require('./precoService');
 const { conferirQuantidades } = require('./quantidade');
+const { pedidoMudou } = require('./versaoDoPedido');
 
 const MAXIMO_DE_NOTAS = 100;
 const NOME_DO_STATUS = { aberta: 'aberta', confirmada: 'confirmada', em_rota: 'em rota', entregue: 'entregue', cancelada: 'cancelada' };
@@ -21,6 +23,7 @@ const GRUPOS = { andamento: EM_ANDAMENTO, todas: null };
 const PODE_EDITAR = [...EM_ANDAMENTO, 'entregue'];
 
 const naoEncontrada = () => new NotFoundError('NOTA_NAO_ENCONTRADA', 'Nota não encontrada.');
+const pedidoNaoEncontrado = () => new NotFoundError('PEDIDO_NAO_ENCONTRADO', 'Pedido não encontrado.');
 const invalido = (field) => new ValidationError('CAMPO_INVALIDO', 'Os dados enviados estão com erro.', { field });
 const semItens = () => new ConflictError('NOTA_SEM_ITENS', 'A nota não tem nenhum item para entregar. Se for o caso, cancele a nota.');
 const limparMotivo = (motivo) => limparTexto(motivo, { field: 'motivo', maximo: 200 });
@@ -39,16 +42,22 @@ function marcaDe({ pedidos }) {
   return createHash('sha256').update(JSON.stringify(visto)).digest('hex');
 }
 
-function paraTela(nota) {
-  const { id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, historico } = nota;
+// O que a equipe inteira vê: sem autores, histórico nem `marca`.
+function paraEquipe(nota) {
+  const { id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento } = nota;
   return {
-    id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, historico,
-    marca: marcaDe(nota),
+    id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento,
     semItens: estaSemItens(nota),
     pedidos: nota.pedidos.map((pedido) => ({
-      id: pedido.id, criadoEm: pedido.criadoEm, criadoPor: pedido.criadoPor, status: pedido.status, observacao: pedido.observacao, itens: [...pedido.itens].sort(porNomeEUnidade),
+      id: pedido.id, criadoEm: pedido.criadoEm, status: pedido.status, observacao: pedido.observacao, itens: [...pedido.itens].sort(porNomeEUnidade),
     })),
   };
+}
+
+function paraTela(nota) {
+  const daEquipe = paraEquipe(nota);
+  const pedidos = daEquipe.pedidos.map((pedido, i) => ({ ...pedido, criadoPor: nota.pedidos[i].criadoPor, versao: nota.pedidos[i].versao }));
+  return { ...daEquipe, pedidos, historico: nota.historico, marca: marcaDe(nota) };
 }
 
 function limparFiltros(digitados) {
@@ -127,6 +136,49 @@ async function editarItem({ pool, now }, usuarioId, itemId, corpo) {
   });
 }
 
+// O pedido de qualquer cliente, com a nota e ele travados.
+async function travarPeloId(db, id) {
+  const onde = await pedidoModel.buscarOnde(db, id);
+  if (!onde) throw pedidoNaoEncontrado();
+  return { notaId: onde.notaId, pedido: await travarPedido(db, onde) };
+}
+
+function conferirSePodeMudar(pedido, versao) {
+  if (pedido.status === 'cancelado') throw new ConflictError('PEDIDO_FECHADO', 'Este pedido já foi cancelado.');
+  if (pedido.notaStatus !== 'aberta') {
+    throw new ConflictError('PEDIDO_FECHADO', 'Só dá para mudar pedido de nota aberta. Se ela estiver confirmada, reabra antes.');
+  }
+  if (pedido.versao !== versao) throw pedidoMudou();
+}
+
+// RN04: o admin muda a observação sem horário limite, também com o cliente desativado. Quantidade é em `editarItem`, com motivo (RN08).
+async function alterarPedido({ pool, now }, usuarioId, id, { versao, observacao: digitada }) {
+  // Sem o campo, a observação fica como está. Texto vazio apaga.
+  const nova = digitada === undefined ? undefined : limparTexto(digitada, { field: 'observacao', maximo: 200, opcional: true });
+  if (!ehUuid(id)) throw pedidoNaoEncontrado();
+  return escrever(pool, async (db) => {
+    const { notaId, pedido } = await travarPeloId(db, id);
+    conferirSePodeMudar(pedido, versao);
+    const observacao = nova === undefined ? pedido.observacao : nova;
+    if (observacao !== pedido.observacao) await guardarAntes(db, { pedido, observacao, usuarioId, agora: now() });
+    return paraTela(await notaModel.buscar(db, notaId));
+  });
+}
+
+// RN04: sem horário limite. O cliente vê o motivo. Repetir devolve a nota sem gravar, com qualquer versão.
+async function cancelarPedido({ pool, now }, usuarioId, id, { versao, motivo: digitado }) {
+  const motivo = limparMotivo(digitado);
+  if (!ehUuid(id)) throw pedidoNaoEncontrado();
+  return escrever(pool, async (db) => {
+    const { notaId, pedido } = await travarPeloId(db, id);
+    if (pedido.status !== 'cancelado') {
+      conferirSePodeMudar(pedido, versao);
+      await cancelarTravado(db, { id: pedido.id, notaId, motivo, usuarioId, agora: now() });
+    }
+    return paraTela(await notaModel.buscar(db, notaId));
+  });
+}
+
 // Trava a nota e só então lê: quem esperou decide pelo que vale agora. Já no status pedido, devolve a nota sem gravar nada.
 async function mudarStatus({ pool, now }, id, { para, de, gravar }) {
   if (!ehUuid(id)) throw naoEncontrada();
@@ -200,4 +252,4 @@ async function cancelar(contexto, usuarioId, id, { marca, motivo: digitado }) {
   });
 }
 
-module.exports = { buscar, cancelar, confirmar, editarItem, listar, reabrir, reabrirTravada };
+module.exports = { alterarPedido, buscar, cancelar, cancelarPedido, confirmar, editarItem, invalido, listar, naoEncontrada, paraEquipe, reabrir, reabrirTravada };

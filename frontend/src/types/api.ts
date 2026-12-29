@@ -103,7 +103,7 @@ export type Pedido = PedidoDaLista & {
   // RN04, calculado no servidor. `alterarAte` é o instante em que o horário acaba.
   podeAlterar: boolean;
   alterarAte: string;
-  // Só quando o admin cancelou a nota com o pedido dentro.
+  // Só quando o admin cancelou o pedido, ou a nota com ele dentro.
   motivoCancelamento: string | null;
 };
 // `versao` é a que estava na tela. Item que não vem é tirado do pedido.
@@ -133,9 +133,15 @@ export type PassoDaNota = {
   por: string;
   em: string;
 };
-export type PedidoDaNota = { id: string; criadoEm: string; criadoPor: string; status: 'enviado' | 'cancelado'; observacao: string | null; itens: ItemDoPedido[] };
-// `marca` muda com qualquer item ou preço: volta para a API ao confirmar e ao cancelar. `semItens`: nada para entregar.
-export type NotaDoAdmin = NotaDaLista & { marca: string; motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDaNota[]; historico: PassoDaNota[] };
+export type PedidoDoDia = { id: string; criadoEm: string; status: 'enviado' | 'cancelado'; observacao: string | null; itens: ItemDoPedido[] };
+// A nota para o funcionário: sem quem pediu ou mudou, e sem histórico. `semItens`: nada para entregar.
+export type NotaDoDia = NotaDaLista & { motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDoDia[] };
+// As datas são do servidor. `atrasadas` só vem com o painel de hoje, e `itensSemPreco`, de todas as datas, só para o admin.
+export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[]; itensSemPreco?: number };
+// `versao` volta para a API ao mudar o pedido.
+export type PedidoDaNota = PedidoDoDia & { criadoPor: string; versao: number };
+// `marca` muda com qualquer item ou preço: volta para a API ao confirmar e ao cancelar.
+export type NotaDoAdmin = Omit<NotaDoDia, 'pedidos'> & { marca: string; pedidos: PedidoDaNota[]; historico: PassoDaNota[] };
 // Os vistos são os que estavam na tela: a API só compara. Sem `precoCentavos`, o preço fica como está.
 export type EdicaoDoItem = { quantidade: number; quantidadeVista: number; precoCentavos?: number; precoVistoCentavos?: number; motivo: string };
 // O que o admin precisa para resolver. `versao` é a do pedido.

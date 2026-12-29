@@ -78,8 +78,8 @@ async function listarProximas(db, clienteId) {
   return rows.map((row) => mapRow(row, { dinheiro: ['total'] }));
 }
 
-// Para o admin. Filtro vazio não filtra; `status` é uma lista. Corta antes de juntar os totais, que custam por nota.
-async function listar(db, { status = null, data = null, clienteId = null, numero = null, antigasPrimeiro, limite }) {
+// Para a equipe. Filtro vazio não filtra; `status` é uma lista, e sem `limite` vêm todas. Corta antes de juntar os totais, que custam por nota.
+async function listar(db, { status = null, data = null, antesDe = null, clienteId = null, numero = null, antigasPrimeiro, limite = null }) {
   const ordem = (nota) => `${nota}.data_entrega ${antigasPrimeiro ? 'asc' : 'desc'}, ${nota}.numero`;
   const { rows } = await db.query(
     `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, r.data_entrega, r.status, r.total, r.pendencias::int as pendencias
@@ -87,6 +87,7 @@ async function listar(db, { status = null, data = null, clienteId = null, numero
        select n.id from notas n
        where ($1::status_nota[] is null or n.status = any($1)) and ($2::date is null or n.data_entrega = $2)
          and ($3::uuid is null or n.cliente_id = $3) and ($4::bigint is null or n.numero = $4)
+         and ($6::date is null or n.data_entrega < $6)
        order by ${ordem('n')}
        limit $5
      ) achadas
@@ -94,27 +95,31 @@ async function listar(db, { status = null, data = null, clienteId = null, numero
      join clientes c on c.id = r.cliente_id
      join enderecos e on e.id = r.endereco_id
      order by ${ordem('r')}`,
-    [status, data, clienteId, numero, limite]
+    [status, data, clienteId, numero, limite, antesDe]
   );
   return rows.map((row) => mapRow(row, { dinheiro: ['total'], inteiro: ['numero'] }));
 }
 
-// Uma nota para o admin, de qualquer cliente, com os pedidos e o histórico. Em uma consulta só: total e itens são do mesmo instante.
-async function buscar(db, id) {
+// O histórico da nota `r`, em JSON, com quem fez cada passo.
+const HISTORICO = `(
+  select json_agg(json_build_object(
+    'antes', h.status_antes, 'depois', h.status_depois, 'pedidoId', h.pedido_id, 'motivo', h.motivo, 'automatico', h.automatico, 'por', a.nome, 'em', h.feito_em
+  ) order by h.feito_em, h.id)
+  from nota_historico h join perfis a on a.id = h.feito_por where h.nota_id = r.id
+)`;
+
+// Uma nota, de qualquer cliente, com os pedidos e o histórico. Em uma consulta só: total e itens são do mesmo instante.
+// O funcionário só lê o próprio perfil: com autores, os pedidos dos outros sumiriam sem erro. Para ele, `comAutores: false`, sem histórico.
+async function buscar(db, id, { comAutores = true } = {}) {
   const { rows } = await db.query(
     `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, r.data_entrega, r.status, r.total, r.pago, r.pendencias::int as pendencias, r.motivo_cancelamento,
             (
               select json_agg(json_build_object(
-                'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, 'criadoPor', a.nome, 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: true })}
+                'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, ${comAutores ? "'criadoPor', a.nome," : ''} 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: comAutores })}
               ) order by p.criado_em, p.id)
-              from pedidos p join perfis a on a.id = p.criado_por where p.nota_id = r.id
+              from pedidos p ${comAutores ? 'join perfis a on a.id = p.criado_por' : ''} where p.nota_id = r.id
             ) as pedidos,
-            (
-              select json_agg(json_build_object(
-                'antes', h.status_antes, 'depois', h.status_depois, 'pedidoId', h.pedido_id, 'motivo', h.motivo, 'automatico', h.automatico, 'por', a.nome, 'em', h.feito_em
-              ) order by h.feito_em, h.id)
-              from nota_historico h join perfis a on a.id = h.feito_por where h.nota_id = r.id
-            ) as historico
+            ${comAutores ? HISTORICO : 'null'} as historico
      from notas_resumo r
      join clientes c on c.id = r.cliente_id
      join enderecos e on e.id = r.endereco_id

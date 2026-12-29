@@ -212,8 +212,9 @@ function montar(hoje) {
   return { tabelas, linhas, viewers };
 }
 
-async function criarCenario(db) {
-  const { rows } = await db.query("select (now() at time zone 'America/Sao_Paulo')::date as hoje");
+// Sem `agora`, vale o relógio do banco, que é o do RLS.
+async function criarCenario(db, agora = null) {
+  const { rows } = await db.query("select (coalesce($1, now()) at time zone 'America/Sao_Paulo')::date as hoje", [agora]);
   const { hoje } = rows[0];
   const { tabelas, linhas, viewers } = montar(hoje);
   for (const [tabela, valores] of Object.entries(tabelas)) {

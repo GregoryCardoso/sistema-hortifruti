@@ -13,11 +13,11 @@ const PRONTAS_DO_MENU = {
     Início: 'Próxima entregaNenhuma entrega marcada.', Catálogo: 'Nenhum produto no catálogo.Não encontrei o produto', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo',
   },
   admin: {
-    Hoje: 'Itens aguardandoNenhum item aguardando.As notas do dia ainda não estão prontas.',
+    Hoje: /^Data da entregaItens aguardandoDe todas as datas\.Nenhum item aguardando\.Itens sem preçoDe todas as datas\.Nenhum item sem preço\.Notas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/,
     // As opções das duas listas também são texto da tela.
     Notas: 'Número da notaSituaçãoEm andamentoAbertaConfirmadaEm rotaEntregueCanceladaTodasData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
   },
-  funcionario: {},
+  funcionario: { Hoje: /^Data da entregaHoje, [^,]+, \d\d\/\d\dAmanhã, [^,]+, \d\d\/\d\dNotas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/ },
 };
 const PRONTAS = {
   Produtos: { conteudo: 'Nenhum produto cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo produto') },
@@ -63,7 +63,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -127,18 +127,22 @@ for (const papel of PAPEIS) {
     // Dá tempo de o último quadro ser anotado.
     const inicio = await page.evaluate(() => document.body.innerText);
     await expect.poll(() => vistos.at(-1)).toBe(inicio);
-    // O Início do cliente e Hoje do admin também aparecem enquanto a resposta não chega.
-    const semEspacos = (texto) => texto.replace(/\s+/g, ' ').trim();
-    const daInicial = [inicio, inicio.replace(/Nenhuma entrega marcada\.|Nenhum item aguardando\./, 'Carregando...')].map(semEspacos);
+    // O Início do cliente e Hoje da equipe também aparecem enquanto cada resposta não chega.
+    const semRespostas = (texto) =>
+      texto
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
+        .replace(/Nenhuma entrega marcada\.|Nenhum item aguardando\.|(Itens sem preço De todas as datas\. Nenhum item sem preço\. )?Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 31, funcionario: 35, admin: 9 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 33, funcionario: 36, admin: 10 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);
       await estaNoInicio(page, papel);
       await expect.poll(() => vistos.at(-1)).toBe(inicio);
       // Só estes quadros podem existir: nada, "Verificando" e a própria tela inicial.
-      const estranhos = vistos.filter((texto) => texto.trim() !== '' && !daInicial.includes(semEspacos(texto)) && !/^Pedidos\s+Pedidos e entregas de hortifruti\s+Verificando o sistema\.\.\.$/.test(texto.trim()));
+      const estranhos = vistos.filter((texto) => texto.trim() !== '' && semRespostas(texto) !== semRespostas(inicio) && !/^Pedidos\s+Pedidos e entregas de hortifruti\s+Verificando o sistema\.\.\.$/.test(texto.trim()));
       expect([caminho, estranhos]).toEqual([caminho, []]);
       // `replace`: a tela alheia não fica no histórico.
       await page.goBack();

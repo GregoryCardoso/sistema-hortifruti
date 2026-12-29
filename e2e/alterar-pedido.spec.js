@@ -3,7 +3,7 @@ const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { TEXTOS, esperarApp } = require('./helpers');
 const { voltarParaFrente } = require('./contas');
-const { REVISAR, PEDIDO, LONGO, principal, alerta, mais, campo, irRevisar, enviar, rascunho, montar, revisar, conferir, abrirLoja } = require('./loja');
+const { REVISAR, PEDIDO, LONGO, principal, alerta, mais, campo, irRevisar, enviar, rascunho, montar, revisar, conferir, conferirPergunta, abrirLoja } = require('./loja');
 const { estaNaTela, estaNoInicio, item } = require('./telas');
 
 const INICIO = ['Início', '/cliente/inicio/'];
@@ -58,28 +58,6 @@ const observacao = (page) => page.getByLabel('Observação (opcional)');
 const pergunta = (page) => page.getByRole('dialog');
 const repetir = (page) => botao(page, 'Repetir último pedido');
 const duasVezes = (alvo) => alvo.evaluate((b) => [b.click(), b.click()]);
-// Com a pergunta aberta, só ela responde ao toque. Tamanhos normais e, depois, a letra a 200%.
-async function conferirPergunta(page, onde) {
-  for (const letra of ['', '200%']) {
-    await page.evaluate((tamanho) => (document.documentElement.style.fontSize = tamanho), letra);
-    const problemas = () =>
-      pergunta(page).evaluate((d) => {
-        const caixa = d.getBoundingClientRect();
-        const achados = [];
-        if (d.scrollWidth > d.clientWidth || caixa.left < 0 || caixa.right > innerWidth || document.documentElement.scrollWidth > innerWidth) achados.push('não cabe na largura');
-        if (caixa.top < -1 || caixa.bottom > innerHeight + 1) achados.push('passa da altura da tela');
-        for (const el of d.querySelectorAll('*')) if (parseFloat(getComputedStyle(el).fontSize) < 16) achados.push(`letra pequena: ${el.innerText}`);
-        for (const b of d.querySelectorAll('button')) {
-          b.scrollIntoView({ block: 'nearest' });
-          const { width, height, top, bottom } = b.getBoundingClientRect();
-          if (width < 48 || height < 48 || top < -1 || bottom > innerHeight + 1) achados.push(`botão: ${b.innerText}`);
-        }
-        return achados;
-      });
-    await expect.poll(problemas, `${onde} ${letra}`).toEqual([]);
-  }
-  await page.evaluate(() => (document.documentElement.style.fontSize = ''));
-}
 async function verPedido(page, { id }) {
   await page.goto(`${servidor.url}${PEDIDO[1]}?id=${id}`);
   await estaNaTela(page, 'cliente', PEDIDO);

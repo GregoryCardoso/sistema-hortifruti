@@ -1,0 +1,11 @@
+const { Router } = require('express');
+const controller = require('../controllers/painelController');
+const { exigirPapel } = require('../middlewares/sessao');
+const { validarConsulta } = require('../middlewares/validarCorpo');
+
+const router = Router();
+
+router.get('/', exigirPapel('admin', 'funcionario'), validarConsulta(['data']), controller.ver);
+router.get('/notas/:id', exigirPapel('funcionario'), controller.buscarNota);
+
+module.exports = router;

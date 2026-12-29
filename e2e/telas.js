@@ -20,10 +20,11 @@ const CADASTROS = [
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
-// Abertas a partir de Hoje e de Preços do dia, só pelo admin.
+// Abertas a partir de Hoje: a primeira só pelo admin, e a segunda só pelo funcionário.
 const DE_HOJE = [['Resolver item', '/equipe/hoje/item/']];
+const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 // A partir de Notas e de Nota.
-const DE_NOTAS = [['Nota', '/equipe/notas/ver/'], ['Editar item', '/equipe/notas/item/'], ['Cancelar nota', '/equipe/notas/cancelar/']];
+const DE_NOTAS = [['Nota', '/equipe/notas/ver/'], ['Editar item', '/equipe/notas/item/'], ['Mudar pedido', '/equipe/notas/pedido/'], ['Cancelar nota', '/equipe/notas/cancelar/']];
 const DE_PRECOS = [['Preço do item', '/equipe/mais/precos/item/']];
 // Abertas a partir de Catálogo, de Pedidos e de Pedido, só pelo cliente.
 const DO_PEDIDO = [
@@ -31,7 +32,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_HOJE, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'cliente' ? DO_PEDIDO : [])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_HOJE, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -70,5 +71,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_HOJE, DE_PRECOS, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_HOJE, NOTA_DO_DIA, DE_PRECOS, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

@@ -76,10 +76,12 @@ async function listar(db, clienteId) {
   return rows.map((row) => mapRow(row, LINHA));
 }
 
-// Em uma consulta só, para tudo ser do mesmo instante. O motivo é o da nota: quem decide se o cliente o vê é o service.
+// Em uma consulta só, para tudo ser do mesmo instante. O motivo é o de quem cancelou este pedido, vazio se foi o cliente.
+// Só do pedido que não foi cancelado vale o da nota: o texto automático dela, e o de depois, não explicam o outro.
 async function buscar(db, { id, clienteId }) {
   const { rows } = await db.query(
-    `select ${COLUNAS}, p.observacao, p.versao, n.motivo_cancelamento,
+    `select ${COLUNAS}, p.observacao, p.versao,
+            case when p.status = 'cancelado' then (select h.motivo from nota_historico h where h.nota_id = n.id and h.pedido_id = p.id) else n.motivo_cancelamento end as motivo_cancelamento,
             ${itensDoPedido()} as itens,
             (
               select json_agg(json_build_object('id', o.id, 'criadoEm', o.criado_em) order by o.criado_em, o.id)
@@ -153,6 +155,12 @@ async function buscarNota(db, { id, clienteId }) {
      for share of c`,
     [id, clienteId]
   );
+  return mapRow(rows[0]);
+}
+
+// Onde está o pedido, de qualquer cliente. Só traz o que nunca muda: serve para saber o que travar, e o resto se lê depois da trava.
+async function buscarOnde(db, id) {
+  const { rows } = await db.query('select p.id as pedido_id, p.nota_id, n.cliente_id from pedidos p join notas n on n.id = p.nota_id where p.id = $1', [id]);
   return mapRow(rows[0]);
 }
 
@@ -246,6 +254,12 @@ async function contarSemPreco(db) {
   return rows.map((row) => mapRow(row));
 }
 
+// Os mesmos, do catálogo e avulsos, de todas as datas.
+async function contarItensSemPreco(db) {
+  const { rows } = await db.query(`select count(*)::int as quantos from ${ITENS_DAS_NOTAS} where ${FALTA_PRECO}`);
+  return rows[0].quantos;
+}
+
 // Os aceitos "só desta vez", que não têm preço no catálogo.
 async function listarAvulsosSemPreco(db) {
   const { rows } = await db.query(
@@ -303,6 +317,6 @@ async function temEnviado(db, notaId) {
 }
 
 module.exports = {
-  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, cancelar, contarSemPreco, criar, criarItens, definirPreco, editarItem, guardarVersao,
+  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, buscarOnde, cancelar, contarItensSemPreco, contarSemPreco, criar, criarItens, definirPreco, editarItem, guardarVersao,
   itensDoPedido, lerItens, ligarItem, listar, listarAguardando, listarAvulsosSemPreco, preencherPrecos, recusarItem, temEnviado, travar, travarNotasSemPreco, trocarItens,
 };

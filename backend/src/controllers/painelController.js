@@ -1,0 +1,12 @@
+const painelService = require('../services/painelService');
+
+async function ver(req, res) {
+  res.json({ success: true, data: await painelService.ver(req.app.locals, req.usuario, req.query) });
+}
+
+async function buscarNota(req, res) {
+  const nota = await painelService.buscarNota(req.app.locals, req.usuario.id, req.params.id);
+  res.json({ success: true, data: { nota } });
+}
+
+module.exports = { buscarNota, ver };

@@ -215,8 +215,8 @@ describe('GET /notas/:id', () => {
       id, numero: primeiro.notaNumero, cliente: 'Loja de A', endereco: 'Rua de A', dataEntrega: AMANHA, status: 'aberta', totalCentavos: 37500, pendencias: 1, motivoCancelamento: null, semItens: false,
       marca: expect.stringMatching(/^[0-9a-f]{64}$/),
       pedidos: [
-        { id: primeiro.id, criadoEm: primeiro.criadoEm, criadoPor: expect.any(String), status: 'enviado', observacao: 'cedo', itens: [doItem(primeiro, 'Couve'), expect.objectContaining({ nome: 'Tomate', quantidadePedida: 10, quantidade: 5, subtotalCentavos: 37500, editado: true })] },
-        { id: segundo.id, criadoEm: segundo.criadoEm, criadoPor: expect.any(String), status: 'cancelado', observacao: null, itens: segundo.itens },
+        { id: primeiro.id, criadoEm: primeiro.criadoEm, criadoPor: expect.any(String), versao: 2, status: 'enviado', observacao: 'cedo', itens: [doItem(primeiro, 'Couve'), expect.objectContaining({ nome: 'Tomate', quantidadePedida: 10, quantidade: 5, subtotalCentavos: 37500, editado: true })] },
+        { id: segundo.id, criadoEm: segundo.criadoEm, criadoPor: expect.any(String), versao: 1, status: 'cancelado', observacao: null, itens: segundo.itens },
       ],
       historico: [
         { antes: null, depois: 'aberta', pedidoId: null, motivo: null, automatico: false, por: nota.pedidos[0].criadoPor, em: primeiro.criadoEm },
@@ -367,6 +367,299 @@ describe('editar item', () => {
     expect((await editar(pedido.itens[0], { quantidade: 1, precoCentavos: 10000 })).body.data.nota).toMatchObject({ status: 'entregue', totalCentavos: 10000 });
     await sql("update pagamento_notas set desfeita_em = now(), desfeita_por = $1, motivo_desfeita = 'x'", [adminId]);
     expect(codigo(await editar((await ver(pedido)).itens[0], { precoCentavos: 1 }))).toBe('ok');
+  });
+});
+
+describe('observação do pedido, pelo admin', () => {
+  const mudar = (id, dados, quem = 'admin') => pessoas[quem].chamar('put', `/notas/pedidos/${id}`, dados);
+  const versoes = () => sql('select conteudo, alterado_por, alterado_em from pedido_versoes order by alterado_em, id');
+
+  test('guarda a versão anterior, com autor e hora, também depois do horário limite e com cliente e endereço desativados', async () => {
+    const pedido = await pedir({ ...tomateEcouve(), observacao: 'cedo' });
+    const { marca } = await abrirNota(await notaDe(pedido));
+    relogio.agora = INICIO + 3 * 86_400_000;
+    await sql('update clientes set ativo = false; update enderecos set ativo = false');
+    const res = await mudar(pedido.id, { versao: 1, observacao: '  Entregar  nos fundos ' });
+    expect([res.status, res.body.error]).toEqual([200, undefined]);
+    const { nota } = res.body.data;
+    expect(nota.pedidos[0]).toMatchObject({ id: pedido.id, versao: 2, observacao: 'Entregar nos fundos', status: 'enviado' });
+    expect(nota.pedidos[0].itens.map(({ quantidade, precoCentavos, editado }) => [quantidade, precoCentavos, editado])).toEqual([[3, null, false], [10, 7500, false]]);
+    // Quem ia confirmar precisa ver a observação nova.
+    expect(nota.marca).not.toBe(marca);
+    const [versao, ...outras] = await versoes();
+    expect([outras.length, versao.conteudo.observacao, versao.conteudo.itens.length, versao.alterado_por, versao.alterado_em]).toEqual([0, 'cedo', 2, adminId, new Date(relogio.agora)]);
+    await sql('update clientes set ativo = true');
+    expect(await ver(pedido)).toMatchObject({ observacao: 'Entregar nos fundos', versao: 2 });
+  });
+
+  test('sem mudança não grava, vazia apaga, sem o campo fica como está, e o id vale em maiúsculas', async () => {
+    const pedido = await pedir({ ...tomateEcouve(), observacao: 'cedo' });
+    for (const dados of [{ observacao: ' cedo ' }, {}]) expect(codigo(await mudar(pedido.id, { versao: 1, ...dados }))).toBe('ok');
+    expect(await versoes()).toEqual([]);
+    expect((await mudar(pedido.id.toUpperCase(), { versao: 1, observacao: '' })).body.data.nota.pedidos[0]).toMatchObject({ observacao: null, versao: 2 });
+    expect(await versoes()).toHaveLength(1);
+  });
+
+  test('recusa sem gravar: versão antiga, texto, corpo, id, nota que não está aberta e pedido cancelado', async () => {
+    const [pedido, sai] = [await comPreco(), await comPreco()];
+    await cancelarPedido(sai);
+    const antes = await retrato();
+    for (const [id, dados, esperado] of [
+      [pedido.id, { versao: 2, observacao: 'x' }, [409, 'PEDIDO_MUDOU', undefined]], [pedido.id, { versao: 1, observacao: 'x'.repeat(201) }, [400, 'TEXTO_LONGO', 'observacao']],
+      [pedido.id, { versao: 1, observacao: 5 }, [400, 'CAMPO_INVALIDO', 'observacao']], [pedido.id, { observacao: 'x' }, [400, 'CAMPO_OBRIGATORIO', 'versao']],
+      [pedido.id, { versao: 1, observacao: 'x', status: 'cancelado' }, [400, 'CAMPO_DESCONHECIDO', undefined]], [sai.id, { versao: 1, observacao: 'x' }, [409, 'PEDIDO_FECHADO', undefined]],
+      [randomUUID(), { versao: 1, observacao: 'x' }, [404, 'PEDIDO_NAO_ENCONTRADO', undefined]], ['abc', { versao: 1, observacao: 'x' }, [404, 'PEDIDO_NAO_ENCONTRADO', undefined]],
+    ]) {
+      expect(erroDe(await mudar(id, dados))).toEqual(esperado);
+    }
+    expect(mensagemDe(await mudar(sai.id, { versao: 1, observacao: 'x' }))).toBe('Este pedido já foi cancelado.');
+    for (const quem of ['A', 'funcionario']) expect((await mudar(pedido.id, { versao: 1, observacao: 'x' }, quem)).status).toBe(403);
+    expect((await pessoas.admin.chamar('put', `/notas/pedidos/${pedido.id}`, { versao: 1, observacao: 'x' }, { Origin: '' })).status).toBe(403);
+    expect(await retrato()).toEqual(antes);
+    for (const qual of ['confirmada', 'em_rota', 'entregue', 'cancelada']) {
+      await mudarStatus(qual);
+      const res = await mudar(pedido.id, { versao: 1, observacao: 'x' });
+      expect([qual, ...erroDe(res)]).toEqual([qual, 409, 'PEDIDO_FECHADO', undefined]);
+      expect(mensagemDe(res)).toBe('Só dá para mudar pedido de nota aberta. Se ela estiver confirmada, reabra antes.');
+    }
+    expect(await versoes()).toEqual([]);
+  });
+
+  // Os dois esperam a mesma nota, na ordem da lista.
+  test.each([
+    ['confirmar', ({ id, marca }) => agir(id, 'confirmar', { marca }), 'NOTA_MUDOU', 'PEDIDO_FECHADO'],
+    ['cancelar a nota', ({ id, marca }) => agir(id, 'cancelar', { marca, motivo: 'x' }), 'NOTA_MUDOU', 'PEDIDO_FECHADO'],
+    ['editar item', ({ pedido }) => editar(pedido.itens[0], { quantidade: 9 }), 'ok', 'PEDIDO_MUDOU'],
+    ['cliente alterar', ({ pedido }) => alterar(pedido, { Tomate: 9 }), 'PEDIDO_MUDOU', 'PEDIDO_MUDOU'],
+    ['cliente cancelar', ({ pedido }) => cancelarPedido(pedido), 'ok', 'PEDIDO_FECHADO'],
+    ['outro admin', ({ pedido }) => mudar(pedido.id, { versao: 1, observacao: 'outra' }), 'PEDIDO_MUDOU', 'PEDIDO_MUDOU'],
+  ])('ao mesmo tempo que %s, nas duas ordens', async (_, outro, depoisDela, elaDepois) => {
+    const novo = async () => {
+      const pedido = await comPreco();
+      const id = await notaDe(pedido);
+      return { pedido, id, marca: (await abrirNota(id)).marca };
+    };
+    const NOTA = 'select 1 from notas for update';
+    let caso = await novo();
+    const observar = () => mudar(caso.pedido.id, { versao: 1, observacao: 'nova' });
+    expect((await emFila(NOTA, [observar, () => outro(caso)])).map(codigo)).toEqual(['ok', depoisDela]);
+    await conferirBanco();
+    await sql('truncate notas cascade');
+    caso = await novo();
+    expect((await emFila(NOTA, [() => outro(caso), observar])).map(codigo)).toEqual(['ok', elaDepois]);
+  });
+
+  test('ao mesmo tempo que lançar preços e resolver, sem ordem: as duas valem ou a recusa é a prevista, sem travamento', async () => {
+    const erros = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (let i = 0; i < 10; i += 1) {
+        await sql('truncate notas, precos cascade');
+        const pedido = await pedir({ itens: [item('Couve Molho', 3)], itensDigitados: [escrito()] });
+        const res = await Promise.all([
+          mudar(pedido.id, { versao: 1, observacao: 'nova' }), pessoas.admin.chamar('post', '/precos', { precos: [{ produtoUnidadeId: vinculos['Couve Molho'], valorCentavos: 300 }] }),
+          resolver(doItem(pedido, 'gilo').id, 'aceitar', { versao: 1 }),
+        ]);
+        // Observação e resolução mudam a versão: só uma das duas vale. O preço em lote não a muda e sempre entra.
+        expect([codigo(res[0]), codigo(res[2])].sort()).toEqual(['PEDIDO_MUDOU', 'ok']);
+        expect([codigo(res[1]), doItem(await ver(pedido), 'Couve').precoCentavos]).toEqual(['ok', 300]);
+      }
+      expect(erros.mock.calls.map(String)).toEqual([]);
+    } finally {
+      erros.mockRestore();
+    }
+  });
+});
+
+describe('cancelar um pedido, pelo admin', () => {
+  const MOTIVO = 'Acabou na lavoura';
+  const cancelar = ({ id }, dados, quem = 'admin') => pessoas[quem].chamar('post', `/notas/pedidos/${id}/cancelar`, { versao: 1, motivo: MOTIVO, ...dados });
+  const AUTOMATICO = 'Todos os pedidos foram cancelados.';
+  const linha = (dados) => ({ status_antes: 'aberta', status_depois: 'aberta', pedido_id: null, motivo: MOTIVO, automatico: false, feito_por: adminId, ...dados });
+  const semPedido = () => sql("select numero from notas n where status = 'aberta' and not exists (select 1 from pedidos p where p.nota_id = n.id and p.status = 'enviado')");
+  afterEach(async () => expect(await semPedido()).toEqual([]));
+
+  test('um de dois mantém a nota; o último a cancela na mesma hora, com uma linha automática; também fora do prazo e com tudo desativado', async () => {
+    const um = await comPreco();
+    // Com a mesma hora, os pedidos viriam em qualquer ordem.
+    relogio.agora += 1000;
+    const dois = await comPreco();
+    const id = await notaDe(um);
+    relogio.agora = INICIO + 3 * 86_400_000;
+    await sql('update clientes set ativo = false; update enderecos set ativo = false');
+    const primeiro = await cancelar(um, { motivo: `  ${MOTIVO.replace(' ', '   ')} ` });
+    expect([primeiro.status, primeiro.body.error]).toEqual([200, undefined]);
+    expect(primeiro.body.data.nota).toMatchObject({ id, status: 'aberta', totalCentavos: 75000, motivoCancelamento: null });
+    expect(primeiro.body.data.nota.pedidos.map((p) => [p.id, p.status])).toEqual([[um.id, 'cancelado'], [dois.id, 'enviado']]);
+    expect((await historico()).slice(1)).toEqual([linha({ pedido_id: um.id })]);
+    const ultimo = (await cancelar({ id: dois.id.toUpperCase() })).body.data.nota;
+    expect(ultimo).toMatchObject({ id, status: 'cancelada', totalCentavos: 0, motivoCancelamento: AUTOMATICO });
+    expect((await historico()).slice(2)).toEqual([linha({ pedido_id: dois.id }), linha({ status_depois: 'cancelada', motivo: AUTOMATICO, automatico: true })]);
+    expect(ultimo.historico.slice(2).map(({ pedidoId, motivo, automatico }) => [pedidoId, motivo, automatico])).toEqual([[dois.id, MOTIVO, false], [null, AUTOMATICO, true]]);
+    // Pedido novo do cliente cria outra nota.
+    relogio.agora = INICIO;
+    await sql('update clientes set ativo = true; update enderecos set ativo = true');
+    expect((await comPreco()).notaNumero).not.toBe(um.notaNumero);
+  });
+
+  test('se a nota não puder ser cancelada junto, nada é gravado', async () => {
+    const pedido = await comPreco();
+    const antes = await retrato();
+    const erros = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await sql("alter table notas add constraint quebra check (status <> 'cancelada')");
+    try {
+      expect((await cancelar(pedido)).status).toBe(500);
+    } finally {
+      await sql('alter table notas drop constraint quebra');
+      erros.mockRestore();
+    }
+    expect(await retrato()).toEqual(antes);
+  });
+
+  test('o cliente vê o motivo, e nunca quem foi nem o texto automático; outro cliente e o funcionário não veem nada', async () => {
+    const [doAdmin, doCliente, ultimo] = [await comPreco(), await comPreco(), await comPreco()];
+    await cancelar(doAdmin);
+    await cancelarPedido(doCliente);
+    await cancelar(ultimo, { motivo: 'Não vai ter' });
+    const [{ nome }] = await sql('select nome from perfis where id = $1', [adminId]);
+    for (const [pedido, motivoCancelamento] of [[doAdmin, MOTIVO], [doCliente, null], [ultimo, 'Não vai ter']]) {
+      const visto = await ver(pedido);
+      expect(visto).toMatchObject({ situacao: 'cancelado', motivoCancelamento, podeAlterar: false });
+      expect(Object.keys(visto).sort()).toEqual(Object.keys(doAdmin).sort());
+      for (const proibido of [adminId, `"${nome}"`, AUTOMATICO]) expect(JSON.stringify(visto)).not.toContain(proibido);
+      // Cancelar de novo, agora pelo cliente, não troca o motivo.
+      expect((await cancelarPedido(pedido)).body.data.pedido).toMatchObject({ motivoCancelamento });
+      const deOutro = await pessoas.B.chamar('get', `/pedidos/${pedido.id}`);
+      expect([deOutro.status, codigo(deOutro)]).toEqual([404, 'PEDIDO_NAO_ENCONTRADO']);
+    }
+    expect(await historico()).toHaveLength(5);
+    expect(JSON.stringify((await pessoas.A.chamar('get', '/pedidos')).body)).not.toContain(MOTIVO);
+    const id = await notaDe(doAdmin);
+    for (const caminho of [`/notas/${id}`, `/pedidos/${doAdmin.id}`]) expect((await pessoas.funcionario.chamar('get', caminho)).status).toBe(403);
+    expect(JSON.stringify((await pessoas.funcionario.chamar('get', `/painel/notas/${id}`)).body)).not.toContain(MOTIVO);
+  });
+
+  test('item editado, removido e recusado e as mudanças deles ficam como estão', async () => {
+    const pedido = await pedir({ ...tomateEcouve(), itensDigitados: [escrito()] });
+    await editar(doItem(pedido, 'Tomate'), { quantidade: 6 });
+    await editar(doItem(pedido, 'Couve'), { quantidade: 0 });
+    await resolver(doItem(pedido, 'gilo').id, 'recusar', { versao: 3, motivo: 'Não achamos' });
+    const guardado = async () => (await retrato()).slice(2, 5);
+    const antes = await guardado();
+    expect(antes.map((linhas) => linhas.length)).toEqual([3, 3, 3]);
+    expect(codigo(await cancelar(pedido, { versao: 3 }))).toBe('PEDIDO_MUDOU');
+    expect(codigo(await cancelar(pedido, { versao: 4 }))).toBe('ok');
+    expect(await guardado()).toEqual(antes);
+  });
+
+  test('recusa sem gravar: motivo, corpo, versão, id, papel, origem e nota que não está aberta', async () => {
+    const pedido = await comPreco();
+    const antes = await retrato();
+    for (const [id, dados, esperado] of [
+      [pedido.id, { motivo: undefined }, [400, 'CAMPO_OBRIGATORIO', 'motivo']], [pedido.id, { motivo: '' }, [400, 'CAMPO_OBRIGATORIO', 'motivo']], [pedido.id, { motivo: ' ' }, [400, 'CAMPO_OBRIGATORIO', 'motivo']],
+      [pedido.id, { motivo: 'x'.repeat(201) }, [400, 'TEXTO_LONGO', 'motivo']], [pedido.id, { versao: undefined }, [400, 'CAMPO_OBRIGATORIO', 'versao']], [pedido.id, { feitoPor: adminId }, [400, 'CAMPO_DESCONHECIDO', undefined]],
+      [pedido.id, { versao: 2 }, [409, 'PEDIDO_MUDOU', undefined]], [randomUUID(), {}, [404, 'PEDIDO_NAO_ENCONTRADO', undefined]], ['abc', {}, [404, 'PEDIDO_NAO_ENCONTRADO', undefined]],
+    ]) {
+      expect(erroDe(await cancelar({ id }, dados))).toEqual(esperado);
+    }
+    for (const quem of ['A', 'B', 'funcionario']) expect((await cancelar(pedido, {}, quem)).status).toBe(403);
+    expect((await sistema.navegador().chamar('post', `/notas/pedidos/${pedido.id}/cancelar`, { versao: 1, motivo: 'x' })).status).toBe(401);
+    expect((await pessoas.admin.chamar('post', `/notas/pedidos/${pedido.id}/cancelar`, { versao: 1, motivo: 'x' }, { Origin: '' })).status).toBe(403);
+    expect(await retrato()).toEqual(antes);
+    for (const qual of ['confirmada', 'em_rota', 'entregue', 'cancelada']) {
+      await mudarStatus(qual);
+      expect([qual, ...erroDe(await cancelar(pedido))]).toEqual([qual, 409, 'PEDIDO_FECHADO', undefined]);
+    }
+    expect([await historico(), await sql("select 1 from pedidos where status = 'cancelado'")]).toMatchObject([{ length: 1 }, []]);
+  });
+
+  test('repetir devolve a nota sem gravar, com qualquer versão, mesmo com a nota já confirmada; dez vezes ao mesmo tempo, um registro só', async () => {
+    const [fica, sai] = [await comPreco(), await comPreco()];
+    const dez = (pedido) => Promise.all(Array.from({ length: 10 }, (_, i) => cancelar(pedido, { motivo: `Motivo ${i}` })));
+    expect((await dez(sai)).map((r) => r.body.data?.nota.status)).toEqual(Array(10).fill('aberta'));
+    expect(await historico()).toHaveLength(2);
+    expect(codigo(await confirmar(await notaDe(fica)))).toBe('ok');
+    const antes = await retrato();
+    expect((await cancelar(sai, { versao: 9, motivo: 'outro' })).body.data.nota).toMatchObject({ status: 'confirmada' });
+    expect(await retrato()).toEqual(antes);
+    await sql('truncate notas cascade');
+    expect((await dez(await comPreco())).map((r) => r.body.data?.nota.status)).toEqual(Array(10).fill('cancelada'));
+    expect((await historico()).map((h) => h.automatico)).toEqual([false, false, true]);
+  });
+
+  // Os dois esperam a mesma nota, na ordem da lista. Com um pedido só, cancelar também cancela a nota; com dois, ela continua.
+  test.each([
+    ['confirmar', ({ id, marca }) => agir(id, 'confirmar', { marca }), ['STATUS_NAO_PERMITE', 'NOTA_MUDOU'], 'PEDIDO_FECHADO'],
+    ['cancelar a nota', ({ id, marca }) => agir(id, 'cancelar', { marca, motivo: 'x' }), ['ok', 'NOTA_MUDOU'], 'PEDIDO_FECHADO'],
+    ['editar item', ({ pedido }) => editar(pedido.itens[0], { quantidade: 9 }), ['ITEM_FECHADO', 'ITEM_FECHADO'], 'PEDIDO_MUDOU'],
+    ['mudar a observação', ({ pedido }) => pessoas.admin.chamar('put', `/notas/pedidos/${pedido.id}`, { versao: 1, observacao: 'x' }), ['PEDIDO_FECHADO', 'PEDIDO_FECHADO'], 'PEDIDO_MUDOU'],
+    ['cliente alterar', ({ pedido }) => alterar(pedido, { Tomate: 9 }), ['PEDIDO_FECHADO', 'PEDIDO_FECHADO'], 'PEDIDO_MUDOU'],
+    ['cliente cancelar', ({ pedido }) => cancelarPedido(pedido), ['ok', 'ok'], 'ok'],
+    ['resolver', ({ pedido }) => resolver(doItem(pedido, 'gilo').id, 'aceitar', { versao: 1 }), ['ITEM_FECHADO', 'ITEM_FECHADO'], 'PEDIDO_MUDOU', () => ({ itensDigitados: [escrito()] })],
+    ['lançar preços', () => pessoas.admin.chamar('post', '/precos', { precos: [{ produtoUnidadeId: vinculos['Couve Molho'], valorCentavos: 300 }] }), ['ok', 'ok'], 'ok', () => ({ itens: [item('Couve Molho', 3)] })],
+  ])('ao mesmo tempo que %s, nas duas ordens', async (_, outro, depoisDele, eleDepois, dados = () => ({ itens: [item('Tomate Caixa', 10, 7500)] })) => {
+    const NOTA = 'select 1 from notas for update';
+    const erros = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const quantos of [1, 2]) {
+        const novo = async () => {
+          await sql('truncate notas, precos cascade');
+          await precificar('Tomate Caixa', '75.00');
+          const pedido = await pedir(dados());
+          if (quantos === 2) await comPreco();
+          const id = await notaDe(pedido);
+          return { pedido, id, marca: (await abrirNota(id)).marca };
+        };
+        let caso = await novo();
+        expect([quantos, (await emFila(NOTA, [() => cancelar(caso.pedido), () => outro(caso)])).map(codigo)]).toEqual([quantos, ['ok', depoisDele[quantos - 1]]]);
+        expect(await ver(caso.pedido)).toMatchObject({ situacao: 'cancelado', motivoCancelamento: MOTIVO });
+        expect(await status()).toEqual([quantos === 1 ? 'cancelada' : 'aberta']);
+        await conferirBanco();
+        caso = await novo();
+        expect([quantos, (await emFila(NOTA, [() => outro(caso), () => cancelar(caso.pedido)])).map(codigo)]).toEqual([quantos, ['ok', eleDepois]]);
+        expect(await semPedido()).toEqual([]);
+        await conferirBanco();
+      }
+      expect(erros.mock.calls.map(String)).toEqual([]);
+    } finally {
+      erros.mockRestore();
+    }
+  });
+
+  test('os dois últimos pedidos ao mesmo tempo, um pelo admin e outro pelo cliente: a nota é cancelada uma vez, com um registro para cada', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      await sql('truncate notas cascade');
+      const [um, dois] = [await comPreco(), await comPreco()];
+      expect((await Promise.all([cancelar(um), cancelarPedido(dois)])).map(codigo)).toEqual(['ok', 'ok']);
+      expect([await status(), (await historico()).map((h) => h.automatico)]).toEqual([['cancelada'], [false, false, false, true]]);
+      expect([(await ver(um)).motivoCancelamento, (await ver(dois)).motivoCancelamento]).toEqual([MOTIVO, null]);
+    }
+  });
+
+  test('60 ações misturadas, sem ordem: sem travamento, e nunca nota aberta sem pedido', async () => {
+    const erros = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const pedidos = [];
+      for (let i = 0; i < 6; i += 1) pedidos.push(await pedir({ ...tomateEcouve(), itensDigitados: [escrito()] }));
+      const id = await notaDe(pedidos[0]);
+      const acoes = [
+        async (pedido) => cancelar(pedido, { versao: (await ver(pedido)).versao }),
+        (pedido) => cancelarPedido(pedido),
+        async (pedido) => alterar(await ver(pedido), { Couve: 1 }),
+        async (pedido) => editar(doItem(await ver(pedido), 'Tomate'), { quantidade: 5 }),
+        async (pedido) => resolver(doItem(pedido, 'gilo').id, 'recusar', { versao: (await ver(pedido)).versao, motivo: 'x' }),
+        () => pessoas.admin.chamar('post', '/precos', { precos: [{ produtoUnidadeId: vinculos['Couve Molho'], valorCentavos: 300 }] }),
+        () => confirmar(id),
+        () => agir(id, 'reabrir'),
+        () => comPreco().catch(() => ({ body: {} })),
+        () => comPreco('B').catch(() => ({ body: {} })),
+      ];
+      const res = await Promise.all(Array.from({ length: 60 }, (_, i) => acoes[i % acoes.length](pedidos[Math.floor(i / acoes.length)])));
+      expect(erros.mock.calls.map(String)).toEqual([]);
+      expect(res.filter((r) => r.status === 500)).toEqual([]);
+      expect(await sql("select 1 from pedidos p where (p.status = 'cancelado')::int <> (select count(*) from nota_historico h where h.pedido_id = p.id)")).toEqual([]);
+    } finally {
+      erros.mockRestore();
+    }
   });
 });
 

@@ -17,10 +17,11 @@ const TEXTOS = {
   semInternet: 'Sem conexão com o sistema. Confira sua internet.',
 };
 
-// Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta.
+// Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta, e as leituras com RLS vêm vazias.
 const ANA = { id: '00000000-0000-4000-8000-000000000001', nome: 'Ana de Teste', papel: 'funcionario' };
 const bancoNoAr = {
   query: async () => ({ rows: [{ ...ANA, cliente_id: null, sessao_id: ANA.id, expira_em: new Date('2999-01-01') }] }),
+  connect: async () => ({ query: async () => ({ rows: [] }), on() {}, off() {}, release() {} }),
 };
 const entrarComoAna = (context, url) => context.addCookies([{ name: 'sessao', value: 'de-teste', url, httpOnly: true, sameSite: 'Lax' }]);
 

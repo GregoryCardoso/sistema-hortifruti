@@ -11,6 +11,7 @@ const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
 const precoModel = require('../models/precoModel');
 const unidadeModel = require('../models/unidadeModel');
+const { cancelarTravado } = require('./cancelamentoDoPedido');
 const { conferirData, listarDatas, pedirAte } = require('./dataDeEntrega');
 const { limparNome } = require('./produtoService');
 const { conferirQuantidades } = require('./quantidade');
@@ -18,7 +19,6 @@ const { conteudoDaVersao, pedidoMudou } = require('./versaoDoPedido');
 
 const REPETIDO = '23505';
 const MAXIMO_DE_ITENS = 300;
-const TODOS_CANCELADOS = 'Todos os pedidos foram cancelados.';
 const DIMINUIDO = 'Diminuído pelo cliente.';
 const TIRADO = 'Tirado pelo cliente.';
 
@@ -47,9 +47,7 @@ async function abrir(db, { id, clienteId, agora }) {
   const pedido = await pedidoModel.buscar(db, { id, clienteId });
   if (!pedido) return null;
   const limite = await configuracaoModel.buscar(db);
-  // Só quando a nota foi cancelada com o pedido dentro. Quem cancelou o próprio pedido não vê o texto automático nem o motivo de depois.
-  const motivoCancelamento = pedido.status === 'enviado' && pedido.notaStatus === 'cancelada' ? pedido.motivoCancelamento : null;
-  return { ...paraTela(pedido), motivoCancelamento, podeAlterar: podeAlterar(pedido, limite, agora), alterarAte: pedirAte(pedido.dataEntrega, limite) };
+  return { ...paraTela(pedido), podeAlterar: podeAlterar(pedido, limite, agora), alterarAte: pedirAte(pedido.dataEntrega, limite) };
 }
 
 function limparItens(itens) {
@@ -285,7 +283,7 @@ async function alterar({ pool, now }, { usuarioId, clienteId }, id, corpo) {
   });
 }
 
-// Repetir devolve o mesmo resultado. Sem nenhum pedido, a nota também é cancelada (seção 4).
+// Repetir devolve o mesmo resultado.
 async function cancelar({ pool, now }, { usuarioId, clienteId }, id) {
   if (!ehUuid(id)) throw naoEncontrado();
   const agora = now();
@@ -293,13 +291,7 @@ async function cancelar({ pool, now }, { usuarioId, clienteId }, id) {
     const { notaId, pedido } = await travarParaMudar(db, { id, clienteId });
     if (pedido.status !== 'cancelado') {
       await conferirSePodeAlterar(db, pedido, agora);
-      await pedidoModel.cancelar(db, id);
-      const registro = { notaId, antes: 'aberta', feitoPor: usuarioId, agora };
-      await notaModel.registrarStatus(db, { ...registro, pedidoId: id, depois: 'aberta' });
-      if (!(await pedidoModel.temEnviado(db, notaId))) {
-        await notaModel.cancelar(db, { id: notaId, motivo: TODOS_CANCELADOS });
-        await notaModel.registrarStatus(db, { ...registro, depois: 'cancelada', motivo: TODOS_CANCELADOS, automatico: true });
-      }
+      await cancelarTravado(db, { id: pedido.id, notaId, usuarioId, agora });
     }
     return abrir(db, { id, clienteId, agora });
   });

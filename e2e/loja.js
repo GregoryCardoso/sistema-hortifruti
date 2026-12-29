@@ -86,7 +86,29 @@ async function conferir(page, onde) {
   expect([onde, pequenos]).toEqual([onde, []]);
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));
 }
+// Com a pergunta aberta, só ela responde ao toque. Tamanhos normais e, depois, a letra a 200%.
+async function conferirPergunta(page, onde) {
+  for (const letra of ['', '200%']) {
+    await page.evaluate((tamanho) => (document.documentElement.style.fontSize = tamanho), letra);
+    const problemas = () =>
+      page.getByRole('dialog').evaluate((d) => {
+        const caixa = d.getBoundingClientRect();
+        const achados = [];
+        if (d.scrollWidth > d.clientWidth || caixa.left < 0 || caixa.right > innerWidth || document.documentElement.scrollWidth > innerWidth) achados.push('não cabe na largura');
+        if (caixa.top < -1 || caixa.bottom > innerHeight + 1) achados.push('passa da altura da tela');
+        for (const el of d.querySelectorAll('*')) if (parseFloat(getComputedStyle(el).fontSize) < 16) achados.push(`letra pequena: ${el.innerText}`);
+        for (const b of d.querySelectorAll('button')) {
+          b.scrollIntoView({ block: 'nearest' });
+          const { width, height, top, bottom } = b.getBoundingClientRect();
+          if (width < 48 || height < 48 || top < -1 || bottom > innerHeight + 1) achados.push(`botão: ${b.innerText}`);
+        }
+        return achados;
+      });
+    await expect.poll(problemas, `${onde} ${letra}`).toEqual([]);
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = ''));
+}
 
 module.exports = {
-  CATALOGO, REVISAR, PEDIDO, LONGO, abrirLoja, principal, alerta, mais, campo, irRevisar, enviar, rascunho, esperarItens, montar, revisar, conferir,
+  CATALOGO, REVISAR, PEDIDO, LONGO, abrirLoja, principal, alerta, mais, campo, irRevisar, enviar, rascunho, esperarItens, montar, revisar, conferir, conferirPergunta,
 };

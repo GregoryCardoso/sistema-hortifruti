@@ -6,88 +6,18 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import Confirmacao from '@/components/Confirmacao';
 import Consulta from '@/components/Consulta';
-import botao from '@/components/ui/Button.module.css';
-import { diaDaSemana, diaEHora } from '@/lib/datas';
+import { diaEHora } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
 import { useAviso } from '@/lib/memoria';
-import { consultaDaNota, NOME_DO_STATUS } from '@/lib/notas';
-import { foiRemovido, MUDA_COM_ITEM_RESOLVIDO, numeroDaNota, quantosItens, textoDaMudanca, textoDoMotivo, textosDoTotal } from '@/lib/pedidos';
-import { mostrarQuantidade } from '@/lib/quantidade';
-import { NOTAS, PRECOS, telaDeCancelarNota, telaDeEditarItem, telaDeResolver, verNota } from '@/lib/telas';
+import { consultaDaNota } from '@/lib/notas';
+import { MUDA_COM_ITEM_RESOLVIDO, numeroDaNota, quantosItens, textoDoMotivo } from '@/lib/pedidos';
+import { NOTAS, PRECOS, telaDeCancelarNota, telaDeMudarPedido, verNota } from '@/lib/telas';
 import { confirmarNota, reabrirNota } from '@/services/api';
-import type { ItemDoPedido, NotaDoAdmin, PassoDaNota, PedidoDaNota } from '@/types/api';
+import type { NotaDoAdmin, PassoDaNota } from '@/types/api';
 import { NotaNaoEncontrada, notaSumiu } from '../NotaNaoEncontrada';
 import styles from '../Notas.module.css';
-
-const SECUNDARIA = `${botao.button} ${botao.secundaria}`;
-
-function Item({ item, notaId, podeMudar }: { item: ItemDoPedido; notaId: string; podeMudar: boolean }) {
-  const { id, nome, unidade, conteudo, quantidade, quantidadePedida, precoCentavos, subtotalCentavos, situacao, produtoUnidadeId, nomeDigitado, observacao, motivoDaRecusa, mudancas } = item;
-  const deQue = conteudo ? `${unidade} (${conteudo})` : unidade;
-  const conta = precoCentavos === null ? mostrarQuantidade(quantidade) : `${mostrarQuantidade(quantidade)} × ${reais(precoCentavos)}`;
-  const removido = foiRemovido(item);
-  const pedido = `Pedido: ${mostrarQuantidade(quantidadePedida)}.`;
-  const doBotao = `: ${nome}, ${unidade}`;
-  return (
-    <li className={styles.item}>
-      <span className={styles.nome}>{nome}</span>
-      {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`O cliente escreveu: ${nomeDigitado}`}</span>}
-      <span>{removido ? deQue : `${deQue}: ${conta}`}</span>
-      {observacao && <span>{`Observação: ${observacao}`}</span>}
-      {situacao === 'aguardando' && podeMudar && <span className={styles.etiqueta}>Aguardando confirmação</span>}
-      {situacao === 'recusado' && (
-        <>
-          <span className={styles.etiqueta}>Não atendido</span>
-          {motivoDaRecusa && <span>{textoDoMotivo(motivoDaRecusa)}</span>}
-        </>
-      )}
-      {situacao === 'ok' && removido && (
-        <>
-          <span className={styles.etiqueta}>Removido</span>
-          <span>{pedido}</span>
-        </>
-      )}
-      {situacao === 'ok' && !removido && (
-        <>
-          <span>{subtotalCentavos === null ? 'Sem preço' : reais(subtotalCentavos)}</span>
-          {quantidade !== quantidadePedida && <span>{`${pedido} Ficou: ${mostrarQuantidade(quantidade)}.`}</span>}
-        </>
-      )}
-      {situacao === 'ok' &&
-        mudancas.map((mudanca, i) => <span key={i} className={styles.suave}>{`${textoDaMudanca(mudanca)} ${mudanca.por}, ${diaEHora(mudanca.em)}`}</span>)}
-      {podeMudar && situacao === 'ok' && (
-        <Link href={telaDeEditarItem(notaId, id)} prefetch={false} className={SECUNDARIA} aria-label={`Editar item${doBotao}`}>
-          Editar item
-        </Link>
-      )}
-      {podeMudar && situacao === 'aguardando' && (
-        <Link href={telaDeResolver(id)} prefetch={false} className={SECUNDARIA} aria-label={`Resolver item${doBotao}`}>
-          Resolver item
-        </Link>
-      )}
-    </li>
-  );
-}
-
-function Pedido({ pedido, nota }: { pedido: PedidoDaNota; nota: NotaDoAdmin }) {
-  const id = useId();
-  const cancelado = pedido.status === 'cancelado';
-  return (
-    <section aria-labelledby={id}>
-      <div className={styles.dados}>
-        <h2 id={id} className={styles.titulo}>{`Pedido de ${diaEHora(pedido.criadoEm)}, por ${pedido.criadoPor}`}</h2>
-        {cancelado && <p className={styles.etiqueta}>Cancelado</p>}
-        {pedido.observacao && <p>{`Observação: ${pedido.observacao}`}</p>}
-      </div>
-      <ul className={styles.itens}>
-        {pedido.itens.map((item) => (
-          <Item key={item.id} item={item} notaId={nota.id} podeMudar={!cancelado && nota.status !== 'cancelada'} />
-        ))}
-      </ul>
-    </section>
-  );
-}
+import { CabecalhoDaNota, Pedido, SECUNDARIA, TotalDaNota } from '../PartesDaNota';
 
 function Confirmar({ nota: { id, numero, marca, totalCentavos } }: { nota: NotaDoAdmin }) {
   const client = useQueryClient();
@@ -171,7 +101,7 @@ function textoDoPasso({ antes, depois, pedidoId, motivo, por, em }: PassoDaNota)
 }
 
 function TelaDaNota({ nota }: { nota: NotaDoAdmin }) {
-  const { numero, cliente, dataEntrega, endereco, status, motivoCancelamento, pedidos, historico, totalCentavos, pendencias } = nota;
+  const { status, pedidos, historico } = nota;
   const titulo = useRef<HTMLHeadingElement>(null);
   // Reaberta, o botão tocado some. O foco vai para o título só depois: com a pergunta aberta, o resto da página não o recebe.
   const reabriu = useRef(false);
@@ -180,31 +110,27 @@ function TelaDaNota({ nota }: { nota: NotaDoAdmin }) {
     reabriu.current = false;
   }, [status]);
   const id = useId();
-  const valendo = pedidos
-    .filter((pedido) => pedido.status === 'enviado')
-    .flatMap((pedido) => pedido.itens)
-    .filter((item) => item.situacao !== 'recusado' && item.quantidade > 0);
   return (
     <div className={styles.tela}>
-      <div className={styles.dados}>
-        <p className={styles.etiqueta}>{NOME_DO_STATUS[status]}</p>
-        <h2 ref={titulo} tabIndex={-1} className={styles.titulo}>
-          {numeroDaNota(numero)}
-        </h2>
-        {motivoCancelamento && <p>{textoDoMotivo(motivoCancelamento)}</p>}
-        <p>{cliente}</p>
-        <p>{`Entrega ${diaDaSemana(dataEntrega)}`}</p>
-        <p>{endereco}</p>
-      </div>
-      {pedidos.map((pedido) => (
-        <Pedido key={pedido.id} pedido={pedido} nota={nota} />
-      ))}
-      <div className={styles.total}>
-        {textosDoTotal({ totalCentavos, quantosItens: valendo.length, itensSemPreco: pendencias }).map((texto) => (
-          <p key={texto}>{texto}</p>
-        ))}
-        <p className={styles.suave}>Controle interno, sem valor fiscal</p>
-      </div>
+      <CabecalhoDaNota nota={nota} titulo={titulo} />
+      {pedidos.map((pedido) => {
+        const vale = pedido.status === 'enviado' && status !== 'cancelada';
+        return (
+          <Pedido key={pedido.id} pedido={pedido} vale={vale} editarNa={nota.id}>
+            {vale && status === 'aberta' && (
+              <Link
+                href={telaDeMudarPedido(nota.id, pedido.id)}
+                prefetch={false}
+                className={`${SECUNDARIA} ${styles.acaoDoPedido}`}
+                aria-label={`Mudar pedido de ${diaEHora(pedido.criadoEm)}, por ${pedido.criadoPor}`}
+              >
+                Mudar pedido
+              </Link>
+            )}
+          </Pedido>
+        );
+      })}
+      <TotalDaNota nota={nota} />
       {/* A chave libera os botões quando o status muda. */}
       <Acoes key={status} nota={nota} aoReabrir={() => (reabriu.current = true)} />
       <section aria-labelledby={id}>

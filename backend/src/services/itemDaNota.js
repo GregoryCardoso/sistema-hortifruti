@@ -9,13 +9,17 @@ const itemResolvido = () => new ConflictError('ITEM_RESOLVIDO', 'Este item já f
 
 // Trava a nota, depois o pedido, e só então lê: quem esperou decide pelo que vale agora.
 // Não trava endereço nem cliente: quem os trava o faz antes da nota, e os dois se encontram nela.
+async function travarPedido(db, { notaId, pedidoId, clienteId }) {
+  await notaModel.travar(db, notaId);
+  await pedidoModel.travar(db, pedidoId);
+  return pedidoModel.buscar(db, { id: pedidoId, clienteId });
+}
+
 // `status` são os da nota em que a mudança pode ser feita.
 async function travarItem(db, id, status = ['aberta']) {
   const onde = await pedidoModel.buscarDoItem(db, id);
   if (!onde) throw itemNaoEncontrado();
-  await notaModel.travar(db, onde.notaId);
-  await pedidoModel.travar(db, onde.pedidoId);
-  const pedido = await pedidoModel.buscar(db, { id: onde.pedidoId, clienteId: onde.clienteId });
+  const pedido = await travarPedido(db, onde);
   const item = pedido.itens.find((outro) => outro.id === id);
   if (!item) throw itemNaoEncontrado();
   if (pedido.status !== 'enviado' || !status.includes(pedido.notaStatus)) {
@@ -24,10 +28,10 @@ async function travarItem(db, id, status = ['aberta']) {
   return { ...onde, pedido, item };
 }
 
-// `pedido` é o lido antes da mudança. A versão nova faz quem está com ele aberto ver como ficou.
-async function guardarAntes(db, { pedido, usuarioId, agora }) {
+// `pedido` é o lido antes da mudança, e `observacao`, a nova, se for ela que muda. A versão nova faz quem está com ele aberto ver como ficou.
+async function guardarAntes(db, { pedido, observacao = pedido.observacao, usuarioId, agora }) {
   await pedidoModel.guardarVersao(db, { pedidoId: pedido.id, conteudo: conteudoDaVersao(pedido), alteradoPor: usuarioId, agora });
-  await pedidoModel.alterar(db, { id: pedido.id, observacao: pedido.observacao });
+  await pedidoModel.alterar(db, { id: pedido.id, observacao });
 }
 
-module.exports = { guardarAntes, itemNaoEncontrado, itemResolvido, travarItem };
+module.exports = { guardarAntes, itemNaoEncontrado, itemResolvido, travarItem, travarPedido };

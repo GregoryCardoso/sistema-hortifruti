@@ -620,7 +620,8 @@ test('13: funcionário não vê pendências, não pede a lista e não abre "Reso
   const antes = servidor.pedidos.length;
   await dele.goto(servidor.url + HOJE[1]);
   await estaNaTela(dele, 'funcionario', HOJE);
-  await expect(principal(dele)).toHaveText('Em construçãoEsta tela ainda não está pronta.');
+  await expect(principal(dele)).toContainText('Notas de ');
+  await expect(principal(dele)).not.toContainText('Itens aguardando');
   await dele.goto(`${servidor.url}${RESOLVER[1]}?id=${idDoItem(pedido, 'gilo')}`);
   await estaNaTela(dele, 'funcionario', HOJE);
   expect(servidor.pedidos.slice(antes).filter((p) => p.url.startsWith('/api/itens-aguardando'))).toEqual([]);

@@ -13,6 +13,8 @@ const responderNota = (acao) => async (req, res) => {
 module.exports = {
   listar,
   buscar: responderNota(notaService.buscar),
+  alterarPedido: responderNota(notaService.alterarPedido),
+  cancelarPedido: responderNota(notaService.cancelarPedido),
   editarItem: responderNota(notaService.editarItem),
   confirmar: responderNota(notaService.confirmar),
   reabrir: responderNota(notaService.reabrir),

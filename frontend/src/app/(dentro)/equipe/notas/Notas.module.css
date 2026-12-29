@@ -52,6 +52,10 @@
   margin-top: var(--espaco-2);
 }
 
+.acaoDoPedido {
+  margin-top: var(--espaco-3);
+}
+
 .nome {
   font-weight: var(--peso-forte);
 }

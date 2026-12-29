@@ -20,10 +20,12 @@ const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
 const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
 export const HOJE = '/equipe/hoje/';
 const RESOLVER_ITEM = `${HOJE}item/`;
+const NOTA_DO_DIA = `${HOJE}nota/`;
 export const NOTAS = '/equipe/notas/';
 const NOTA_ABERTA = `${NOTAS}ver/`;
 const EDITAR_ITEM = `${NOTAS}item/`;
 const CANCELAR_NOTA = `${NOTAS}cancelar/`;
+const MUDAR_PEDIDO = `${NOTAS}pedido/`;
 export const MAIS = '/equipe/mais/';
 export const PRODUTOS = '/equipe/mais/produtos/';
 export const UNIDADES = '/equipe/mais/unidades/';
@@ -55,11 +57,14 @@ export const TELAS: Tela[] = [
   { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
   { caminho: HOJE, titulo: 'Hoje', papeis: EQUIPE, Icone: CalendarDays },
   { caminho: RESOLVER_ITEM, titulo: 'Resolver item', papeis: ADMIN, dentroDe: HOJE },
+  // A do admin é a de Notas, com as ações.
+  { caminho: NOTA_DO_DIA, titulo: 'Nota', papeis: FUNCIONARIO, dentroDe: HOJE },
   { caminho: '/equipe/coleta/', titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
   { caminho: '/equipe/entregas/', titulo: 'Entregas', papeis: EQUIPE, Icone: Truck },
   { caminho: NOTAS, titulo: 'Notas', papeis: ADMIN, Icone: ReceiptText },
   { caminho: NOTA_ABERTA, titulo: 'Nota', papeis: ADMIN, dentroDe: NOTAS },
   { caminho: EDITAR_ITEM, titulo: 'Editar item', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
+  { caminho: MUDAR_PEDIDO, titulo: 'Mudar pedido', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
   { caminho: CANCELAR_NOTA, titulo: 'Cancelar nota', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
   { caminho: '/equipe/receber/', titulo: 'Receber', papeis: FUNCIONARIO, Icone: HandCoins },
   { caminho: MAIS, titulo: 'Mais', papeis: ADMIN, Icone: Menu },
@@ -90,9 +95,11 @@ export const TELAS: Tela[] = [
 export const verPedido = (id: string): string => `${PEDIDO_ABERTO}?id=${encodeURIComponent(id)}`;
 export const telaDeAlterar = (id: string): string => `${ALTERAR_PEDIDO}?pedido=${encodeURIComponent(id)}`;
 export const telaDeResolver = (id: string): string => `${RESOLVER_ITEM}?id=${encodeURIComponent(id)}`;
+export const telaDaNotaDoDia = (id: string): string => `${NOTA_DO_DIA}?id=${encodeURIComponent(id)}`;
 export const telaDoPreco = (id: string): string => `${PRECO_DO_ITEM}?id=${encodeURIComponent(id)}`;
 export const verNota = (id: string): string => `${NOTA_ABERTA}?id=${encodeURIComponent(id)}`;
 export const telaDeEditarItem = (nota: string, id: string): string => `${EDITAR_ITEM}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
+export const telaDeMudarPedido = (nota: string, id: string): string => `${MUDAR_PEDIDO}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
 export const telaDeCancelarNota = (nota: string): string => `${CANCELAR_NOTA}?nota=${encodeURIComponent(nota)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 

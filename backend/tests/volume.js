@@ -5,6 +5,7 @@ const { lerComo } = require('../src/config/transacao');
 const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
 const notaService = require('../src/services/notaService');
+const painelService = require('../src/services/painelService');
 const precoService = require('../src/services/precoService');
 const { criarBanco } = require('./bancoTemporario');
 
@@ -76,6 +77,8 @@ async function main() {
     const { rows: [{ nota }] } = await db.query('select nota_id as nota from pedidos where id = $1', [pedido]);
     // Preenche tudo de uma vez, no papel dono, e desfaz para a próxima medida.
     const admin = await pessoa('admin');
+    const funcionario = await pessoa('func');
+    const { rows: [{ id: notaDeHoje }] } = await db.query(`select id from notas where data_entrega = ${HOJE} limit 1`);
     const contexto = { pool, now: () => new Date() };
     let valorCentavos = 2000;
     async function lancarTudo() {
@@ -105,6 +108,9 @@ async function main() {
       ['só desta vez sem preço, admin', admin, (c) => pedidoModel.listarAvulsosSemPreco(c), 20],
       ['notas em andamento, admin', admin, async () => (await notaService.listar(contexto, admin, {})).notas, 100],
       ['todas as notas, admin', admin, async () => (await notaService.listar(contexto, admin, { status: 'todas' })).notas, 100],
+      ['painel de hoje, admin', admin, async () => (await painelService.ver(contexto, { id: admin, papel: 'admin' }, {})).notas, 100],
+      ['painel de hoje, funcionário', funcionario, async () => (await painelService.ver(contexto, { id: funcionario, papel: 'funcionario' }, {})).notas, 100],
+      ['uma nota do dia, funcionário', funcionario, async () => [await painelService.buscarNota(contexto, funcionario, notaDeHoje)], 1],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
     const informativas = [
