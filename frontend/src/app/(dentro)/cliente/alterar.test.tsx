@@ -28,12 +28,14 @@ const OPCOES = {
   datas: [{ data: '2026-12-28', pedirAte: '2026-12-27T21:00:00.000Z' }],
   enderecos: [{ id: 'e1', descricao: 'Rua 1', referencia: null }, { id: 'e2', descricao: 'Rua 2', referencia: null }],
 };
+// O que todo item do catálogo traz a mais: nada escrito à mão.
+const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null } as const;
 const PEDIDO: Pedido = {
   id: 'p1', criadoEm: '2026-12-26T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 2', notaNumero: 152, situacao: 'aberta', quantosItens: 2, totalCentavos: 1125,
   itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 4, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z',
   itens: [
-    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null },
-    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125 },
+    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null, ...DO_CATALOGO },
+    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, ...DO_CATALOGO },
   ],
 };
 const ENTREGA: ProximaEntrega = { data: '2026-12-28', endereco: 'Rua 1', situacao: 'aberta', pedidos: 2, totalCentavos: 16125, itensSemPreco: 1 };
@@ -78,7 +80,7 @@ const campo = (nome: string) => screen.getByLabelText(`Quantidade de ${nome}`);
 const digitar = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const texto = () => screen.getByRole('main').textContent!.replaceAll('\u00a0', ' ');
 const salvo = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');
-const RASCUNHO = { id: 'r1', dataEntrega: null, enderecoId: null, observacao: '', itens: [{ produtoUnidadeId: 'cx', quantidade: 2, nome: 'Tomate', unidade: 'Caixa' }], tentado: false, mudou: false };
+const RASCUNHO = { id: 'r1', dataEntrega: null, enderecoId: null, observacao: '', itens: [{ produtoUnidadeId: 'cx', quantidade: 2, nome: 'Tomate', unidade: 'Caixa' }], digitados: [], tentado: false, mudou: false };
 const guardar = (dados: object = {}) => localStorage.setItem('rascunho', JSON.stringify({ usuarioId: 'a', em: Date.now(), valor: { ...RASCUNHO, ...dados } }));
 const enviados = (metodo: string) =>
   vi.mocked(fetch).mock.calls.filter(([, opcoes]) => opcoes?.method === metodo).map(([url, opcoes]) => [url, opcoes!.body && JSON.parse(opcoes!.body as string)]);
@@ -117,7 +119,7 @@ test('repetir: último não cancelado, só o disponível, mesma quantidade e end
   fireEvent.click(await repetir());
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/cliente/catalogo/revisar/'));
   expect(salvo().valor).toEqual({
-    id: expect.any(String), dataEntrega: null, enderecoId: 'e2', observacao: '', tentado: false, mudou: false, itens: [{ produtoUnidadeId: 'kg', quantidade: 2.5, nome: 'Tomate', unidade: 'Kg' }],
+    id: expect.any(String), dataEntrega: null, enderecoId: 'e2', observacao: '', tentado: false, mudou: false, digitados: [], itens: [{ produtoUnidadeId: 'kg', quantidade: 2.5, nome: 'Tomate', unidade: 'Kg' }],
   });
   window.history.replaceState(null, '', '/cliente/catalogo/revisar/');
   rerender(<Area><RevisarPedido /></Area>);

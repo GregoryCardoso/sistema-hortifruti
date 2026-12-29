@@ -99,8 +99,8 @@ async function conferirTamanhos(page, { semRolar = true } = {}) {
       .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName))
       .map((el) => parseFloat(getComputedStyle(el).fontSize));
     const toques = [...document.querySelectorAll('button, a, input, select')].filter(visivel).map((el) => {
-      // Na caixa de marcar, a área de toque é o rótulo.
-      const { left, right, bottom, width, height } = (el.type === 'checkbox' ? el.closest('label') : el).getBoundingClientRect();
+      // Na caixa de marcar e na opção, a área de toque é o rótulo.
+      const { left, right, bottom, width, height } = (['checkbox', 'radio'].includes(el.type) ? el.closest('label') : el).getBoundingClientRect();
       return { left, right, bottom, width, height };
     });
     return { tela: innerWidth, altura: innerHeight, conteudo: raiz.scrollWidth, letras, toques };

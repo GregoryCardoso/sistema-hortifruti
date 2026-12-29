@@ -23,7 +23,7 @@ async function buscar(db, id) {
 
 // Um de cada vez mexe no mesmo produto.
 async function travar(db, id) {
-  const { rows } = await db.query('select id, foto_path, ativo, versao from produtos where id = $1 for update', [id]);
+  const { rows } = await db.query('select id, nome, foto_path, disponivel, ativo, versao from produtos where id = $1 for update', [id]);
   return mapRow(rows[0]);
 }
 
@@ -60,6 +60,12 @@ async function listarNomesPorUnidade(db, unidadeId) {
 async function listarUnidadeIds(db, id) {
   const { rows } = await db.query('select unidade_id from produto_unidades where produto_id = $1 and ativo', [id]);
   return rows.map((row) => row.unidade_id);
+}
+
+// O id do produto naquela unidade, ou undefined se ele não é vendido nela.
+async function buscarVinculo(db, { produtoId, unidadeId }) {
+  const { rows } = await db.query('select id from produto_unidades where produto_id = $1 and unidade_id = $2 and ativo', [produtoId, unidadeId]);
+  return rows[0]?.id;
 }
 
 async function criar(db, { nome, categoria, disponivel }) {
@@ -102,6 +108,6 @@ async function mudarFoto(db, id, fotoPath) {
 }
 
 module.exports = {
-  listar, buscar, travar, buscarPorNome, buscarCategoria, listarNomesPorUnidade, listarUnidadeIds,
+  listar, buscar, travar, buscarPorNome, buscarCategoria, listarNomesPorUnidade, listarUnidadeIds, buscarVinculo,
   criar, alterar, trocarUnidades, mudarAtivo, mudarFoto,
 };

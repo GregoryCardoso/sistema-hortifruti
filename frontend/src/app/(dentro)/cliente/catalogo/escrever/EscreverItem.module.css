@@ -1,0 +1,9 @@
+.rotulo {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.falta {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}

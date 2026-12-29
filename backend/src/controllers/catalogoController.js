@@ -5,4 +5,9 @@ async function listar(req, res) {
   res.json({ success: true, data: { produtos } });
 }
 
-module.exports = { listar };
+async function listarUnidades(req, res) {
+  const unidades = await catalogoService.listarUnidades(req.app.locals, req.usuario.id);
+  res.json({ success: true, data: { unidades } });
+}
+
+module.exports = { listar, listarUnidades };

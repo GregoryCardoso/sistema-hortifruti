@@ -28,5 +28,9 @@ export function somarQuantidade(atual: number, passo: 1 | -1): number | null {
   return novo > 0 ? novo : null;
 }
 
+// Junta duas linhas do mesmo produto em uma, sem passar do máximo que a API aceita.
+export const juntarQuantidades = (uma: number, outra: number, aceitaFracao: boolean): number =>
+  Math.min(arredondar(uma + outra), aceitaFracao ? MAXIMO : Math.floor(MAXIMO));
+
 // Em centavos, igual ao `round(qtd * preco, 2)` do banco. Milésimos inteiros: 1,005 × 1,00 dá 1,01.
 export const subtotal = (quantidade: number, precoCentavos: number): number => Math.round((Math.round(quantidade * 1000) * precoCentavos) / 1000);

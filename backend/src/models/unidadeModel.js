@@ -19,6 +19,12 @@ async function travarParaUso(db, ids) {
   return rows.map((row) => mapRow(row));
 }
 
+// Sem travar.
+async function buscarVarias(db, ids) {
+  const { rows } = await db.query(`select ${COLUNAS} from unidades where id = any($1::uuid[])`, [ids]);
+  return rows.map((row) => mapRow(row));
+}
+
 // Outra unidade com o mesmo nome, sem diferenciar maiúscula, acento e espaço.
 async function buscarPorNome(db, { nome, menosId = null }) {
   const { rows } = await db.query(
@@ -38,4 +44,4 @@ async function alterar(db, { id, nome, ativo }) {
   return mapRow(rows[0]);
 }
 
-module.exports = { listar, travar, travarParaUso, buscarPorNome, criar, alterar };
+module.exports = { listar, travar, travarParaUso, buscarVarias, buscarPorNome, criar, alterar };

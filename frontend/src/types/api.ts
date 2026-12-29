@@ -33,6 +33,8 @@ export type ProdutoDoCatalogo = {
   disponivel: boolean;
   unidades: UnidadeDoCatalogo[];
 };
+// Para o item escrito à mão: só as ativas.
+export type UnidadeParaPedir = Pick<Unidade, 'id' | 'nome' | 'aceitaFracao'>;
 // `pedirAte` é o instante em que o horário de pedir acaba.
 export type OpcoesDeEntrega = {
   datas: { data: string; pedirAte: string }[];
@@ -45,6 +47,7 @@ export type DadosDoPedido = {
   enderecoId: string;
   observacao: string;
   itens: { produtoUnidadeId: string; quantidade: number; precoCentavos?: number }[];
+  itensDigitados?: { nome: string; unidadeId: string; quantidade: number; observacao: string }[];
 };
 export type Situacao = 'aberta' | 'confirmada' | 'em_rota' | 'entregue' | 'cancelado';
 export type PedidoDaLista = {
@@ -58,6 +61,8 @@ export type PedidoDaLista = {
   totalCentavos: number;
   itensSemPreco: number;
 };
+// `aguardando`: escrito à mão, e o admin ainda não resolveu. Do `recusado`, `quantidade` é a pedida.
+export type SituacaoDoItem = 'ok' | 'aguardando' | 'recusado';
 export type ItemDoPedido = {
   id: string;
   produtoUnidadeId: string | null;
@@ -68,6 +73,11 @@ export type ItemDoPedido = {
   quantidade: number;
   precoCentavos: number | null;
   subtotalCentavos: number | null;
+  situacao: SituacaoDoItem;
+  // O que o cliente escreveu, mesmo depois de ligado a um produto. Vazio no item do catálogo.
+  nomeDigitado: string | null;
+  observacao: string | null;
+  motivoDaRecusa: string | null;
 };
 export type Pedido = PedidoDaLista & {
   observacao: string | null;
@@ -81,6 +91,29 @@ export type Pedido = PedidoDaLista & {
 };
 // `versao` é a que estava na tela. Item que não vem é tirado do pedido.
 export type AlteracaoDoPedido = { versao: number; observacao: string; itens: { id: string; quantidade: number }[] };
+// O que o admin precisa para resolver. `versao` é a do pedido.
+export type ItemAguardando = {
+  id: string;
+  versao: number;
+  nome: string;
+  unidadeId: string;
+  unidade: string;
+  quantidade: number;
+  observacao: string | null;
+  cliente: string;
+  endereco: string;
+  dataEntrega: string;
+  notaNumero: number;
+  pedidoEm: string;
+  observacaoDoPedido: string | null;
+};
+export type ItemResolvido = Pick<ItemDoPedido, 'id' | 'nome' | 'unidade' | 'situacao'>;
+// As quatro formas da RN22, cada uma com os seus campos.
+export type Resolucao =
+  | { forma: 'ligar'; produtoId: string }
+  | { forma: 'cadastrar'; nome: string }
+  | { forma: 'aceitar' }
+  | { forma: 'recusar'; motivo: string };
 // `pedidos` é quantos vão juntos.
 export type ProximaEntrega = { data: string; endereco: string; situacao: Situacao; pedidos: number; totalCentavos: number; itensSemPreco: number };
 export type ClienteDaLista = { id: string; nome: string; telefone: string; ativo: boolean; enderecosAtivos: number };

@@ -11,7 +11,7 @@ import botao from '@/components/ui/Button.module.css';
 import { diaDaSemana, diaDaSemanaEHora, diaEHora } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
-import { consultaDoPedido, MUDA_COM_PEDIDO, NOME_DA_SITUACAO, textosDoTotal, usePedido } from '@/lib/pedidos';
+import { consultaDoPedido, MUDA_COM_PEDIDO, NOME_DA_SITUACAO, numeroDaNota, temOQueAlterar, textosDoTotal, usePedido } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { PEDIDOS, telaDeAlterar, verPedido } from '@/lib/telas';
 import { cancelarPedido } from '@/services/api';
@@ -19,20 +19,31 @@ import type { ItemDoPedido, Pedido } from '@/types/api';
 import styles from '../Pedidos.module.css';
 import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
 
-function Item({ item: { nome, unidade, conteudo, quantidade, precoCentavos, subtotalCentavos } }: { item: ItemDoPedido }) {
+function Item({ item, cancelado }: { item: ItemDoPedido; cancelado: boolean }) {
+  const { nome, unidade, conteudo, quantidade, precoCentavos, subtotalCentavos, situacao, produtoUnidadeId, nomeDigitado, observacao, motivoDaRecusa } = item;
   const deQue = conteudo ? `${unidade} (${conteudo})` : unidade;
   const conta = precoCentavos === null ? mostrarQuantidade(quantidade) : `${mostrarQuantidade(quantidade)} × ${reais(precoCentavos)}`;
   return (
     <li className={styles.item}>
       <span className={styles.nome}>{nome}</span>
+      {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`Você escreveu: ${nomeDigitado}`}</span>}
       <span>{`${deQue}: ${conta}`}</span>
-      <span>{subtotalCentavos === null ? 'Preço a confirmar' : reais(subtotalCentavos)}</span>
+      {observacao && <span>{`Observação: ${observacao}`}</span>}
+      {situacao === 'aguardando' && !cancelado && <span className={styles.etiqueta}>Aguardando confirmação</span>}
+      {situacao === 'recusado' ? (
+        <>
+          <span className={styles.etiqueta}>Não atendido</span>
+          {motivoDaRecusa && <span>{`Motivo: ${motivoDaRecusa}`}</span>}
+        </>
+      ) : (
+        <span>{subtotalCentavos === null ? 'Preço a confirmar' : reais(subtotalCentavos)}</span>
+      )}
     </li>
   );
 }
 
 // Cancelado, volta para a lista, onde ele aparece com a situação nova.
-function Mudar({ id, alterarAte }: Pick<Pedido, 'id' | 'alterarAte'>) {
+function Mudar({ pedido: { id, alterarAte, itens } }: { pedido: Pedido }) {
   const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PEDIDOS, muda: MUDA_COM_PEDIDO });
   const client = useQueryClient();
   // O prazo acabou com a tela aberta. Só ao fechar a pergunta: antes, a mensagem sumiria junto com ela.
@@ -43,9 +54,11 @@ function Mudar({ id, alterarAte }: Pick<Pedido, 'id' | 'alterarAte'>) {
   return (
     <div className={styles.secao}>
       <p>{`Você pode mudar até ${diaDaSemanaEHora(alterarAte)}.`}</p>
-      <Link href={telaDeAlterar(id)} prefetch={false} className={`${botao.button} ${botao.secundaria}`}>
-        Alterar pedido
-      </Link>
+      {temOQueAlterar(itens) && (
+        <Link href={telaDeAlterar(id)} prefetch={false} className={`${botao.button} ${botao.secundaria}`}>
+          Alterar pedido
+        </Link>
+      )}
       <Confirmacao
         gatilho="Cancelar pedido"
         pergunta="Cancelar este pedido?"
@@ -68,7 +81,7 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
     <div className={styles.tela}>
       <div className={styles.dados}>
         <p className={styles.etiqueta}>{NOME_DA_SITUACAO[situacao]}</p>
-        <h2 className={styles.titulo}>{`Nota ${String(notaNumero).padStart(4, '0')}`}</h2>
+        <h2 className={styles.titulo}>{numeroDaNota(notaNumero)}</h2>
         <p>{`Entrega ${diaDaSemana(dataEntrega)}`}</p>
         <p>{endereco}</p>
         <p>{`Enviado em ${diaEHora(criadoEm)}`}</p>
@@ -79,7 +92,7 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
         </h2>
         <ul className={styles.itens}>
           {itens.map((item) => (
-            <Item key={item.id} item={item} />
+            <Item key={item.id} item={item} cancelado={situacao === 'cancelado'} />
           ))}
         </ul>
       </section>
@@ -102,7 +115,7 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
           </Cartoes>
         </section>
       )}
-      {pedido.podeAlterar && <Mudar id={pedido.id} alterarAte={pedido.alterarAte} />}
+      {pedido.podeAlterar && <Mudar pedido={pedido} />}
     </div>
   );
 }

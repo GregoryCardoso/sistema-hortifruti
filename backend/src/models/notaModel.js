@@ -41,6 +41,15 @@ async function registrarStatus(db, { notaId, pedidoId = null, antes = null, depo
   );
 }
 
+// RN08: o que mudou em um item, por quem e por quê.
+async function registrarEdicao(db, { notaId, itemId, qtdAntes, qtdDepois, motivo, editadoPor, agora }) {
+  await db.query(
+    `insert into nota_edicoes (nota_id, pedido_item_id, qtd_antes, qtd_depois, motivo, editado_por, editado_em)
+     values ($1, $2, $3, $4, $5, $6, $7)`,
+    [notaId, itemId, qtdAntes, qtdDepois, motivo, editadoPor, agora]
+  );
+}
+
 // As entregas ainda não feitas do dia mais próximo, também se já passou. Um endereço, uma linha.
 async function listarProximas(db, clienteId) {
   const { rows } = await db.query(
@@ -56,4 +65,4 @@ async function listarProximas(db, clienteId) {
   return rows.map((row) => mapRow(row, { dinheiro: ['total'] }));
 }
 
-module.exports = { cancelar, criar, listarProximas, registrarStatus, travar, travarDoDia };
+module.exports = { cancelar, criar, listarProximas, registrarEdicao, registrarStatus, travar, travarDoDia };

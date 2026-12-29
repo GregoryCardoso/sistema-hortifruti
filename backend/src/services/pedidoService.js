@@ -9,8 +9,11 @@ const configuracaoModel = require('../models/configuracaoModel');
 const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
+const unidadeModel = require('../models/unidadeModel');
 const { conferirData, listarDatas, pedirAte } = require('./dataDeEntrega');
+const { limparNome } = require('./produtoService');
 const { conferirQuantidades } = require('./quantidade');
+const { conteudoDaVersao, pedidoMudou } = require('./versaoDoPedido');
 
 const REPETIDO = '23505';
 const MAXIMO_DE_ITENS = 300;
@@ -45,8 +48,7 @@ async function abrir(db, { id, clienteId, agora }) {
 }
 
 function limparItens(itens) {
-  if (itens.length === 0) throw new ValidationError('PEDIDO_VAZIO', 'Escolha ao menos um produto.', { field: 'itens' });
-  if (itens.length > MAXIMO_DE_ITENS || !itens.every((item) => ehUuid(item.produtoUnidadeId))) throw invalido('itens');
+  if (!itens.every((item) => ehUuid(item.produtoUnidadeId))) throw invalido('itens');
   // O mesmo id em maiúsculas é o mesmo produto.
   const limpos = itens.map((item) => ({ ...item, produtoUnidadeId: item.produtoUnidadeId.toLowerCase() }));
   if (new Set(limpos.map((item) => item.produtoUnidadeId)).size < limpos.length) {
@@ -55,31 +57,68 @@ function limparItens(itens) {
   return limpos;
 }
 
-function limparDados({ id, dataEntrega, enderecoId, observacao, itens }) {
+// RN21. O mesmo nome duas vezes são dois itens.
+const limparDigitados = (itens) =>
+  itens.map(({ nome, unidadeId, quantidade, observacao }) => {
+    if (!ehUuid(unidadeId)) throw invalido('itensDigitados');
+    return {
+      nome: limparNome(nome, 'itensDigitados'),
+      unidadeId: unidadeId.toLowerCase(),
+      quantidade,
+      observacao: limparTexto(observacao, { field: 'itensDigitados', maximo: 200, opcional: true }),
+    };
+  });
+
+function limparDados({ id, dataEntrega, enderecoId, observacao, itens, itensDigitados = [] }) {
   if (!ehUuid(id)) throw invalido('id');
   if (!ehDia(dataEntrega)) throw invalido('dataEntrega');
   if (!ehUuid(enderecoId)) throw invalido('enderecoId');
+  const quantos = itens.length + itensDigitados.length;
+  if (quantos === 0) throw new ValidationError('PEDIDO_VAZIO', 'Escolha ao menos um produto.', { field: 'itens' });
+  if (quantos > MAXIMO_DE_ITENS) throw invalido('itens');
   return {
     id: id.toLowerCase(),
     dataEntrega,
     enderecoId: enderecoId.toLowerCase(),
     observacao: limparTexto(observacao, { field: 'observacao', maximo: 200, opcional: true }),
     itens: limparItens(itens),
+    digitados: limparDigitados(itensDigitados),
   };
 }
 
+// Os escritos à mão, prontos para gravar: sem produto e sem preço, esperando o admin.
+async function montarDigitados(db, digitados) {
+  const ids = [...new Set(digitados.map((item) => item.unidadeId))];
+  const unidades = new Map((await unidadeModel.buscarVarias(db, ids)).map((u) => [u.id, u]));
+  if (unidades.size < ids.length) throw invalido('itensDigitados');
+  const inativa = [...unidades.values()].sort(porNome).find((u) => !u.ativo);
+  if (inativa) {
+    const nomes = new Set(digitados.filter((item) => item.unidadeId === inativa.id).map((item) => item.nome));
+    const mensagem = `A unidade ${inativa.nome} não está mais disponível. Tire ${juntarNomes(nomes)} do pedido e escreva de novo.`;
+    throw new ConflictError('UNIDADE_INDISPONIVEL', mensagem, { field: 'itensDigitados' });
+  }
+  return digitados.map(({ nome, unidadeId, quantidade, observacao }) => {
+    const { nome: unidade, aceitaFracao } = unidades.get(unidadeId);
+    return {
+      situacao: 'aguardando', nome, nomeDigitado: nome, unidade, unidadeDigitadaId: unidadeId, aceitaFracao, quantidade, observacao, precoCentavos: null,
+    };
+  });
+}
+
 // O que será gravado: nome, unidade, conteúdo e preço de agora (RN12, RN53). O preço enviado só compara.
-async function montarItens(db, { itens, clienteId, agora }) {
+async function montarItens(db, { itens, digitados, clienteId, agora }) {
   const ids = itens.map((item) => item.produtoUnidadeId);
   const doBanco = new Map((await catalogoModel.buscarUnidades(db, { ids, clienteId, agora })).map((u) => [u.produtoUnidadeId, u]));
   if (doBanco.size < ids.length) throw invalido('itens');
   const prontos = itens.map(({ produtoUnidadeId, quantidade, precoCentavos = null }) => ({
     ...doBanco.get(produtoUnidadeId),
+    situacao: 'ok',
     quantidade,
     precoVisto: precoCentavos,
   }));
 
-  conferirQuantidades(prontos);
+  const escritos = await montarDigitados(db, digitados);
+  conferirQuantidades([...prontos, ...escritos]);
   const produtos = (lista) => [...new Set(lista.map((item) => item.nome))];
   const faltando = produtos(prontos.filter((item) => !item.disponivel));
   if (faltando.length > 0) throw indisponivel(faltando, 'Tire do pedido para enviar.');
@@ -87,7 +126,7 @@ async function montarItens(db, { itens, clienteId, agora }) {
   if (mudaram.length > 0) {
     throw new ConflictError('PRECO_MUDOU', `O preço mudou: ${juntarNomes(mudaram)}. Confira o valor e envie de novo.`, { field: 'itens' });
   }
-  return prontos;
+  return [...prontos, ...escritos];
 }
 
 // RN01 e RN02. Procurar antes de inserir é obrigatório: o índice `nota_unica_do_dia` não cobre nota em rota nem entregue.
@@ -113,9 +152,9 @@ async function acharOuCriarNota(db, { usuarioId, agora, ...lugarEDia }) {
   return nota.id;
 }
 
-// Ordem das travas, igual em todo o sistema: endereço, cliente, nota, pedido.
+// Ordem das travas, igual em todo o sistema: endereço, cliente, nota, pedido e, por último, unidade e produto.
 async function gravar(db, { usuarioId, clienteId, agora, dados }) {
-  const { id, dataEntrega, enderecoId, observacao, itens } = dados;
+  const { id, dataEntrega, enderecoId, observacao, itens, digitados } = dados;
   // A fila dos pedidos daquele lugar.
   const endereco = await enderecoModel.travarParaPedido(db, { id: enderecoId, clienteId });
 
@@ -131,7 +170,7 @@ async function gravar(db, { usuarioId, clienteId, agora, dados }) {
   }
   conferirData(dataEntrega, await configuracaoModel.buscar(db), agora);
 
-  const prontos = await montarItens(db, { itens, clienteId, agora });
+  const prontos = await montarItens(db, { itens, digitados, clienteId, agora });
   const notaId = await acharOuCriarNota(db, { clienteId, enderecoId, dataEntrega, usuarioId, agora });
   await pedidoModel.criar(db, { id, notaId, observacao, criadoPor: usuarioId, agora });
   await pedidoModel.criarItens(db, id, prontos);
@@ -190,7 +229,8 @@ async function conferirMudancas(db, mudados, { clienteId, agora }) {
   if (faltando.length > 0) throw indisponivel(faltando, 'Não dá para aumentar a quantidade.');
 }
 
-// RN04: muda quantidade, tira item e muda a observação. Preço e nome continuam os de quando foi pedido (RN12, RN53).
+// RN04: muda quantidade, tira item e muda a observação, também do escrito à mão, resolvido ou não.
+// O recusado não conta: não pode vir no corpo e continua no pedido, com o motivo. Preço e nome continuam os de quando foi pedido (RN12, RN53).
 async function alterar({ pool, now }, { usuarioId, clienteId }, id, corpo) {
   if (!ehUuid(id)) throw naoEncontrado();
   const agora = now();
@@ -198,22 +238,18 @@ async function alterar({ pool, now }, { usuarioId, clienteId }, id, corpo) {
   return escrever(pool, async (db) => {
     const { pedido } = await travarParaMudar(db, { id, clienteId });
     await conferirSePodeAlterar(db, pedido, agora);
-    if (pedido.versao !== versao) {
-      throw new ConflictError('PEDIDO_MUDOU', 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.');
-    }
+    if (pedido.versao !== versao) throw pedidoMudou();
     const observacao = limpo.observacao === undefined ? pedido.observacao : limpo.observacao;
-    const ficam = pedido.itens
+    const mudaveis = pedido.itens.filter((item) => item.situacao !== 'recusado');
+    const ficam = mudaveis
       .filter((item) => quantidades.has(item.id))
       .map((item) => ({ ...item, antes: item.quantidade, quantidade: quantidades.get(item.id) }));
     if (ficam.length < quantidades.size) throw invalido('itens');
     const mudados = ficam.filter((item) => item.quantidade !== item.antes);
     await conferirMudancas(db, mudados, { clienteId, agora });
 
-    if (mudados.length > 0 || ficam.length < pedido.itens.length || observacao !== pedido.observacao) {
-      const itens = pedido.itens.map(({ id: itemId, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos }) => ({
-        id: itemId, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos,
-      }));
-      await pedidoModel.guardarVersao(db, { pedidoId: id, conteudo: { observacao: pedido.observacao, itens }, alteradoPor: usuarioId, agora });
+    if (mudados.length > 0 || ficam.length < mudaveis.length || observacao !== pedido.observacao) {
+      await pedidoModel.guardarVersao(db, { pedidoId: id, conteudo: conteudoDaVersao(pedido), alteradoPor: usuarioId, agora });
       await pedidoModel.alterar(db, { id, observacao });
       await pedidoModel.trocarItens(db, id, ficam);
     }

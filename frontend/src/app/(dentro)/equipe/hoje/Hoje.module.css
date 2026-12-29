@@ -1,0 +1,46 @@
+.tela,
+.secao,
+.dados,
+.opcoes {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  overflow-wrap: anywhere;
+}
+
+.secao {
+  gap: var(--espaco-3);
+}
+
+.dados {
+  gap: var(--espaco-1);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.opcoes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pergunta {
+  padding: var(--espaco-2) 0;
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+/* Os campos pertencem à opção marcada logo acima. */
+.campos {
+  margin: 0 0 var(--espaco-3) 0.6875rem;
+  padding-left: calc(var(--espaco-5) - 0.0625rem);
+  border-left: 0.125rem solid var(--cor-folha);
+}

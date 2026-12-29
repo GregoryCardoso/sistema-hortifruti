@@ -16,7 +16,7 @@ import { diaDaSemana, diaDaSemanaEHora, diaEMes } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { esquecerListas, useGravacao } from '@/lib/envio';
 import { useFalhas, useQuantidadesErradas } from '@/lib/memoria';
-import { MUDA_COM_PEDIDO, somar, textosDoTotal, useOpcoesDeEntrega } from '@/lib/pedidos';
+import { MUDA_COM_PEDIDO, MUDA_COM_UNIDADE_PARA_PEDIR, somar, textosDoTotal, useOpcoesDeEntrega } from '@/lib/pedidos';
 import { useRascunho, type ItemDoRascunho, type Rascunho } from '@/lib/rascunho';
 import { useQuemEntrou } from '@/lib/sessao';
 import { CATALOGO, PEDIDOS, verPedido } from '@/lib/telas';
@@ -81,7 +81,7 @@ type PropsDoPedido = { rascunho: Rascunho; montagem: Montagem; produtos: Produto
 function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
   const client = useQueryClient();
   const { avisarFalha } = useFalhas();
-  const { definirEntrega, definirQuantidade, marcarTentativa, recusar, concluir, noAparelho } = montagem;
+  const { definirEntrega, definirQuantidade, mudarEscrito, marcarTentativa, recusar, concluir, noAparelho } = montagem;
   const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PEDIDOS, muda: MUDA_COM_PEDIDO });
   const { data: opcoes, errorUpdateCount: falhas } = useOpcoesDeEntrega();
   // Os preços da tentativa recusada, para mostrar quais mudaram.
@@ -97,7 +97,7 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
   const alerta = useRef<HTMLDivElement>(null);
 
   const linhas = juntar(rascunho.itens, produtos);
-  const { dataEntrega, enderecoId } = rascunho;
+  const { dataEntrega, enderecoId, digitados } = rascunho;
   const data = opcoes?.datas.find((opcao) => opcao.data === dataEntrega);
   const endereco = opcoes?.enderecos.find((opcao) => opcao.id === enderecoId);
 
@@ -130,8 +130,16 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
 
   function mudarQuantidade(linha: Linha, quantidade: number | null) {
     definirQuantidade(linha, quantidade);
-    if (quantidade !== null) return;
-    marcarErrada(linha.produtoUnidadeId, null);
+    if (quantidade === null) aoTirar(linha.produtoUnidadeId);
+  }
+
+  function mudarDoEscrito(chave: string, quantidade: number | null) {
+    mudarEscrito(chave, quantidade);
+    if (quantidade === null) aoTirar(chave);
+  }
+
+  function aoTirar(id: string) {
+    marcarErrada(id, null);
     // O botão tocado some com o item.
     titulo.current?.focus({ preventScroll: true });
   }
@@ -162,6 +170,9 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
               const precoCentavos = precos.get(produtoUnidadeId) ?? null;
               return { produtoUnidadeId, quantidade, ...(precoCentavos !== null && { precoCentavos }) };
             }),
+            ...(enviado.digitados.length > 0 && {
+              itensDigitados: enviado.digitados.map(({ nome, unidadeId, quantidade, observacao }) => ({ nome, unidadeId, quantidade, observacao })),
+            }),
           });
           const mudouDepois = concluir(enviado);
           semAsMudancas = mudouDepois || (repetido && enviado.mudou);
@@ -173,6 +184,7 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
           recusar(enviado.id, code);
           if (code === 'PRECO_MUDOU') setEnviados(precos);
           if (['PRECO_MUDOU', 'PRODUTO_INDISPONIVEL', 'QUANTIDADE_INTEIRA'].includes(code)) esquecerListas(client, MUDA_COM_CATALOGO);
+          if (code === 'UNIDADE_INDISPONIVEL') esquecerListas(client, MUDA_COM_UNIDADE_PARA_PEDIR);
           if (['HORARIO_LIMITE', 'DATA_INVALIDA', 'ENDERECO_INATIVO', 'ENDERECO_NAO_ENCONTRADO'].includes(code)) {
             void client.invalidateQueries({ queryKey: ['opcoes-de-entrega'] });
           }
@@ -187,6 +199,7 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
   }
 
   const erroGeral = erro && !ENTREGA.includes(erro.field ?? '') ? erro : null;
+  const paraSomar = [...contados(linhas), ...digitados.map(({ quantidade }) => ({ quantidade, precoCentavos: null }))];
   const podeEnviar = opcoes !== undefined && opcoes.enderecos.length > 0;
   return (
     <>
@@ -261,6 +274,16 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
                 onErrado={(texto) => marcarErrada(linha.produtoUnidadeId, texto)}
               />
             ))}
+            {digitados.map(({ chave, nome, unidade, quantidade, aceitaFracao, observacao }) => (
+              <ItemComQuantidade
+                key={chave}
+                {...{ nome, unidade, quantidade, observacao }}
+                preco={{ centavos: null, aceitaFracao }}
+                onMudar={(nova) => mudarDoEscrito(chave, nova)}
+                errado={erradas[chave]}
+                onErrado={(texto) => marcarErrada(chave, texto)}
+              />
+            ))}
           </Cartoes>
         </section>
         <Campo
@@ -275,9 +298,9 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
           }}
           onBlur={() => setDigitada(null)}
         />
-        {linhas.some((linha) => linha.atual) && (
+        {paraSomar.length > 0 && (
           <div className={styles.total}>
-            {textosDoTotal(somar(contados(linhas))).map((texto) => (
+            {textosDoTotal(somar(paraSomar)).map((texto) => (
               <p key={texto}>{texto}</p>
             ))}
           </div>
@@ -285,7 +308,7 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
         {erroGeral && (
           <div ref={alerta} role="alert" className={styles.erro}>
             <p>{erroGeral.message}</p>
-            {erroGeral.field !== 'itens' && noAparelho && <p>Seu pedido continua salvo neste aparelho.</p>}
+            {!['itens', 'itensDigitados'].includes(erroGeral.field ?? '') && noAparelho && <p>Seu pedido continua salvo neste aparelho.</p>}
           </div>
         )}
       </div>

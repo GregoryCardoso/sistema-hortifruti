@@ -24,7 +24,7 @@ export function useAviso() {
   return { aviso, avisar, esquecerAviso };
 }
 
-// O que foi digitado errado, por `produtoUnidadeId`. Continua ao buscar e ao trocar de tela:
+// O que foi digitado errado, por `produtoUnidadeId` ou, no item escrito à mão, por `chave`. Continua ao buscar e ao trocar de tela:
 // sem isso, o campo voltaria com a quantidade anterior e o pedido seguiria com ela, sem ninguém perceber.
 const SEM_ERRO: Record<string, string> = {};
 export function useQuantidadesErradas() {

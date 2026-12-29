@@ -11,7 +11,7 @@ import Formulario from '@/components/ui/Formulario';
 import VerComoFicou from '@/components/VerComoFicou';
 import { SO_AO_ABRIR } from '@/lib/catalogo';
 import { useEnvio, useGravacao } from '@/lib/envio';
-import { MUDA_COM_PEDIDO, somar, textosDoTotal } from '@/lib/pedidos';
+import { mudaveis, MUDA_COM_PEDIDO, somar, temOQueAlterar, textosDoTotal } from '@/lib/pedidos';
 import { verPedido } from '@/lib/telas';
 import { alterarPedido, buscarPedido } from '@/services/api';
 import type { Pedido } from '@/types/api';
@@ -22,7 +22,7 @@ import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
 function FormularioDoPedido({ pedido, verComoFicou }: { pedido: Pedido; verComoFicou: () => Promise<void> }) {
   const { enviando, erro, gravar } = useGravacao({ lista: verPedido(pedido.id), muda: MUDA_COM_PEDIDO });
   const recarga = useEnvio();
-  const [itens, setItens] = useState(pedido.itens);
+  const [itens, setItens] = useState(() => mudaveis(pedido.itens));
   const [observacao, setObservacao] = useState(pedido.observacao ?? '');
   const campoObservacao = useRef<HTMLInputElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -61,13 +61,14 @@ function FormularioDoPedido({ pedido, verComoFicou }: { pedido: Pedido; verComoF
         </h2>
         {itens.length === 0 && <p>Nenhum item.</p>}
         <Cartoes>
-          {itens.map(({ id, nome, unidade, conteudo, quantidade, precoCentavos, aceitaFracao }) => {
+          {itens.map(({ id, nome, unidade, conteudo, quantidade, precoCentavos, aceitaFracao, observacao: doItem }) => {
             // A quantidade gravada é sempre aceita, também a quebrada em unidade que não aceita mais. Se mudar, a API confere.
             const jaQuebrada = !Number.isInteger(pedido.itens.find((item) => item.id === id)!.quantidade);
             return (
               <ItemComQuantidade
                 key={id}
                 {...{ nome, unidade, conteudo, quantidade }}
+                observacao={doItem}
                 preco={{ centavos: precoCentavos, aceitaFracao: aceitaFracao || jaQuebrada }}
                 onMudar={(nova) => mudar(id, nova)}
               />
@@ -102,7 +103,7 @@ function Aberto({ id }: { id: string }) {
   return (
     <Consulta consulta={consulta} avisarAntiga={false}>
       {(pedido) =>
-        pedido.podeAlterar ? (
+        pedido.podeAlterar && temOQueAlterar(pedido.itens) ? (
           // A chave recomeça o formulário quando "Ver como ficou" traz o pedido de novo.
           <FormularioDoPedido
             key={consulta.dataUpdatedAt}

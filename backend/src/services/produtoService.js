@@ -36,9 +36,11 @@ function limparUnidades(unidades) {
   return limpas;
 }
 
+const limparNome = (nome, field = 'nome') => limparTexto(nome, { field, maximo: 80, comLetra: true });
+
 function limparDados({ nome, categoria, disponivel, unidades }) {
   return {
-    nome: limparTexto(nome, { field: 'nome', maximo: 80, comLetra: true }),
+    nome: limparNome(nome),
     categoria: limparTexto(categoria, { field: 'categoria', maximo: 40, opcional: true, comLetra: true }),
     disponivel,
     unidades: limparUnidades(unidades),
@@ -77,15 +79,18 @@ async function buscar({ pool }, usuarioId, id) {
   return paraTela(produto);
 }
 
+// Cria dentro da transação de quem chama e devolve o id. Chamar com `comNomeUnico`, e com os dados já limpos.
+async function inserir(db, limpos) {
+  const dados = await conferirDados(db, limpos);
+  const id = await produtoModel.criar(db, dados);
+  await produtoModel.trocarUnidades(db, id, dados.unidades);
+  return id;
+}
+
 async function criar({ pool }, corpo) {
   const limpos = limparDados(corpo);
   return comNomeUnico('produto', () =>
-    escrever(pool, async (db) => {
-      const dados = await conferirDados(db, limpos);
-      const id = await produtoModel.criar(db, dados);
-      await produtoModel.trocarUnidades(db, id, dados.unidades);
-      return paraTela(await produtoModel.buscar(db, id));
-    })
+    escrever(pool, async (db) => paraTela(await produtoModel.buscar(db, await inserir(db, limpos))))
   );
 }
 
@@ -118,4 +123,4 @@ async function mudarAtivo({ pool }, id, ativo) {
   });
 }
 
-module.exports = { alterar, buscar, criar, listar, mudarAtivo, naoEncontrado, paraTela };
+module.exports = { alterar, buscar, criar, inserir, limparNome, listar, mudarAtivo, naoEncontrado, paraTela };

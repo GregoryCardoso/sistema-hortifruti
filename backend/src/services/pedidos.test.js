@@ -80,6 +80,8 @@ async function pedir(dados, quem) {
 }
 const contar = async () =>
   (await sql('select (select count(*)::int from notas) as notas, (select count(*)::int from pedidos) as pedidos, (select count(*)::int from pedido_itens) as itens, (select count(*)::int from nota_historico) as historico'))[0];
+// O que todo item do catálogo traz a mais: nada escrito à mão.
+const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null };
 const NADA = { notas: 0, pedidos: 0, itens: 0, historico: 0 };
 const mudarNota = (status) =>
   sql(
@@ -122,9 +124,9 @@ describe('envio', () => {
       quantosItens: 3, totalCentavos: 16125, itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [],
       podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z',
       itens: [
-        { id: expect.any(String), produtoUnidadeId: vinculos['Rúcula Molho'], nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null },
-        { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Caixa'], nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', aceitaFracao: false, quantidade: 2, precoCentavos: 7500, subtotalCentavos: 15000 },
-        { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Kg'], nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125 },
+        { id: expect.any(String), produtoUnidadeId: vinculos['Rúcula Molho'], nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null, ...DO_CATALOGO },
+        { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Caixa'], nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', aceitaFracao: false, quantidade: 2, precoCentavos: 7500, subtotalCentavos: 15000, ...DO_CATALOGO },
+        { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Kg'], nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, ...DO_CATALOGO },
       ],
     });
     expect(await sql('select n.cliente_id, n.status, p.criado_por, p.criado_em, h.status_antes, h.status_depois, h.feito_por, h.automatico from notas n join pedidos p on p.nota_id = n.id join nota_historico h on h.nota_id = n.id')).toEqual([
@@ -447,7 +449,9 @@ describe('RN04: alterar', () => {
     const [versao, ...outras] = await sql('select pedido_id, conteudo, alterado_por, alterado_em from pedido_versoes');
     expect(outras).toEqual([]);
     expect(versao).toEqual({ pedido_id: antes.id, conteudo: { observacao: 'antiga', itens: expect.any(Array) }, alterado_por: ids.A2, alterado_em: new Date(INICIO + 60_000) });
-    const guardado = ({ id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos }) => ({ id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos });
+    const guardado = ({ id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos }) => ({
+      id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos, situacao: 'ok', nomeDigitado: null, observacao: null,
+    });
     expect(versao.conteudo.itens).toHaveLength(3);
     expect(versao.conteudo.itens).toEqual(expect.arrayContaining(antes.itens.map(guardado)));
     expect((await sql('select 1 from pedido_itens where qtd_pedida <> qtd_entregue')).length).toBe(0);

@@ -227,10 +227,13 @@ describe('3: quem pode ler', () => {
       const res = await quem.chamar('get', `/catalogo?clienteId=${lojas.A}`);
       expect(erroDe(res)).toEqual(esperado);
       expect(res.text).not.toContain(nome);
+      expect(erroDe(await quem.chamar('get', '/catalogo/unidades'))).toEqual(esperado);
     }
     const [, router] = ROTAS.find(([caminho]) => caminho === '/catalogo');
-    expect(router.stack.map(({ route }) => [route.path, route.stack.map((c) => c.method)])).toEqual([['/', ['get', 'get']]]);
-    for (const metodo of ['post', 'put', 'patch', 'delete']) expect([metodo, ...erroDe(await pessoas.A.chamar(metodo, '/catalogo'))]).toEqual([metodo, 404, 'ROTA_NAO_ENCONTRADA']);
+    expect(router.stack.map(({ route }) => [route.path, route.stack.map((c) => c.method)])).toEqual([['/', ['get', 'get']], ['/unidades', ['get', 'get']]]);
+    for (const caminho of ['/catalogo', '/catalogo/unidades']) {
+      for (const metodo of ['post', 'put', 'patch', 'delete']) expect([metodo, ...erroDe(await pessoas.A.chamar(metodo, caminho))]).toEqual([metodo, 404, 'ROTA_NAO_ENCONTRADA']);
+    }
   });
 
   test('pessoa ou cliente desativado perde o catálogo na chamada seguinte, e reativar devolve', async () => {

@@ -12,14 +12,14 @@ import botao from '@/components/ui/Button.module.css';
 import Campo from '@/components/ui/Campo';
 import Selecao from '@/components/ui/Selecao';
 import { combina } from '@/lib/busca';
-import { textosDoCatalogo, useCatalogo } from '@/lib/catalogo';
+import { BUSCA_DO_CATALOGO, textosDoCatalogo, useCatalogo } from '@/lib/catalogo';
 import { reais } from '@/lib/dinheiro';
 import { useMemoria, useQuantidadesErradas, type QuantidadesErradas } from '@/lib/memoria';
 import { quantosItens } from '@/lib/pedidos';
 import { quantidadeErrada } from '@/lib/quantidade';
 import { useRascunho } from '@/lib/rascunho';
 import { useQuemEntrou } from '@/lib/sessao';
-import { REVISAR } from '@/lib/telas';
+import { ESCREVER_ITEM, REVISAR } from '@/lib/telas';
 import type { ProdutoDoCatalogo } from '@/types/api';
 import styles from './Catalogo.module.css';
 
@@ -76,12 +76,25 @@ function useFiltro(nome: string) {
   return [valor, mudar] as const;
 }
 
+const NaoEncontrei = () => (
+  <Link href={ESCREVER_ITEM} prefetch={false} className={`${botao.button} ${botao.secundaria}`}>
+    Não encontrei o produto
+  </Link>
+);
+
 type PropsDaBusca = { produtos: ProdutoDoCatalogo[]; montagem: Montagem; filtroDaBusca: Filtro; filtroDaCategoria: Filtro };
 
 function CatalogoComBusca({ produtos, montagem, filtroDaBusca, filtroDaCategoria }: PropsDaBusca) {
   const [busca, setBusca] = filtroDaBusca;
   const [escolhida, setEscolhida] = filtroDaCategoria;
-  if (produtos.length === 0) return <p className={styles.vazia}>Nenhum produto no catálogo.</p>;
+  if (produtos.length === 0) {
+    return (
+      <div className={styles.catalogo}>
+        <p className={styles.vazia}>Nenhum produto no catálogo.</p>
+        <NaoEncontrei />
+      </div>
+    );
+  }
 
   const categorias = [...new Set(produtos.flatMap(({ categoria }) => categoria ?? []))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   // A categoria escolhida pode sumir quando o catálogo se atualiza.
@@ -117,6 +130,7 @@ function CatalogoComBusca({ produtos, montagem, filtroDaBusca, filtroDaCategoria
           ))}
         </Cartoes>
       )}
+      <NaoEncontrei />
     </div>
   );
 }
@@ -124,7 +138,7 @@ function CatalogoComBusca({ produtos, montagem, filtroDaBusca, filtroDaCategoria
 function CatalogoDe({ usuarioId }: { usuarioId: string }) {
   const consulta = useCatalogo(usuarioId);
   const montagem = { ...useRascunho(usuarioId), ...useQuantidadesErradas() };
-  const filtroDaBusca = useFiltro('busca-do-catalogo');
+  const filtroDaBusca = useFiltro(BUSCA_DO_CATALOGO);
   const filtroDaCategoria = useFiltro('categoria-do-catalogo');
   const { rascunho, erradas } = montagem;
 
@@ -159,7 +173,7 @@ function CatalogoDe({ usuarioId }: { usuarioId: string }) {
             className={`${botao.button} ${botao.principal}`}
             onClick={(event) => mostrarErrada() && event.preventDefault()}
           >
-            {`Revisar pedido (${quantosItens(rascunho.itens.length)})`}
+            {`Revisar pedido (${quantosItens(rascunho.itens.length + rascunho.digitados.length)})`}
           </Link>
         </AcaoDaTela>
       )}

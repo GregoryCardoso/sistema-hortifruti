@@ -10,7 +10,7 @@ const COLUNAS = `
   t.quantos_itens, t.total, t.itens_sem_preco`;
 const TOTAIS = `
   cross join lateral (
-    select count(*)::int as quantos_itens, coalesce(sum(${SUBTOTAL}), 0) as total,
+    select count(*) filter (where i.situacao <> 'recusado')::int as quantos_itens, coalesce(sum(${SUBTOTAL}), 0) as total,
            count(*) filter (where i.situacao = 'aguardando' or (i.qtd_entregue > 0 and i.preco_unitario is null))::int as itens_sem_preco
     from pedido_itens i where i.pedido_id = p.id
   ) t`;
@@ -35,13 +35,18 @@ async function listar(db, clienteId) {
 }
 
 // Em uma consulta só, para tudo ser do mesmo instante. Números em texto: dentro do JSON, numeric viraria número quebrado.
+// Do item recusado, a quantidade é a pedida: a entregue é sempre zero.
 async function buscar(db, { id, clienteId }) {
   const { rows } = await db.query(
     `select ${COLUNAS}, p.observacao, p.versao,
             (
               select json_agg(json_build_object(
                 'id', i.id, 'produtoUnidadeId', i.produto_unidade_id, 'nome', i.nome, 'unidade', i.unidade, 'conteudo', i.conteudo,
-                'aceitaFracao', u.aceita_fracao, 'quantidade', i.qtd_entregue::text, 'preco', i.preco_unitario::text, 'subtotal', (${SUBTOTAL})::text))
+                'aceitaFracao', u.aceita_fracao, 'quantidade', (case when i.situacao = 'recusado' then i.qtd_pedida else i.qtd_entregue end)::text, 'preco', i.preco_unitario::text, 'subtotal', (${SUBTOTAL})::text,
+                'situacao', i.situacao, 'nomeDigitado', i.nome_digitado, 'observacao', i.observacao,
+                'motivoDaRecusa', case when i.situacao = 'recusado' then (
+                  select x.motivo from nota_edicoes x where x.pedido_item_id = i.id order by x.editado_em desc, x.id limit 1
+                ) end) order by i.id)
               from pedido_itens i
               left join produto_unidades v on v.id = i.produto_unidade_id
               join unidades u on u.id = coalesce(v.unidade_id, i.unidade_digitada_id)
@@ -89,13 +94,15 @@ async function criar(db, { id, notaId, observacao, criadoPor, agora }) {
   ]);
 }
 
+// Os do catálogo e os escritos à mão. O escrito não tem produto nem preço.
 async function criarItens(db, pedidoId, itens) {
-  const coluna = (campo) => itens.map((item) => item[campo]);
+  const coluna = (campo) => itens.map((item) => item[campo] ?? null);
   await db.query(
-    `insert into pedido_itens (pedido_id, produto_unidade_id, nome, unidade, conteudo, qtd_pedida, qtd_entregue, preco_unitario)
-     select $1, produto_unidade_id, nome, unidade, conteudo, quantidade, quantidade, preco
-     from unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::numeric[], $7::numeric[])
-       as novo(produto_unidade_id, nome, unidade, conteudo, quantidade, preco)`,
+    `insert into pedido_itens (pedido_id, produto_unidade_id, nome, unidade, conteudo, qtd_pedida, qtd_entregue, preco_unitario,
+                               situacao, nome_digitado, unidade_digitada_id, observacao)
+     select $1, produto_unidade_id, nome, unidade, conteudo, quantidade, quantidade, preco, situacao, nome_digitado, unidade_digitada_id, observacao
+     from unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::numeric[], $7::numeric[], $8::situacao_item[], $9::text[], $10::uuid[], $11::text[])
+       as novo(produto_unidade_id, nome, unidade, conteudo, quantidade, preco, situacao, nome_digitado, unidade_digitada_id, observacao)`,
     [
       pedidoId,
       coluna('produtoUnidadeId'),
@@ -104,6 +111,10 @@ async function criarItens(db, pedidoId, itens) {
       coluna('conteudo'),
       coluna('quantidade'),
       itens.map(({ precoCentavos }) => paraNumeric(precoCentavos)),
+      coluna('situacao'),
+      coluna('nomeDigitado'),
+      coluna('unidadeDigitadaId'),
+      coluna('observacao'),
     ]
   );
 }
@@ -140,15 +151,60 @@ async function alterar(db, { id, observacao }) {
 }
 
 // Deixa só os itens da lista, cada um com a quantidade dela. O que sai continua em `pedido_versoes`.
+// O recusado nunca sai nem muda: é ele que mostra o motivo ao cliente, e `nota_edicoes` aponta para ele.
 async function trocarItens(db, pedidoId, itens) {
   const ids = itens.map((item) => item.id);
-  await db.query('delete from pedido_itens where pedido_id = $1 and id <> all($2::uuid[])', [pedidoId, ids]);
+  await db.query("delete from pedido_itens where pedido_id = $1 and id <> all($2::uuid[]) and situacao <> 'recusado'", [pedidoId, ids]);
   await db.query(
     `update pedido_itens i set qtd_pedida = novo.quantidade, qtd_entregue = novo.quantidade
      from unnest($2::uuid[], $3::numeric[]) as novo(id, quantidade)
-     where i.pedido_id = $1 and i.id = novo.id and i.qtd_entregue <> novo.quantidade`,
+     where i.pedido_id = $1 and i.id = novo.id and i.situacao <> 'recusado' and i.qtd_entregue <> novo.quantidade`,
     [pedidoId, ids, itens.map((item) => item.quantidade)]
   );
+}
+
+// Escritos à mão que o admin ainda não resolveu, de todas as datas. Só em nota aberta: depois de confirmada não há nenhum (RN16).
+async function listarAguardando(db) {
+  const { rows } = await db.query(
+    `select i.id, p.versao, i.nome, i.unidade_digitada_id as unidade_id, i.unidade, i.qtd_entregue as quantidade, i.observacao,
+            c.nome as cliente, e.descricao as endereco, n.data_entrega, n.numero as nota_numero, p.criado_em as pedido_em, p.observacao as observacao_do_pedido
+     from pedido_itens i
+     join pedidos p on p.id = i.pedido_id
+     join notas n on n.id = p.nota_id
+     join clientes c on c.id = n.cliente_id
+     join enderecos e on e.id = n.endereco_id
+     where i.situacao = 'aguardando' and p.status = 'enviado' and n.status = 'aberta'
+     order by n.data_entrega, p.criado_em, p.id, i.id`
+  );
+  return rows.map((row) => mapRow(row, { quantidade: ['quantidade'], inteiro: ['nota_numero'] }));
+}
+
+// Onde está o item, de qualquer cliente. Só traz o que nunca muda: serve para saber o que travar, e o resto se lê depois da trava.
+async function buscarDoItem(db, itemId) {
+  const { rows } = await db.query(
+    `select i.pedido_id, p.nota_id, n.cliente_id, i.unidade_digitada_id as unidade_id
+     from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id
+     where i.id = $1`,
+    [itemId]
+  );
+  return mapRow(rows[0]);
+}
+
+// Nome, unidade e conteúdo passam a ser os do catálogo (RN53). O que o cliente escreveu fica em `nome_digitado`.
+async function ligarItem(db, id, { produtoUnidadeId, nome, unidade, conteudo, precoCentavos }) {
+  await db.query(
+    `update pedido_itens set situacao = 'ok', produto_unidade_id = $2, nome = $3, unidade = $4, conteudo = $5, preco_unitario = $6
+     where id = $1`,
+    [id, produtoUnidadeId, nome, unidade, conteudo, paraNumeric(precoCentavos)]
+  );
+}
+
+async function aceitarItem(db, id) {
+  await db.query("update pedido_itens set situacao = 'ok' where id = $1", [id]);
+}
+
+async function recusarItem(db, id) {
+  await db.query("update pedido_itens set situacao = 'recusado', qtd_entregue = 0 where id = $1", [id]);
 }
 
 async function cancelar(db, id) {
@@ -161,5 +217,6 @@ async function temEnviado(db, notaId) {
 }
 
 module.exports = {
-  alterar, buscar, buscarAutor, buscarNota, cancelar, criar, criarItens, guardarVersao, listar, temEnviado, travar, trocarItens,
+  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, cancelar, criar, criarItens, guardarVersao, ligarItem, listar, listarAguardando,
+  recusarItem, temEnviado, travar, trocarItens,
 };

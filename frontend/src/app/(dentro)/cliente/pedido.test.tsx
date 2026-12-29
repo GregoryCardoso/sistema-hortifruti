@@ -31,13 +31,15 @@ const OPCOES = {
   datas: [{ data: '2026-12-28', pedirAte: '2026-12-27T21:00:00.000Z' }, { data: '2026-12-29', pedirAte: '2026-12-28T21:00:00.000Z' }],
   enderecos: [{ id: 'e1', descricao: 'Rua 1', referencia: 'Portão azul' }],
 };
+// O que todo item do catálogo traz a mais: nada escrito à mão.
+const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null } as const;
 const PEDIDO: Pedido = {
   id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 152, situacao: 'aberta', quantosItens: 2, totalCentavos: 1125,
   itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [{ id: 'p0', criadoEm: '2026-12-27T17:00:00.000Z' }],
   podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z',
   itens: [
-    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null },
-    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125 },
+    { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null, ...DO_CATALOGO },
+    { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, ...DO_CATALOGO },
   ],
 };
 
@@ -67,7 +69,7 @@ function abrir(conteudo: React.ReactNode, endereco: string) {
   return render(<Area>{conteudo}</Area>, { wrapper: QueryProvider });
 }
 const item = (produtoUnidadeId: string, quantidade: number, nome = 'Tomate', unidade = 'Caixa') => ({ produtoUnidadeId, quantidade, nome, unidade });
-const BASE = { id: 'r1', dataEntrega: null, enderecoId: null, observacao: '', itens: [item('cx', 2)], tentado: false, mudou: false };
+const BASE = { id: 'r1', dataEntrega: null, enderecoId: null, observacao: '', itens: [item('cx', 2)], digitados: [], tentado: false, mudou: false };
 const guardar = (dados: object = {}, extra: object = {}) =>
   localStorage.setItem('rascunho', JSON.stringify({ usuarioId: 'a', em: Date.now(), ...extra, valor: { ...BASE, ...dados } }));
 const salvo = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');

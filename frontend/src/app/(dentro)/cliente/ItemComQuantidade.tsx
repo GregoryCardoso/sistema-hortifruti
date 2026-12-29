@@ -12,10 +12,11 @@ type Props = Pick<ComponentProps<typeof Quantidade>, 'onMudar' | 'errado' | 'onE
   // Vazio: o item não pode ser pedido, e só dá para tirar.
   preco: { centavos: number | null; aceitaFracao: boolean } | null;
   marcas?: string[];
+  observacao?: string | null;
 };
 
 // Item de um pedido que a pessoa está montando ou mudando. Usar dentro de Cartoes. `onMudar(null)` tira.
-export default function ItemComQuantidade({ nome, unidade, conteudo, quantidade, preco, marcas = [], onMudar, errado, onErrado }: Props) {
+export default function ItemComQuantidade({ nome, unidade, conteudo, quantidade, preco, marcas = [], observacao, onMudar, errado, onErrado }: Props) {
   return (
     <li className={styles.item}>
       <h3 className={styles.nome}>{nome}</h3>
@@ -25,6 +26,7 @@ export default function ItemComQuantidade({ nome, unidade, conteudo, quantidade,
           {texto}
         </p>
       ))}
+      {observacao && <p>{`Observação: ${observacao}`}</p>}
       {preco && <Quantidade nome={`${nome}, ${unidade}`} aceitaFracao={preco.aceitaFracao} valor={quantidade} {...{ onMudar, errado, onErrado }} />}
       <div className={styles.pe}>
         <button type="button" className={styles.tirar} aria-label={`Tirar ${nome}, ${unidade}`} onClick={() => onMudar(null)}>

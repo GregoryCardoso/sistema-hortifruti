@@ -24,6 +24,11 @@ const DADOS = `
   insert into pedidos (nota_id, criado_por) select n.id, a.id from notas n cross join generate_series(1, 2) cross join (select id from perfis where papel = 'admin') a;
   insert into pedido_itens (pedido_id, nome_digitado, unidade_digitada_id, nome, unidade, qtd_pedida, qtd_entregue, preco_unitario)
     select p.id, 'item', u.id, 'item', u.nome, 2, 2, 12.50 from pedidos p cross join generate_series(1, 4) cross join (select id, nome from unidades where nome = 'Kg') u;
+  -- escritos à mão, nas notas de amanhã de vinte clientes, que ainda estão abertas
+  update notas set status = 'aberta' where data_entrega = ${HOJE} + 1 and cliente_id in (select id from clientes order by nome limit 20);
+  insert into pedido_itens (pedido_id, nome_digitado, unidade_digitada_id, nome, unidade, qtd_pedida, qtd_entregue, situacao)
+    select p.id, 'jiló', u.id, 'jiló', u.nome, 2, 2, 'aguardando' from pedidos p join notas n on n.id = p.nota_id cross join (select id, nome from unidades where nome = 'Kg') u
+    where n.status = 'aberta';
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 200, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 200, recebido_por from pagamentos;
@@ -55,6 +60,7 @@ async function main() {
       ['todas as notas do cliente', await pessoa('c1'), 'select * from notas_resumo', 300],
       ['pedidos do cliente', await pessoa('c1'), (c) => pedidoModel.listar(c, cliente), 50],
       ['próxima entrega do cliente', await pessoa('c1'), (c) => notaModel.listarProximas(c, cliente), 1],
+      ['itens aguardando, admin', await pessoa('admin'), (c) => pedidoModel.listarAguardando(c), 40],
       ['um pedido do cliente', await pessoa('c1'), async (c) => [await pedidoModel.buscar(c, { id: pedido, clienteId: cliente })].filter(Boolean), 1],
     ];
     const informativas = [

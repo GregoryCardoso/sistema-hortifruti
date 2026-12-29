@@ -1,6 +1,7 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, Endereco,
-  LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, Produto, ProdutoDoCatalogo, ProximaEntrega, Sessao, Unidade, Usuario,
+  ItemAguardando, ItemResolvido, LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
 const BASE = '/api';
@@ -182,6 +183,10 @@ export async function verCatalogo(signal?: AbortSignal): Promise<ProdutoDoCatalo
   return (await request<{ produtos: ProdutoDoCatalogo[] }>('/catalogo', { signal })).produtos;
 }
 
+export async function verUnidadesParaPedir(signal?: AbortSignal): Promise<UnidadeParaPedir[]> {
+  return (await request<{ unidades: UnidadeParaPedir[] }>('/catalogo/unidades', { signal })).unidades;
+}
+
 export function verOpcoesDeEntrega(signal?: AbortSignal): Promise<OpcoesDeEntrega> {
   return request<OpcoesDeEntrega>('/opcoes-de-entrega', { signal });
 }
@@ -211,6 +216,16 @@ export async function cancelarPedido(id: string): Promise<Pedido> {
 
 export async function verProximasEntregas(signal?: AbortSignal): Promise<ProximaEntrega[]> {
   return (await request<{ proximasEntregas: ProximaEntrega[] }>('/inicio', { signal })).proximasEntregas;
+}
+
+export async function listarItensAguardando(signal?: AbortSignal): Promise<ItemAguardando[]> {
+  return (await request<{ itens: ItemAguardando[] }>('/itens-aguardando', { signal })).itens;
+}
+
+// `versao` é a do pedido que estava na tela: se ele mudou depois, a API recusa.
+export async function resolverItem(id: string, versao: number, { forma, ...campos }: Resolucao): Promise<ItemResolvido> {
+  const caminho = `/itens-aguardando/${encodeURIComponent(id)}/${forma}`;
+  return (await request<{ item: ItemResolvido }>(caminho, { method: 'POST', body: { versao, ...campos } })).item;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

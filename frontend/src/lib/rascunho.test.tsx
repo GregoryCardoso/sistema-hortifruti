@@ -9,6 +9,7 @@ import { useRascunho } from './rascunho';
 const ANA = { id: 'a', nome: 'Ana', papel: 'cliente' as const };
 const CAIXA = { produtoUnidadeId: 'cx', nome: 'Tomate', unidade: 'Caixa' };
 const KG = { produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg' };
+const GILO = { nome: 'gilo', unidadeId: 'u1', unidade: 'Caixa', aceitaFracao: false, quantidade: 2, observacao: '' };
 const salvo = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');
 const abrir = async (id = 'a') => {
   const { result } = renderHook(() => useRascunho(id), { wrapper: QueryProvider });
@@ -41,7 +42,7 @@ test('nasce no primeiro item, guarda tudo com o dono, e some ao tirar o último'
   await fazer((r) => r.definirQuantidade(CAIXA, 3));
   await fazer((r) => r.definirEntrega({ dataEntrega: '2026-12-28', observacao: 'x' }));
   const esperado = {
-    id, dataEntrega: '2026-12-28', enderecoId: null, observacao: 'x', itens: [{ ...CAIXA, quantidade: 3 }, { ...KG, quantidade: 2.5 }], tentado: false, mudou: false,
+    id, dataEntrega: '2026-12-28', enderecoId: null, observacao: 'x', itens: [{ ...CAIXA, quantidade: 3 }, { ...KG, quantidade: 2.5 }], digitados: [], tentado: false, mudou: false,
   };
   expect(atual()).toEqual(esperado);
   expect(salvo()).toEqual({ usuarioId: 'a', em: expect.any(Number), valor: esperado });
@@ -142,7 +143,8 @@ test('sem lugar no aparelho, vale o da memória; formato estragado ou de outra v
   await fazer((r) => r.definirQuantidade(CAIXA, 3));
   expect(estado().noAparelho).toBe(true);
   const { valor } = salvo();
-  for (const ruim of [null, {}, [], { ...valor, itens: [] }, { ...valor, itens: [null] }, { ...valor, itens: [{ ...CAIXA, quantidade: 0 }] }, { ...valor, tentado: 1 }, { ...valor, id: 1 }]) {
+  for (const ruim of [null, {}, [], { ...valor, itens: [] }, { ...valor, itens: [null] }, { ...valor, itens: [{ ...CAIXA, quantidade: 0 }] }, { ...valor, tentado: 1 }, { ...valor, id: 1 },
+    { ...valor, digitados: null, itens: [] }, { ...valor, digitados: 'x' }, { ...valor, digitados: [null] }, { ...valor, digitados: [{ ...GILO, chave: 'c', quantidade: 0 }] }, { ...valor, digitados: [GILO] }]) {
     cleanup();
     localStorage.setItem('rascunho', JSON.stringify({ usuarioId: 'a', em: Date.now(), valor: ruim }));
     expect((await abrir()).atual()).toBeNull();
@@ -154,7 +156,7 @@ test('repetir troca só o rascunho que a pessoa viu, com id novo; o que outra ab
   const ultimo = { enderecoId: 'e1', itens: [{ ...KG, quantidade: 2.5 }] };
   expect(await fazer((r) => r.repetir(ultimo, null))).toBe(true);
   const primeiro = atual()!;
-  expect(salvo().valor).toEqual({ ...ultimo, id: expect.stringMatching(/^[0-9a-f-]{36}$/), dataEntrega: null, observacao: '', tentado: false, mudou: false });
+  expect(salvo().valor).toEqual({ ...ultimo, id: expect.stringMatching(/^[0-9a-f-]{36}$/), dataEntrega: null, observacao: '', digitados: [], tentado: false, mudou: false });
   await fazer((r) => r.definirEntrega({ observacao: 'x', dataEntrega: '2026-12-28' }));
   await fazer((r) => r.marcarTentativa());
 
@@ -168,4 +170,55 @@ test('repetir troca só o rascunho que a pessoa viu, com id novo; o que outra ab
   expect(await fazer((r) => r.repetir(ultimo, 'da-outra'))).toBe(true);
   expect(atual()).toMatchObject({ ...ultimo, dataEntrega: null, observacao: '', tentado: false });
   expect([primeiro.id, 'da-outra']).not.toContain(atual()!.id);
+});
+
+test('escrito à mão: entra, muda, sai, continua ao fechar, e o rascunho só some sem nenhum item dos dois grupos', async () => {
+  const { fazer, atual } = await abrir();
+  await fazer((r) => r.escrever(GILO));
+  await fazer((r) => r.escrever(GILO));
+  const [um, dois] = atual()!.digitados;
+  expect([um, dois]).toEqual([{ ...GILO, chave: expect.any(String) }, { ...GILO, chave: expect.any(String) }]);
+  expect(um.chave).not.toBe(dois.chave);
+  await fazer((r) => r.mudarEscrito(dois.chave, 5));
+  await fazer((r) => r.definirQuantidade(CAIXA, 1));
+  await fazer((r) => r.definirQuantidade(CAIXA, null));
+  expect(atual()).toMatchObject({ itens: [], digitados: [{ quantidade: 2 }, { quantidade: 5 }] });
+  cleanup();
+  expect((await abrir('b')).atual()).toBeNull();
+  cleanup();
+  const denovo = await abrir();
+  expect(denovo.atual()!.digitados).toEqual([um, { ...dois, quantidade: 5 }]);
+  await denovo.fazer((r) => r.definirQuantidade(CAIXA, 1));
+  await denovo.fazer((r) => r.mudarEscrito(um.chave, null));
+  await denovo.fazer((r) => r.mudarEscrito(dois.chave, null));
+  expect(denovo.atual()).toMatchObject({ itens: [{ quantidade: 1 }], digitados: [] });
+  await denovo.fazer((r) => r.definirQuantidade(CAIXA, null));
+  expect([denovo.atual(), salvo()]).toEqual([null, null]);
+  await denovo.fazer((r) => r.mudarEscrito(um.chave, 3));
+  expect([denovo.atual(), salvo()]).toEqual([null, null]);
+});
+
+test('escrito à mão mudado depois de tentar marca `mudou`, e durante o envio é percebido; unidade indisponível não gravou nada', async () => {
+  const { fazer, atual } = await abrir();
+  await fazer((r) => r.escrever(GILO));
+  const [{ chave }] = atual()!.digitados;
+  const enviado = (await fazer((r) => r.marcarTentativa()))!;
+  await fazer((r) => r.mudarEscrito(chave, 3));
+  expect(atual()).toMatchObject({ tentado: true, mudou: true });
+  await fazer((r) => r.recusar(enviado.id, 'UNIDADE_INDISPONIVEL'));
+  expect(atual()).toMatchObject({ id: enviado.id, tentado: false, mudou: false });
+  expect(await fazer((r) => r.concluir(enviado))).toBe(true);
+  expect(salvo()).toBeNull();
+});
+
+test('rascunho da versão anterior do app, sem `digitados`, continua valendo e aceita um escrito à mão', async () => {
+  const antigo = { id: 'r1', dataEntrega: null, enderecoId: 'e1', observacao: 'x', itens: [{ ...CAIXA, quantidade: 3 }], tentado: true, mudou: false };
+  localStorage.setItem('rascunho', JSON.stringify({ usuarioId: 'a', em: Date.now(), valor: antigo }));
+  const { fazer, atual } = await abrir();
+  expect(atual()).toEqual({ ...antigo, digitados: [] });
+  // Só abrir e reenviar não conta como mudança.
+  const enviado = (await fazer((r) => r.marcarTentativa()))!;
+  expect(enviado).toMatchObject({ id: 'r1', mudou: false });
+  await fazer((r) => r.escrever(GILO));
+  expect(salvo().valor).toMatchObject({ id: 'r1', itens: antigo.itens, digitados: [GILO], mudou: true });
 });

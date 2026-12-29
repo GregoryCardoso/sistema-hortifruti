@@ -8,7 +8,13 @@ const PAPEIS = Object.keys(MENUS);
 const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
 const CONTA = ['Conta', '/conta/'];
 // O banco deste arquivo é novo: só tem as sete unidades da migração, as pessoas de teste e o cliente de uma delas.
-const PRONTAS_DO_CLIENTE = { Início: 'Próxima entregaNenhuma entrega marcada.', Catálogo: 'Nenhum produto no catálogo.', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo' };
+const PRONTAS_DO_MENU = {
+  cliente: {
+    Início: 'Próxima entregaNenhuma entrega marcada.', Catálogo: 'Nenhum produto no catálogo.Não encontrei o produto', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo',
+  },
+  admin: { Hoje: 'Itens aguardandoNenhum item aguardando.As notas do dia ainda não estão prontas.' },
+  funcionario: {},
+};
 const PRONTAS = {
   Produtos: { conteudo: 'Nenhum produto cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo produto') },
   Unidades: { conteudo: 'BandejaCaixaDúziaKgAceita quantidade quebrada, como 2,5.MolhoSacoUnidade', nova: CADASTROS.find(([nome]) => nome === 'Nova unidade') },
@@ -51,7 +57,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -75,7 +81,7 @@ for (const papel of PAPEIS) {
     for (const tela of [...outros, primeiro]) {
       await item(page, tela[0]).tap();
       await conferir(tela, [[tela[0], 'page']]);
-      if (tela[0] !== 'Mais') await expect(page.getByRole('main')).toHaveText(PRONTAS_DO_CLIENTE[tela[0]] ?? EM_CONSTRUCAO);
+      if (tela[0] !== 'Mais') await expect(page.getByRole('main')).toHaveText(PRONTAS_DO_MENU[papel][tela[0]] ?? EM_CONSTRUCAO);
     }
     if (papel === 'admin') {
       await item(page, 'Mais').tap();
@@ -113,11 +119,11 @@ for (const papel of PAPEIS) {
     // Dá tempo de o último quadro ser anotado.
     const inicio = await page.evaluate(() => document.body.innerText);
     await expect.poll(() => vistos.at(-1)).toBe(inicio);
-    // O Início do cliente também aparece enquanto a próxima entrega não chega.
+    // O Início do cliente e Hoje do admin também aparecem enquanto a resposta não chega.
     const semEspacos = (texto) => texto.replace(/\s+/g, ' ').trim();
-    const daInicial = [inicio, inicio.replace('Nenhuma entrega marcada.', 'Carregando...')].map(semEspacos);
+    const daInicial = [inicio, inicio.replace(/Nenhuma entrega marcada\.|Nenhum item aguardando\./, 'Carregando...')].map(semEspacos);
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 26, funcionario: 29, admin: 8 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 27, funcionario: 31, admin: 9 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

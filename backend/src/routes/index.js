@@ -6,6 +6,7 @@ const fotoRoutes = require('./fotoRoutes');
 const healthRoutes = require('./healthRoutes');
 const inicioRoutes = require('./inicioRoutes');
 const opcoesDeEntregaRoutes = require('./opcoesDeEntregaRoutes');
+const itemAguardandoRoutes = require('./itemAguardandoRoutes');
 const pedidoRoutes = require('./pedidoRoutes');
 const perfilRoutes = require('./perfilRoutes');
 const produtoRoutes = require('./produtoRoutes');
@@ -26,6 +27,7 @@ const ROTAS = [
   ['/inicio', inicioRoutes],
   ['/opcoes-de-entrega', opcoesDeEntregaRoutes],
   ['/pedidos', pedidoRoutes],
+  ['/itens-aguardando', itemAguardandoRoutes],
 ];
 
 const router = Router();

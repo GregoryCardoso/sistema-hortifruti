@@ -2,8 +2,8 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { LISTA } from '@/lib/catalogo';
 import { reais } from '@/lib/dinheiro';
 import { subtotal } from '@/lib/quantidade';
-import { buscarPedido, listarPedidos, verOpcoesDeEntrega, verProximasEntregas } from '@/services/api';
-import type { PedidoDaLista, Situacao } from '@/types/api';
+import { buscarPedido, listarItensAguardando, listarPedidos, verOpcoesDeEntrega, verProximasEntregas, verUnidadesParaPedir } from '@/services/api';
+import type { ItemDoPedido, PedidoDaLista, Situacao } from '@/types/api';
 
 const PEDIDOS = ['pedidos'];
 const PROXIMAS_ENTREGAS = ['proximas-entregas'];
@@ -17,12 +17,30 @@ export const consultaDasOpcoes = queryOptions({ queryKey: ['opcoes-de-entrega'],
 export const useOpcoesDeEntrega = () => useQuery({ ...consultaDasOpcoes, refetchInterval: CONFERIR_MS });
 export const useProximasEntregas = () => useQuery({ queryKey: PROXIMAS_ENTREGAS, queryFn: ({ signal }) => verProximasEntregas(signal), ...LISTA });
 
+const UNIDADES_PARA_PEDIR = ['unidades-para-pedir'];
+// Sem elas não dá para escrever o item: tenta de novo até chegarem.
+export const useUnidadesParaPedir = () =>
+  useQuery({
+    queryKey: UNIDADES_PARA_PEDIR, queryFn: ({ signal }) => verUnidadesParaPedir(signal), ...LISTA,
+    refetchInterval: ({ state }) => (state.data ? false : CONFERIR_MS),
+  });
+export const MUDA_COM_UNIDADE_PARA_PEDIR = [UNIDADES_PARA_PEDIR];
+
+const ITENS_AGUARDANDO = ['itens-aguardando'];
+export const useItensAguardando = () => useQuery({ queryKey: ITENS_AGUARDANDO, queryFn: ({ signal }) => listarItensAguardando(signal), ...LISTA });
+export const MUDA_COM_ITEM_RESOLVIDO = [ITENS_AGUARDANDO];
+
 export const MUDA_COM_PEDIDO = [PEDIDOS, PROXIMAS_ENTREGAS];
 
 export const NOME_DA_SITUACAO: Record<Situacao, string> = {
   aberta: 'Enviado', confirmada: 'Confirmado', em_rota: 'Saiu para entrega', entregue: 'Entregue', cancelado: 'Cancelado',
 };
 
+// O item recusado não muda nem sai do pedido.
+export const mudaveis = (itens: ItemDoPedido[]) => itens.filter((item) => item.situacao !== 'recusado');
+export const temOQueAlterar = (itens: ItemDoPedido[]) => mudaveis(itens).length > 0;
+
+export const numeroDaNota = (numero: number): string => `Nota ${String(numero).padStart(4, '0')}`;
 export const quantosItens = (n: number): string => (n === 1 ? '1 item' : `${n} itens`);
 
 // Para mostrar antes de gravar. O que vale é o total que a API devolve.

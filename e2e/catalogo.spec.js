@@ -150,10 +150,9 @@ test('1 e 2: cada cliente vê o próprio preço, o geral, "a confirmar", zero e 
       await expect(cartao(p, nome.falta)).toHaveText(`${nome.falta}Em faltaMolho R$ 3,00`);
       await expect(cartao(p, nome.futuro)).toHaveText(`${nome.futuro}Molho R$ 2,00`);
       await expect(cartao(p, nome.fora)).toHaveCount(0);
-      // O "Não encontrei o produto" é da 1.4.
       await expect(cartao(p, nome.varios).getByRole('button')).toHaveCount(8);
       await expect(cartao(p, nome.falta).getByRole('button')).toHaveCount(0);
-      await expect(principal(p).getByRole('link')).toHaveCount(0);
+      await expect(principal(p).getByRole('link')).toHaveText(['Não encontrei o produto']);
       await conferir(p, 'catálogo');
     }
   } finally {

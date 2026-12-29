@@ -64,7 +64,7 @@ test('mostra unidades, preços e "Em falta", que não tem − nem +', async () =
   expect(within(screen.getByRole('main')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(
     ['Alface, Molho', 'Tomate, Caixa', 'Tomate, Kg', 'Xícara, Molho'].flatMap((nome) => [`Diminuir ${nome}`, `Aumentar ${nome}`])
   );
-  expect(within(screen.getByRole('main')).queryByRole('link')).toBeNull();
+  expect(within(screen.getByRole('main')).getAllByRole('link').map((a) => a.textContent)).toEqual(['Não encontrei o produto']);
 });
 
 test('busca sem acento e categoria funcionam juntas e continuam ao voltar', async () => {
@@ -82,6 +82,7 @@ test('busca sem acento e categoria funcionam juntas e continuam ao voltar', asyn
   expect(screen.getByLabelText('Categoria')).toHaveValue('Folhas');
   buscar('tomate');
   expect(screen.getByText('Nenhum produto encontrado para “tomate”.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Não encontrei o produto' })).toHaveAttribute('href', expect.stringContaining('/cliente/catalogo/escrever'));
   escolher('');
   expect(nomes()).toEqual(['Tomate']);
   buscar('folhas');
@@ -92,6 +93,7 @@ test('sem produtos, e sem categoria nenhuma', async () => {
   api['GET /api/catalogo'] = () => ok({ produtos: [] });
   abrir();
   expect(await screen.findByText('Nenhum produto no catálogo.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Não encontrei o produto' })).toBeInTheDocument();
   cleanup();
   api['GET /api/catalogo'] = () => ok({ produtos: [produto('Uva', null)] });
   abrir();
