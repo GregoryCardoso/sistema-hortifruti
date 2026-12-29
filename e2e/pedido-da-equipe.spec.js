@@ -478,13 +478,12 @@ for (const [qual, nome] of [['comum', 'Supermercado e Distribuidora Irmãos Oliv
             const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(el);
             return {
               nome: el.getAttribute('name') ?? el.getAttribute('aria-label') ?? el.innerText,
-              // Quanto do campo a faixa deixa à vista.
-              visivel: bottom - Math.max(top, deQuem.getBoundingClientRect().bottom),
+              // Quanto do campo a faixa, em cima, e "Enviar pedido", embaixo, deixam à vista.
+              visivel: Math.min(bottom, document.querySelector('nav').parentElement.getBoundingClientRect().top) - Math.max(top, deQuem.getBoundingClientRect().bottom),
               marcado: (outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2) || boxShadow !== 'none',
             };
           });
-          // Com quatro linhas ou mais, a faixa ainda cobre o campo de quem volta pelo teclado: só o nome comum é conferido.
-          if ((qual === 'comum' && foco.visivel < 24) || !foco.marcado) escondidos.push(foco);
+          if (foco.visivel < 24 || !foco.marcado) escondidos.push(foco);
           if (foco.nome === fim) break;
           await page.keyboard.press(tecla);
         }

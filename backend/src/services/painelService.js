@@ -11,6 +11,8 @@ const { invalido, naoEncontrada, paraEquipe } = require('./notaService');
 // Da nota que já passou do dia, o funcionário só vê a que ainda precisa ser entregue. O admin vê também a esquecida em `aberta`.
 const ATRASADAS = { funcionario: ['confirmada', 'em_rota'], admin: ['aberta', 'confirmada', 'em_rota'] };
 
+const dataInvalida = () => new ValidationError('DATA_INVALIDA', 'Escolha hoje ou amanhã.', { field: 'data' });
+
 function diasDe(agora) {
   const hoje = diaEmSaoPaulo(agora);
   return { hoje, amanha: somarDias(hoje, 1) };
@@ -24,7 +26,7 @@ const funcionarioVe = ({ dataEntrega, status }, { hoje, amanha }) =>
 function limparData(data, papel, { hoje, amanha }) {
   if (data === undefined) return hoje;
   if (!ehDia(data) || data < '0001') throw invalido('data');
-  if (papel === 'funcionario' && ![hoje, amanha].includes(data)) throw new ValidationError('DATA_INVALIDA', 'Escolha hoje ou amanhã.', { field: 'data' });
+  if (papel === 'funcionario' && ![hoje, amanha].includes(data)) throw dataInvalida();
   return data;
 }
 
@@ -49,4 +51,4 @@ async function buscarNota({ pool, now }, usuarioId, id) {
   return paraEquipe(nota);
 }
 
-module.exports = { buscarNota, ver };
+module.exports = { buscarNota, dataInvalida, diasDe, limparData, ver };

@@ -8,6 +8,7 @@ import { LugarDaAcao } from '@/components/AcaoDaTela';
 import SemPessoa from '@/components/SemPessoa';
 import { situacaoDoErro } from '@/components/TelaSituacao';
 import Button from '@/components/ui/Button';
+import { presoEmBaixo } from '@/lib/margemDoFoco';
 import { useAviso, useFalhas } from '@/lib/memoria';
 import { useQuemEntrou } from '@/lib/sessao';
 import { menuDe, podeVer, telaDe, telaInicial, type Tela } from '@/lib/telas';
@@ -134,7 +135,7 @@ export default function Area({ children }: { children: ReactNode }) {
       {pode ? (
         <LugarDaAcao value={lugarDaAcao}>
           <main className={styles.conteudo}>{children}</main>
-          <div className={styles.base}>
+          <div ref={presoEmBaixo} className={styles.base}>
             {/* Embaixo, à vista em qualquer ponto da página. */}
             {falhas.length > 0 && (
               <div role="alert" className={styles.falhas}>

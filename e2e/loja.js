@@ -81,7 +81,8 @@ async function conferir(page, onde) {
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   await moldura();
   const pequenos = await page.locator('button, a, input, select').evaluateAll((els) =>
-    els.map((el) => [el.getAttribute('aria-label') ?? el.innerText, el.getBoundingClientRect()]).filter(([, c]) => c.height && (c.height < 48 || c.width < 48 || c.left < 0 || c.right > 360)).map(([n]) => n)
+    // Na caixa de marcar, a área de toque é o rótulo.
+    els.map((el) => [el.getAttribute('aria-label') ?? el.innerText, (el.type === 'checkbox' ? el.closest('label') : el).getBoundingClientRect()]).filter(([, c]) => c.height && (c.height < 48 || c.width < 48 || c.left < 0 || c.right > 360)).map(([n]) => n)
   );
   expect([onde, pequenos]).toEqual([onde, []]);
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));

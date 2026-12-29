@@ -14,10 +14,14 @@ const PRONTAS_DO_MENU = {
   },
   admin: {
     Hoje: /^Data da entregaItens aguardandoDe todas as datas\.Nenhum item aguardando\.Itens sem preçoDe todas as datas\.Nenhum item sem preço\.Notas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/,
+    Coleta: /^Data da entregaColeta de [^,]+, \d\d\/\d\dNada para coletar neste dia\.$/,
     // As opções das duas listas também são texto da tela.
     Notas: 'Número da notaSituaçãoEm andamentoAbertaConfirmadaEm rotaEntregueCanceladaTodasData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
   },
-  funcionario: { Hoje: /^Data da entregaHoje, [^,]+, \d\d\/\d\dAmanhã, [^,]+, \d\d\/\d\dNotas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/ },
+  funcionario: {
+    Hoje: /^Data da entregaHoje, [^,]+, \d\d\/\d\dAmanhã, [^,]+, \d\d\/\d\dNotas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/,
+    Coleta: /^Data da entregaHoje, [^,]+, \d\d\/\d\dAmanhã, [^,]+, \d\d\/\d\dColeta de [^,]+, \d\d\/\d\dNada para coletar neste dia\.$/,
+  },
 };
 const PRONTAS = {
   Produtos: { conteudo: 'Nenhum produto cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo produto') },
@@ -63,7 +67,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|pedir-para|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|coleta|pedir-para|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);

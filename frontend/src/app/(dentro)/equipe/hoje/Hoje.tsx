@@ -1,23 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
 import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
-import Button from '@/components/ui/Button';
 import botao from '@/components/ui/Button.module.css';
-import Campo from '@/components/ui/Campo';
-import Selecao from '@/components/ui/Selecao';
 import { diaDaSemana } from '@/lib/datas';
-import { useMemoria } from '@/lib/memoria';
 import { usePainel } from '@/lib/notas';
 import { useItensAguardando } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { useQuemEntrou } from '@/lib/sessao';
 import { PEDIR_PARA, PRECOS, telaDaNotaDoDia, telaDeResolver, verNota } from '@/lib/telas';
 import { ApiRequestError } from '@/services/api';
-import type { NotaDaLista, Painel, Papel } from '@/types/api';
+import type { NotaDaLista, Papel } from '@/types/api';
+import DataDoDia, { useDataDoDia } from '../DataDoDia';
 import CartaoDaNota from '../notas/CartaoDaNota';
 import { SECUNDARIA } from '../notas/PartesDaNota';
 import styles from './Hoje.module.css';
@@ -96,59 +93,15 @@ function Notas({ titulo, notas, papel }: { titulo: string; notas: NotaDaLista[];
   );
 }
 
-// `data` vazia é hoje. As datas vêm do servidor: o relógio do celular pode estar errado.
-type DaData = { data: string; painel?: Painel; onMudar: (data: string) => void };
-
-function DataDoAdmin({ data, painel, onMudar }: DaData) {
-  const campo = useRef<HTMLInputElement>(null);
-  const hoje = painel?.hoje ?? '';
-  return (
-    <div className={styles.secao}>
-      {/* A data de hoje vira vazia: deixado aberto, o painel passa sozinho para o dia seguinte. */}
-      <Campo ref={campo} rotulo="Data da entrega" name="data" type="date" value={data || hoje} onChange={(event) => onMudar(event.target.value === hoje ? '' : event.target.value)} />
-      {data !== '' && data !== hoje && (
-        <Button
-          variant="secundaria"
-          onClick={() => {
-            onMudar('');
-            // O botão tocado some.
-            campo.current?.focus();
-          }}
-        >
-          Voltar para hoje
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function DataDoFuncionario({ data, painel, onMudar }: DaData) {
-  // Sem resposta ainda, os dias ficam sem a data. A escolha guardada só pode ser a de amanhã.
-  const amanha = painel?.amanha ?? data;
-  return (
-    <Selecao rotulo="Data da entrega" name="data" value={data === painel?.hoje ? '' : data} onChange={(event) => onMudar(event.target.value)}>
-      <option value="">{painel ? `Hoje, ${diaDaSemana(painel.hoje)}` : 'Hoje'}</option>
-      {amanha && <option value={amanha}>{painel ? `Amanhã, ${diaDaSemana(painel.amanha)}` : 'Amanhã'}</option>}
-    </Selecao>
-  );
-}
-
 function PainelDoDia({ papel }: { papel: Papel }) {
-  // O campo usa o estado, que muda na hora. A memória é para quando a pessoa volta.
-  const [guardada, guardar] = useMemoria('data-de-hoje', '');
-  const [data, setData] = useState(guardada);
+  const [data, setData] = useDataDoDia('data-de-hoje');
   const consulta = usePainel(data);
-  const DaData = papel === 'admin' ? DataDoAdmin : DataDoFuncionario;
-
-  useEffect(() => {
-    guardar(data);
-  }, [data, guardar]);
   // A escolhida ficou para trás, com a tela aberta por dias.
   if (data !== '' && consulta.error instanceof ApiRequestError && consulta.error.code === 'DATA_INVALIDA') setData('');
 
   return (
     <div className={styles.tela}>
-      <DaData data={data} painel={consulta.data} onMudar={setData} />
+      <DataDoDia papel={papel} data={data} dias={consulta.data} onMudar={setData} />
       {papel === 'admin' && <ItensAguardando />}
       <Consulta consulta={consulta} textoAtualizando="Procurando...">
         {({ data: doDia, notas, atrasadas, itensSemPreco }) => (

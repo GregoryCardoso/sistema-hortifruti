@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import Consulta, { NaoEncontrado } from '@/components/Consulta';
 import type { Para, ResultadoDoCatalogo } from '@/components/pedido/para';
 import { diaDaSemana, diaEMes } from '@/lib/datas';
+import { presoEmCima } from '@/lib/margemDoFoco';
 import { MUDA_COM_ITEM_RESOLVIDO, numeroDaNota } from '@/lib/pedidos';
 import { consultaDasOpcoesDe, consultaDoCatalogoDe } from '@/lib/pedirPara';
 import { useQuemEntrou } from '@/lib/sessao';
@@ -87,7 +88,7 @@ function Aberto({ usuario, clienteId, children }: { usuario: Usuario; clienteId:
     <Consulta consulta={nome} avisarAntiga={false}>
       {(deQuem) => (
         <>
-          <p className={styles.para}>{`Pedido para ${deQuem}`}</p>
+          <p ref={presoEmCima} className={styles.para}>{`Pedido para ${deQuem}`}</p>
           {children(paraCliente(usuario, clienteId, deQuem), produtos)}
         </>
       )}

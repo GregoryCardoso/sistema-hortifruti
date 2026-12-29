@@ -2,8 +2,11 @@
 // `rascunho` é o pedido do próprio cliente. A equipe tem um por cliente que escolheu.
 // Coisa nova entra aqui e em `chaves`, para também ser apagada ao sair e quando outra pessoa entra.
 export type ChaveDoRascunho = 'rascunho' | `rascunho:${string}`;
-type Chave = 'catalogo' | ChaveDoRascunho;
+type Chave = 'catalogo' | 'coleta' | ChaveDoRascunho;
 type Guardado<T> = { valor: T; em: number };
+
+// As listas vistas por último, que têm original no servidor: o catálogo, do cliente, e a coleta, da equipe.
+const COPIAS: Chave[] = ['catalogo', 'coleta'];
 
 // A mesma validade da sessão.
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -23,7 +26,7 @@ export const noPrazo = (em: unknown): em is number => typeof em === 'number' && 
 export const ehChaveDoRascunho = (chave: unknown): chave is ChaveDoRascunho => typeof chave === 'string' && (chave === 'rascunho' || chave.startsWith('rascunho:'));
 // Os que estão no aparelho agora, de quem forem. Outra aba pode ter criado mais algum.
 export const rascunhos = (): ChaveDoRascunho[] => tentar(() => Object.keys(localStorage).filter(ehChaveDoRascunho)) ?? [];
-const chaves = (): Chave[] => ['catalogo', ...rascunhos()];
+const chaves = (): Chave[] => [...COPIAS, ...rascunhos()];
 
 const abrir = (chave: Chave) => JSON.parse(localStorage.getItem(chave) ?? 'null') ?? {};
 
@@ -57,9 +60,9 @@ export function apagarDeOutros(usuarioId: string): void {
   for (const chave of chaves()) if (tentar(() => abrir(chave).usuarioId) !== usuarioId) apagar(chave);
 }
 
-// No toque em "Sair", antes de saber se deu certo. O catálogo tem cópia no servidor e já sai. Os rascunhos só existem aqui: ficam marcados.
+// No toque em "Sair", antes de saber se deu certo. As listas têm original no servidor e já saem. Os rascunhos só existem aqui: ficam marcados.
 export function comecarSaida(): void {
-  apagar('catalogo');
+  COPIAS.forEach(apagar);
   for (const chave of rascunhos()) {
     tentar(() => {
       const guardado = abrir(chave);

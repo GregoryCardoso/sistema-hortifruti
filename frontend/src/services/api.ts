@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
-  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
+  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -301,6 +301,19 @@ export function verPainel(data: string, signal?: AbortSignal): Promise<Painel> {
 
 export async function buscarNotaDoDia(id: string, signal?: AbortSignal): Promise<NotaDoDia> {
   return (await request<{ nota: NotaDoDia }>(`/painel/notas/${encodeURIComponent(id)}`, { signal })).nota;
+}
+
+// Sem data, o servidor usa hoje.
+export function verColeta(data: string, signal?: AbortSignal): Promise<Coleta> {
+  return request<Coleta>(data ? `/coleta?${new URLSearchParams({ data })}` : '/coleta', { signal });
+}
+
+// `linha` é a que estava na tela: se alguém marcou ou desmarcou depois, a API recusa. O dia do item avulso é o da nota dele.
+export function marcarColeta({ tipo, id, coletado: visto }: LinhaDaColeta, data: string, coletado: number): Promise<{ coletado: number }> {
+  const doItem = tipo === 'item';
+  return request<{ coletado: number }>(`/coleta/${doItem ? 'itens' : 'produtos'}/${encodeURIComponent(id)}`, {
+    method: 'PUT', body: { ...(!doItem && { data }), coletado, visto },
+  });
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

@@ -4,6 +4,7 @@ require('./setup');
 const { lerComo } = require('../src/config/transacao');
 const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
+const coletaService = require('../src/services/coletaService');
 const notaService = require('../src/services/notaService');
 const painelService = require('../src/services/painelService');
 const precoService = require('../src/services/precoService');
@@ -53,6 +54,12 @@ const DADOS = `
     from (select *, row_number() over (order by id) as n from pedido_itens where situacao = 'ok') i join pedidos p on p.id = i.pedido_id
     cross join (select id from perfis where papel = 'admin') a where i.n % 5 = 0;
   update pedido_itens i set qtd_entregue = 1 where exists (select 1 from nota_edicoes x where x.pedido_item_id = i.id);
+  -- metade dos produtos já coletada em todos os dias, e metade dos avulsos
+  insert into coletas (data_entrega, produto_unidade_id, qtd_coletada, atualizado_por)
+    select ${HOJE} - d, v.id, 3, a.id from generate_series(-1, 298) d cross join vinculo v cross join (select id from perfis where papel = 'admin') a where v.n % 2 = 0;
+  insert into coletas (data_entrega, pedido_item_id, qtd_coletada, atualizado_por)
+    select n.data_entrega, i.id, 2, a.id from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id cross join (select id from perfis where papel = 'admin') a
+    where i.situacao = 'ok' and i.produto_unidade_id is null and n.numero % 2 = 0;
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 100, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 100, recebido_por from pagamentos;
@@ -92,6 +99,15 @@ async function main() {
       await db.query("update pedido_itens i set preco_unitario = null from pedidos p join notas n on n.id = p.nota_id where p.id = i.pedido_id and n.status = 'aberta'");
       return { linhas: itensPreenchidos, demorou };
     }
+    // A soma da lista contra uma conta à parte: quantas linhas vêm depende do sorteio dos itens.
+    const dia = async (dias) => (await db.query(`select (${HOJE} + $1::int)::text as dia`, [dias])).rows[0].dia;
+    const [hoje, amanha] = [await dia(0), await dia(1)];
+    const somaDoDia = async (data) =>
+      (await db.query("select sum(i.qtd_entregue)::float as soma from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.data_entrega = $1 and i.situacao = 'ok'", [data])).rows[0].soma;
+    const coleta = (id, papel, data) => async () => {
+      const { linhas } = await coletaService.ver(contexto, { id, papel }, { data });
+      return { length: linhas.reduce((soma, linha) => soma + linha.total, 0) };
+    };
     const LISTA = `select * from notas_resumo where data_entrega = ${HOJE}`;
     // O último de cada linha é quantas são esperadas. A consulta é um texto ou a função do model que a tela usa.
     const consultas = [
@@ -111,6 +127,10 @@ async function main() {
       ['painel de hoje, admin', admin, async () => (await painelService.ver(contexto, { id: admin, papel: 'admin' }, {})).notas, 100],
       ['painel de hoje, funcionário', funcionario, async () => (await painelService.ver(contexto, { id: funcionario, papel: 'funcionario' }, {})).notas, 100],
       ['uma nota do dia, funcionário', funcionario, async () => [await painelService.buscarNota(contexto, funcionario, notaDeHoje)], 1],
+      ['coleta de hoje, admin (soma)', admin, coleta(admin, 'admin', hoje), await somaDoDia(hoje)],
+      ['coleta de hoje, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', hoje), await somaDoDia(hoje)],
+      ['coleta de amanhã, admin (soma)', admin, coleta(admin, 'admin', amanha), await somaDoDia(amanha)],
+      ['coleta de amanhã, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', amanha), await somaDoDia(amanha)],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
     const informativas = [

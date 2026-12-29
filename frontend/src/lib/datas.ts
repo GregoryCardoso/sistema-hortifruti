@@ -9,6 +9,10 @@ function partes(iso: string) {
   return { diaEMes: `${day}/${month}`, ano: year, hora: `${hour}:${minute}` };
 }
 
+// O dia de hoje pelo relógio do aparelho, como AAAA-MM-DD: é o formato sueco. Só para quando o servidor não responde.
+const DIA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
+export const hojeEmSaoPaulo = (): string => DIA.format(Date.now());
+
 // O dia da entrega vem sem hora (AAAA-MM-DD) e não tem fuso.
 const DO_DIA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'long' });
 const DO_INSTANTE = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long' });

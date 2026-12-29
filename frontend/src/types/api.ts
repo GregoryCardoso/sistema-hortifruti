@@ -147,6 +147,29 @@ export type PedidoDoDia = { id: string; criadoEm: string; status: 'enviado' | 'c
 export type NotaDoDia = NotaDaLista & { motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDoDia[] };
 // As datas são do servidor. `atrasadas` só vem com o painel de hoje, e `itensSemPreco`, de todas as datas, só para o admin.
 export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[]; itensSemPreco?: number };
+// Um produto em uma unidade ou, em `item`, um aceito "só desta vez", com o cliente. `falta` negativa é sobra.
+export type LinhaDaColeta = {
+  tipo: 'produto' | 'item';
+  // Em `produto`, é o `produtoUnidadeId`.
+  id: string;
+  nome: string;
+  unidade: string;
+  conteudo: string | null;
+  cliente: string | null;
+  observacao: string | null;
+  total: number;
+  coletado: number;
+  falta: number;
+};
+// As datas são do servidor. `aguardando` fica fora da soma, e `atrasadas` só vem com a coleta de hoje.
+export type Coleta = {
+  hoje: string;
+  amanha: string;
+  data: string;
+  linhas: LinhaDaColeta[];
+  aguardando: { id: string; nome: string; unidade: string; quantidade: number; cliente: string; observacao: string | null }[];
+  atrasadas: number;
+};
 // `versao` volta para a API ao mudar o pedido.
 export type PedidoDaNota = PedidoDoDia & { criadoPor: string; versao: number };
 // `marca` muda com qualquer item ou preço: volta para a API ao confirmar e ao cancelar.

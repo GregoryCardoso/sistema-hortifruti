@@ -6,6 +6,7 @@ const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const catalogoModel = require('../models/catalogoModel');
 const clienteModel = require('../models/clienteModel');
+const coletaModel = require('../models/coletaModel');
 const configuracaoModel = require('../models/configuracaoModel');
 const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
@@ -312,14 +313,19 @@ async function alterar({ pool, now }, { usuarioId, clienteId }, id, corpo) {
       await pedidoModel.guardarVersao(db, { pedidoId: id, conteudo: conteudoDaVersao(pedido), alteradoPor: usuarioId, agora });
       await pedidoModel.alterar(db, { id, observacao });
       // O editado que o cliente tira fica como removido (RN07), e toda mudança nele é registrada: o motivo do admin não explica o que o cliente fez.
-      const tirados = mudaveis.filter((item) => item.editado && !quantidades.has(item.id)).map((item) => ({ ...item, antes: item.quantidade, quantidade: 0 }));
-      await pedidoModel.trocarItens(db, id, [...ficam, ...tirados]);
+      // O já marcado na coleta também fica: a mercadoria pode ter sido comprada.
+      const marcados = new Set(await coletaModel.listarMarcados(db, id));
+      const tirados = mudaveis
+        .filter((item) => (item.editado || marcados.has(item.id)) && !quantidades.has(item.id))
+        .map((item) => ({ ...item, antes: item.quantidade, quantidade: 0 }));
+      // Antes de trocar: é o registro que faz o tirado guardar `qtd_pedida`.
       for (const item of [...mudados.filter((mudado) => mudado.editado), ...tirados]) {
         await notaModel.registrarEdicao(db, {
           notaId, itemId: item.id, qtdAntes: item.antes, qtdDepois: item.quantidade, precoAntesCentavos: item.precoCentavos, precoDepoisCentavos: item.precoCentavos,
           motivo: item.quantidade === 0 ? TIRADO : DIMINUIDO, editadoPor: usuarioId, agora: horaDaMudanca,
         });
       }
+      await pedidoModel.trocarItens(db, id, [...ficam, ...tirados]);
     }
     return abrir(db, { id, clienteId, agora });
   });

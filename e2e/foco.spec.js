@@ -1,0 +1,154 @@
+// Teclado em 360 px, com letra normal e a 200%: em nenhuma tela com campos o que recebe o foco fica atrás do que é preso em cima ou embaixo (lib/margemDoFoco.ts).
+const { randomUUID } = require('crypto');
+const { test, expect } = require('@playwright/test');
+const { CATALOGO, principal, mais, campo, irRevisar, enviar, abrirLoja } = require('./loja');
+const { estaNaTela, item } = require('./telas');
+
+let loja;
+let contas, servidor, sql, criarProduto, vinculo, novaPessoa;
+test.beforeAll(async () => {
+  loja = await abrirLoja();
+  ({ contas, servidor, sql, criarProduto, vinculo, novaPessoa } = loja);
+  await contas.criarPelaApi(servidor.url, { caminho: await contas.novoLinkDoAdmin() });
+  for (let i = 10; i < 22; i += 1) await criarProduto(`Verdura ${i}`, 'Caixa', null);
+});
+const outros = [];
+test.afterEach(async () => {
+  await Promise.all(outros.splice(0).map((c) => c.close()));
+});
+test.afterAll(() => loja?.fechar());
+
+async function celular(browser, pessoa) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+  outros.push(context);
+  await contas.entrarPelaApi(context, servidor.url, pessoa);
+  return { context, page: await context.newPage() };
+}
+async function pedir(context) {
+  const { data: { datas, enderecos } } = await (await context.request.get(`${servidor.url}/api/opcoes-de-entrega`)).json();
+  const itens = [{ produtoUnidadeId: await vinculo('Tomate italiano', 'Caixa'), quantidade: 4, precoCentavos: 7500 }];
+  for (let i = 10; i < 16; i += 1) itens.push({ produtoUnidadeId: await vinculo(`Verdura ${i}`, 'Caixa'), quantidade: 2 });
+  const res = await context.request.post(`${servidor.url}/api/pedidos`, { headers: { Origin: servidor.url }, data: { id: randomUUID(), dataEntrega: datas[3].data, enderecoId: enderecos[0].id, itens } });
+  expect(res.status()).toBe(201);
+  const { id } = (await res.json()).data.pedido;
+  const [{ nota, item: umItem }] = await sql('select p.nota_id as nota, i.id as item from pedidos p join pedido_itens i on i.pedido_id = p.id where p.id = $1 limit 1', [id]);
+  return { id, nota, item: umItem };
+}
+
+// Vai até o fim com Tab e volta com Shift+Tab. Devolve quem ficou escondido e quantos receberam o foco no conteúdo.
+async function percorrer(page) {
+  const escondidos = [];
+  let quantos = 0;
+  for (const tecla of ['Tab', 'Shift+Tab']) {
+    await page.evaluate((ida) => {
+      document.activeElement.blur();
+      if (ida) scrollTo(0, 0);
+      const alvo = ida ? document.querySelector('h1') : document.querySelector('nav a');
+      alvo.focus();
+    }, tecla === 'Tab');
+    for (let i = 0; i < 120; i += 1) {
+      await page.keyboard.press(tecla);
+      const foco = await page.evaluate(() => {
+        const el = document.activeElement;
+        const base = document.querySelector('nav').parentElement;
+        if (!el.closest('main')) return { fim: el.closest('header') !== null || el === document.body || base.contains(el), topo: el.closest('header') !== null };
+        const alvo = ['checkbox', 'radio'].includes(el.type) ? el.closest('label') : el;
+        const { top, bottom } = alvo.getBoundingClientRect();
+        const presoEmCima = [...document.querySelectorAll('main p')].find((p) => p.innerText.startsWith('Pedido para '));
+        const de = Math.max(0, presoEmCima ? presoEmCima.getBoundingClientRect().bottom : 0);
+        const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(el);
+        // O botão do calendário fica dentro do campo de data, e o navegador desenha o contorno nele, e não no campo.
+        const noCalendario = el.type === 'date' && !el.matches(':focus-visible');
+        return {
+          nome: el.getAttribute('aria-label') ?? el.getAttribute('name') ?? el.innerText.slice(0, 40),
+          visivel: Math.round(Math.min(bottom, base.getBoundingClientRect().top) - Math.max(top, de)), altura: Math.round(bottom - top),
+          marcado: noCalendario || (outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2) || boxShadow !== 'none',
+        };
+      });
+      // Na ida, o cabeçalho ainda vem antes do conteúdo.
+      if (foco.fim) {
+        if (tecla === 'Tab' && foco.topo) continue;
+        if (tecla === 'Shift+Tab' && !foco.topo) continue;
+        break;
+      }
+      quantos += 1;
+      if (foco.visivel < Math.min(24, foco.altura) || !foco.marcado) escondidos.push({ tecla, ...foco });
+    }
+  }
+  return { escondidos, quantos };
+}
+async function conferirFoco(page, onde, minimo) {
+  for (const letra of ['', '200%']) {
+    await page.evaluate((t) => (document.documentElement.style.fontSize = t), letra);
+    const { escondidos, quantos } = await percorrer(page);
+    expect([onde, letra, escondidos]).toEqual([onde, letra, []]);
+    expect([onde, quantos >= minimo * 2, quantos]).toEqual([onde, true, quantos]);
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = ''));
+}
+
+test('cliente: Catálogo com o botão de revisar, Revisar, Não encontrei, Pedido e Alterar', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { page, context } = await celular(browser, await novaPessoa('Ana'));
+  const { id } = await pedir(context);
+  await page.goto(servidor.url + CATALOGO[1]);
+  for (const nome of ['Tomate italiano, Caixa', 'Rúcula, Molho', 'Verdura 10, Caixa', 'Verdura 11, Caixa']) await mais(page, nome).tap();
+  await expect(irRevisar(page)).toBeVisible();
+  await conferirFoco(page, 'Catálogo', 15);
+  await irRevisar(page).tap();
+  await expect(enviar(page)).toBeVisible();
+  await conferirFoco(page, 'Revisar', 8);
+  for (const [onde, caminho, pronto, minimo] of [
+    ['Não encontrei', '/cliente/catalogo/escrever/', page.getByLabel('Nome do produto'), 4],
+    ['Pedido', `/cliente/pedidos/ver/?id=${id}`, page.getByRole('link', { name: 'Alterar pedido' }), 2],
+    ['Alterar', `/cliente/pedidos/alterar/?pedido=${id}`, campo(page, 'Verdura 15, Caixa'), 14],
+  ]) {
+    await page.goto(servidor.url + caminho);
+    await expect(pronto).toBeVisible();
+    await conferirFoco(page, onde, minimo);
+  }
+});
+
+test('admin: Hoje, Notas, Nota, Editar item, Mudar pedido, Preços do dia, Produtos e cadastros', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const bia = await novaPessoa('Bia');
+  const { id, nota, item: umItem } = await pedir((await celular(browser, bia)).context);
+  const { page } = await celular(browser, contas.admin);
+  for (const [onde, caminho, pronto, minimo] of [
+    ['Hoje', '/equipe/hoje/', page.getByLabel('Data da entrega'), 2],
+    ['Notas', '/equipe/notas/', page.getByLabel('Situação'), 4],
+    ['Nota', `/equipe/notas/ver/?id=${nota}`, page.getByRole('link', { name: /^Editar item/ }).first(), 8],
+    ['Editar item', `/equipe/notas/item/?nota=${nota}&id=${umItem}`, page.getByLabel('Motivo'), 4],
+    ['Mudar pedido', `/equipe/notas/pedido/?nota=${nota}&id=${id}`, page.getByLabel('Motivo'), 3],
+    ['Preços do dia', '/equipe/mais/precos/', page.getByLabel('Preço em R$ de Verdura 21, Caixa', { exact: true }), 14],
+    ['Produtos', '/equipe/mais/produtos/', page.getByRole('link', { name: /Verdura 21/ }), 14],
+    ['Novo produto', '/equipe/mais/produtos/novo/', page.getByLabel('Nome'), 5],
+    ['Novo cliente', '/equipe/mais/clientes/novo/', page.getByLabel('Nome'), 3],
+    ['Cliente', `/equipe/mais/clientes/ver/?id=${bia.clienteId}`, principal(page).getByRole('link').first(), 3],
+  ]) {
+    await page.goto(servidor.url + caminho);
+    await expect(pronto.first()).toBeVisible();
+    await conferirFoco(page, onde, minimo);
+  }
+});
+
+test('a folga de cima vale só enquanto "Pedido para" está na tela, e a de baixo acompanha a ação e o menu', async ({ browser }) => {
+  const caio = await novaPessoa('Caio');
+  const { page } = await celular(browser, contas.admin);
+  const folgas = () => page.evaluate(() => {
+    const { scrollPaddingTop: cima, scrollPaddingBottom: baixo } = getComputedStyle(document.documentElement);
+    return { cima: parseFloat(cima), baixo: Math.round(parseFloat(baixo) - document.querySelector('nav').parentElement.offsetHeight) };
+  });
+  await page.goto(`${servidor.url}/equipe/hoje/pedir/catalogo/?id=${caio.clienteId}`);
+  await expect(mais(page, 'Tomate italiano, Caixa')).toBeVisible();
+  const faixa = await page.getByText(`Pedido para Loja de Caio`, { exact: true }).evaluate((el) => el.offsetHeight);
+  await expect.poll(folgas).toEqual({ cima: faixa + 24, baixo: 24 });
+  // A ação aparece, e a folga cresce junto.
+  await mais(page, 'Tomate italiano, Caixa').tap();
+  await expect(irRevisar(page)).toBeVisible();
+  await expect.poll(folgas).toEqual({ cima: faixa + 24, baixo: 24 });
+  await conferirFoco(page, 'Catálogo da equipe', 15);
+  await item(page, 'Coleta').tap();
+  await estaNaTela(page, 'admin', ['Coleta', '/equipe/coleta/']);
+  await expect.poll(folgas).toEqual({ cima: 24, baixo: 24 });
+});

@@ -50,6 +50,16 @@ test('apaga o de outra pessoa e o estragado, mantém o da mesma, e "tudo" apaga 
   expect({ ...localStorage }).toEqual({ 'quem-entrou': 'y' });
 });
 
+test('a coleta segue o catálogo: some no toque em sair e quando outra pessoa entra', () => {
+  for (const apagar of [comecarSaida, () => apagarDeOutros('b'), apagarTudo]) {
+    salvar('coleta', 'a', 'x');
+    apagarDeOutros('a');
+    expect(ler('coleta', 'a', ehTexto)?.valor).toBe('x');
+    apagar();
+    expect(localStorage.length).toBe(0);
+  }
+});
+
 test('sair: no toque o catálogo some e o rascunho fica marcado; a resposta decide', () => {
   const rascunho = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');
   const tocar = () => {

@@ -187,7 +187,7 @@ async function alterar(db, { id, observacao }) {
 }
 
 // Deixa só os itens da lista, cada um com a quantidade dela. O que sai continua em `pedido_versoes`.
-// O editado nunca sai: vem na lista com zero, e `qtd_pedida` guarda o que foi pedido (RN09). O recusado e o já removido nem mudam.
+// O que tem registro em `nota_edicoes` nunca sai: vem na lista com zero, e `qtd_pedida` guarda o que foi pedido (RN09). O recusado e o já removido nem mudam.
 async function trocarItens(db, pedidoId, itens) {
   const ids = itens.map((item) => item.id);
   await db.query(

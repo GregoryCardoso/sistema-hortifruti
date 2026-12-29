@@ -8,7 +8,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   color-scheme: light;
-  /* O campo que recebe o foco não fica atrás do menu. */
+  /* O campo que recebe o foco não fica atrás do menu. Vale até a moldura medir o que está preso (lib/margemDoFoco.ts). */
   scroll-padding: var(--espaco-5) 0 6rem;
 }
 

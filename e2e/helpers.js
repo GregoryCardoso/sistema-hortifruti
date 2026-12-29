@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { createApp } = require('../backend/src/app');
+const { diaEmSaoPaulo } = require('../backend/src/lib/datas');
 const { criarFotosLocais } = require('../backend/src/lib/fotosLocais');
 const { estaNoInicio } = require('./telas');
 
@@ -17,11 +18,15 @@ const TEXTOS = {
   semInternet: 'Sem conexão com o sistema. Confira sua internet.',
 };
 
-// Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta, e as leituras com RLS vêm vazias.
+// Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta, e as leituras com RLS vêm vazias, menos as duas da coleta que em banco de verdade sempre trazem uma linha.
 const ANA = { id: '00000000-0000-4000-8000-000000000001', nome: 'Ana de Teste', papel: 'funcionario' };
+const comRls = (texto) => {
+  if (/ as hoje$/.test(texto)) return [{ hoje: diaEmSaoPaulo(Date.now()) }];
+  return / as quantas /.test(texto) ? [{ quantas: 0 }] : [];
+};
 const bancoNoAr = {
   query: async () => ({ rows: [{ ...ANA, cliente_id: null, sessao_id: ANA.id, expira_em: new Date('2999-01-01') }] }),
-  connect: async () => ({ query: async () => ({ rows: [] }), on() {}, off() {}, release() {} }),
+  connect: async () => ({ query: async (texto) => ({ rows: comRls(texto) }), on() {}, off() {}, release() {} }),
 };
 const entrarComoAna = (context, url) => context.addCookies([{ name: 'sessao', value: 'de-teste', url, httpOnly: true, sameSite: 'Lax' }]);
 

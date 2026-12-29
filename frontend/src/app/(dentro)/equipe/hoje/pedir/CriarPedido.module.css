@@ -30,8 +30,3 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-
-/* O campo que recebe o foco não fica atrás da faixa. */
-html:has(.para) {
-  scroll-padding-top: 4rem;
-}
