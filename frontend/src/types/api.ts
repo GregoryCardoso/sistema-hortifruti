@@ -75,7 +75,14 @@ export type Pedido = PedidoDaLista & {
   itens: ItemDoPedido[];
   // Da mesma nota, sem os cancelados.
   outrosPedidos: { id: string; criadoEm: string }[];
+  // RN04, calculado no servidor. `alterarAte` é o instante em que o horário acaba.
+  podeAlterar: boolean;
+  alterarAte: string;
 };
+// `versao` é a que estava na tela. Item que não vem é tirado do pedido.
+export type AlteracaoDoPedido = { versao: number; observacao: string; itens: { id: string; quantidade: number }[] };
+// `pedidos` é quantos vão juntos.
+export type ProximaEntrega = { data: string; endereco: string; situacao: Situacao; pedidos: number; totalCentavos: number; itensSemPreco: number };
 export type ClienteDaLista = { id: string; nome: string; telefone: string; ativo: boolean; enderecosAtivos: number };
 export type Endereco = { id: string; descricao: string; referencia: string | null; ativo: boolean; versao: number };
 export type Cliente = {

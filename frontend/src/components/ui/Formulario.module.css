@@ -1,5 +1,6 @@
 .formulario {
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .formulario,

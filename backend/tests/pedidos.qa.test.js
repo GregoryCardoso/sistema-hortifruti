@@ -516,10 +516,11 @@ test('RN53 e RN55: mudar produto, unidade, conteúdo e preço não altera o pedi
 });
 
 describe('quem pode', () => {
-  test('as quatro rotas: sem sessão e cookie inventado, 401; equipe, 403; e não há outra forma de mexer em pedido', async () => {
-    const { id } = await pedir({ observacao: 'segredo' });
+  test('todas as rotas: sem sessão e cookie inventado, 401; equipe, 403; e não há outra forma de mexer em pedido', async () => {
+    const { id, versao, itens } = await pedir({ observacao: 'segredo' });
     const antes = await contar();
-    const rotas = [['get', '/opcoes-de-entrega'], ['get', '/pedidos'], ['get', `/pedidos/${id}`], ['post', '/pedidos', corpo()], ['get', `/pedidos?clienteId=${lojas.A}`]];
+    const mudar = [['put', `/pedidos/${id}`, { versao, itens: [{ id: itens[0].id, quantidade: 9 }] }], ['post', `/pedidos/${id}/cancelar`]];
+    const rotas = [...mudar, ['get', '/inicio'], ['get', '/opcoes-de-entrega'], ['get', '/pedidos'], ['get', `/pedidos/${id}`], ['post', '/pedidos', corpo()], ['get', `/pedidos?clienteId=${lojas.A}`]];
     for (const [quem, esperado] of [['ninguem', [401, 'SEM_SESSAO', undefined]], ['falso', [401, 'SEM_SESSAO', undefined]], ['funcionario', [403, 'SEM_PERMISSAO', undefined]], ['admin', [403, 'SEM_PERMISSAO', undefined]]]) {
       for (const [metodo, url, dados] of rotas) {
         const res = await pessoas[quem].chamar(metodo, url, dados);
@@ -527,8 +528,8 @@ describe('quem pode', () => {
         expect(res.text).not.toMatch(/segredo|Rua|Tomate/);
       }
     }
-    for (const metodo of ['put', 'patch', 'delete']) {
-      for (const url of ['/pedidos', `/pedidos/${id}`]) expect([metodo, url, (await pessoas.A.chamar(metodo, url, {})).status]).toEqual([metodo, url, 404]);
+    for (const [metodo, url] of [['put', '/pedidos'], ...['patch', 'delete'].flatMap((m) => [[m, '/pedidos'], [m, `/pedidos/${id}`]])]) {
+      expect([metodo, url, (await pessoas.A.chamar(metodo, url, {})).status]).toEqual([metodo, url, 404]);
     }
     for (const Origin of ['', 'http://outro.exemplo', 'null']) expect(erroDe(await pessoas.A.chamar('post', '/pedidos', corpo(), { Origin }))).toEqual([403, 'ORIGEM_RECUSADA', undefined]);
     expect(await contar()).toEqual(antes);
@@ -584,8 +585,8 @@ describe('quem pode', () => {
     };
     respostas.forEach((r) => andar(r.body));
     expect([...campos].sort()).toEqual([
-      'aceitaFracao', 'code', 'conteudo', 'criadoEm', 'data', 'dataEntrega', 'datas', 'descricao', 'endereco', 'enderecos', 'error', 'field', 'id', 'itens', 'itensSemPreco', 'message',
-      'nome', 'notaNumero', 'observacao', 'outrosPedidos', 'pedido', 'pedidos', 'pedirAte', 'precoCentavos', 'produtoUnidadeId', 'quantidade', 'quantosItens', 'referencia', 'repetido',
+      'aceitaFracao', 'alterarAte', 'code', 'conteudo', 'criadoEm', 'data', 'dataEntrega', 'datas', 'descricao', 'endereco', 'enderecos', 'error', 'field', 'id', 'itens', 'itensSemPreco', 'message',
+      'nome', 'notaNumero', 'observacao', 'outrosPedidos', 'pedido', 'pedidos', 'pedirAte', 'podeAlterar', 'precoCentavos', 'produtoUnidadeId', 'quantidade', 'quantosItens', 'referencia', 'repetido',
       'situacao', 'subtotalCentavos', 'success', 'totalCentavos', 'unidade', 'versao',
     ]);
     for (const r of respostas) {

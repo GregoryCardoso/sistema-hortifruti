@@ -25,7 +25,7 @@ import styles from './Catalogo.module.css';
 
 const TODAS = '';
 
-type Montagem = Pick<ReturnType<typeof useRascunho>, 'rascunho' | 'definirQuantidade'> & QuantidadesErradas;
+type Montagem = Pick<ReturnType<typeof useRascunho>, 'rascunho' | 'definirQuantidade'> & Pick<QuantidadesErradas, 'erradas' | 'marcarErrada'>;
 type Filtro = ReturnType<typeof useFiltro>;
 
 const quantidadeDe = ({ rascunho }: Pick<Montagem, 'rascunho'>, id: string) => rascunho?.itens.find((item) => item.produtoUnidadeId === id)?.quantidade;

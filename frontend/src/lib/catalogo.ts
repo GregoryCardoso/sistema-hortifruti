@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ler, salvar } from '@/lib/aparelho';
 import { diaEHora } from '@/lib/datas';
 import { lerGuardado } from '@/lib/quemEntrou';
@@ -53,9 +53,9 @@ export function textosDoCatalogo(em: number) {
 }
 
 // O catálogo de quem entrou, com os preços do cliente dele. Abre com o que está no aparelho e busca de novo.
-export function useCatalogo(usuarioId: string) {
+export function consultaDoCatalogo(usuarioId: string) {
   const guardado = () => ler('catalogo', usuarioId, ehCatalogo);
-  return useQuery({
+  return queryOptions({
     queryKey: [...CATALOGO, usuarioId],
     queryFn: async ({ signal }) => {
       const produtos = await verCatalogo(signal);
@@ -68,3 +68,4 @@ export function useCatalogo(usuarioId: string) {
     ...LISTA,
   });
 }
+export const useCatalogo = (usuarioId: string) => useQuery(consultaDoCatalogo(usuarioId));

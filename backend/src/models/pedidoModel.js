@@ -108,4 +108,58 @@ async function criarItens(db, pedidoId, itens) {
   );
 }
 
-module.exports = { buscar, buscarAutor, criar, criarItens, listar };
+// Pelo cliente também: o pedido de outro não é encontrado. O pedido nunca muda de nota.
+// Ninguém desativa o cliente até o fim da transação. Trava o cliente antes da nota, como quem envia.
+async function buscarNota(db, { id, clienteId }) {
+  const { rows } = await db.query(
+    `select n.id as nota_id, c.ativo as cliente_ativo
+     from pedidos p join notas n on n.id = p.nota_id join clientes c on c.id = n.cliente_id
+     where p.id = $1 and n.cliente_id = $2
+     for share of c`,
+    [id, clienteId]
+  );
+  return mapRow(rows[0]);
+}
+
+// Só depois de travar a nota dele.
+async function travar(db, id) {
+  await db.query('select 1 from pedidos where id = $1 for update', [id]);
+}
+
+async function guardarVersao(db, { pedidoId, conteudo, alteradoPor, agora }) {
+  await db.query('insert into pedido_versoes (pedido_id, conteudo, alterado_por, alterado_em) values ($1, $2, $3, $4)', [
+    pedidoId,
+    conteudo,
+    alteradoPor,
+    agora,
+  ]);
+}
+
+async function alterar(db, { id, observacao }) {
+  await db.query('update pedidos set observacao = $2, versao = versao + 1 where id = $1', [id, observacao]);
+}
+
+// Deixa só os itens da lista, cada um com a quantidade dela. O que sai continua em `pedido_versoes`.
+async function trocarItens(db, pedidoId, itens) {
+  const ids = itens.map((item) => item.id);
+  await db.query('delete from pedido_itens where pedido_id = $1 and id <> all($2::uuid[])', [pedidoId, ids]);
+  await db.query(
+    `update pedido_itens i set qtd_pedida = novo.quantidade, qtd_entregue = novo.quantidade
+     from unnest($2::uuid[], $3::numeric[]) as novo(id, quantidade)
+     where i.pedido_id = $1 and i.id = novo.id and i.qtd_entregue <> novo.quantidade`,
+    [pedidoId, ids, itens.map((item) => item.quantidade)]
+  );
+}
+
+async function cancelar(db, id) {
+  await db.query("update pedidos set status = 'cancelado' where id = $1", [id]);
+}
+
+async function temEnviado(db, notaId) {
+  const { rows } = await db.query("select exists (select 1 from pedidos where nota_id = $1 and status = 'enviado') as tem", [notaId]);
+  return rows[0].tem;
+}
+
+module.exports = {
+  alterar, buscar, buscarAutor, buscarNota, cancelar, criar, criarItens, guardarVersao, listar, temEnviado, travar, trocarItens,
+};

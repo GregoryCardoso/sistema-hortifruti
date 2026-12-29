@@ -2,6 +2,7 @@
 // Cria um banco temporário com um ano de uso (30 mil notas, 240 mil itens), mede as listas e o apaga.
 require('./setup');
 const { lerComo } = require('../src/config/transacao');
+const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
 const { criarBanco } = require('./bancoTemporario');
 
@@ -53,6 +54,7 @@ async function main() {
       ['tudo que o funcionário vê', await pessoa('func'), 'select * from notas_resumo', 230],
       ['todas as notas do cliente', await pessoa('c1'), 'select * from notas_resumo', 300],
       ['pedidos do cliente', await pessoa('c1'), (c) => pedidoModel.listar(c, cliente), 50],
+      ['próxima entrega do cliente', await pessoa('c1'), (c) => notaModel.listarProximas(c, cliente), 1],
       ['um pedido do cliente', await pessoa('c1'), async (c) => [await pedidoModel.buscar(c, { id: pedido, clienteId: cliente })].filter(Boolean), 1],
     ];
     const informativas = [

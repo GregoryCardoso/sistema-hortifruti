@@ -4,6 +4,7 @@ const { exigirPapel } = require('../middlewares/sessao');
 const { validarCorpo } = require('../middlewares/validarCorpo');
 
 const ITEM = { campos: ['produtoUnidadeId', 'quantidade'], opcionais: ['precoCentavos'], tipos: { quantidade: 'quantidade', precoCentavos: 'inteiro' } };
+const ITEM_ALTERADO = { campos: ['id', 'quantidade'], tipos: { quantidade: 'quantidade' } };
 
 const router = Router();
 
@@ -15,5 +16,12 @@ router.post(
   controller.criar
 );
 router.get('/:id', exigirPapel('cliente'), controller.buscar);
+router.put(
+  '/:id',
+  exigirPapel('cliente'),
+  validarCorpo(['versao', 'itens'], { opcionais: ['observacao'], tipos: { versao: 'inteiro', itens: ITEM_ALTERADO } }),
+  controller.alterar
+);
+router.post('/:id/cancelar', exigirPapel('cliente'), validarCorpo([]), controller.cancelar);
 
 module.exports = router;

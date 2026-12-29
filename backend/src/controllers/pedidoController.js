@@ -22,4 +22,18 @@ async function criar(req, res) {
   res.status(repetido ? 200 : 201).json({ success: true, data: { pedido, repetido } });
 }
 
-module.exports = { buscar, criar, listar, opcoesDeEntrega };
+async function alterar(req, res) {
+  const pedido = await pedidoService.alterar(req.app.locals, quem(req), req.params.id, req.body);
+  res.json({ success: true, data: { pedido } });
+}
+
+async function cancelar(req, res) {
+  const pedido = await pedidoService.cancelar(req.app.locals, quem(req), req.params.id);
+  res.json({ success: true, data: { pedido } });
+}
+
+async function verInicio(req, res) {
+  res.json({ success: true, data: await pedidoService.verInicio(req.app.locals, quem(req)) });
+}
+
+module.exports = { alterar, buscar, cancelar, criar, listar, opcoesDeEntrega, verInicio };

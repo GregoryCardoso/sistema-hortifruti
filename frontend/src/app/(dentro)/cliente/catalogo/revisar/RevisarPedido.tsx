@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
 import { Cartoes } from '@/components/Cartao';
 import Consulta, { Carregando } from '@/components/Consulta';
-import Quantidade, { irParaQuantidadeErrada } from '@/components/Quantidade';
+import { irParaQuantidadeErrada } from '@/components/Quantidade';
 import Button from '@/components/ui/Button';
 import botao from '@/components/ui/Button.module.css';
 import Campo from '@/components/ui/Campo';
@@ -16,13 +16,13 @@ import { diaDaSemana, diaDaSemanaEHora, diaEMes } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { esquecerListas, useGravacao } from '@/lib/envio';
 import { useFalhas, useQuantidadesErradas } from '@/lib/memoria';
-import { MUDA_COM_PEDIDO, textosDoTotal, useOpcoesDeEntrega } from '@/lib/pedidos';
-import { subtotal } from '@/lib/quantidade';
+import { MUDA_COM_PEDIDO, somar, textosDoTotal, useOpcoesDeEntrega } from '@/lib/pedidos';
 import { useRascunho, type ItemDoRascunho, type Rascunho } from '@/lib/rascunho';
 import { useQuemEntrou } from '@/lib/sessao';
 import { CATALOGO, PEDIDOS, verPedido } from '@/lib/telas';
 import { ApiRequestError, criarPedido } from '@/services/api';
 import type { ProdutoDoCatalogo, UnidadeDoCatalogo } from '@/types/api';
+import ItemComQuantidade from '../../ItemComQuantidade';
 import styles from './RevisarPedido.module.css';
 
 const JA_ENVIADO = 'Este pedido já tinha sido enviado, sem as últimas mudanças. Confira como ficou.';
@@ -42,34 +42,24 @@ function juntar(itens: ItemDoRascunho[], produtos: ProdutoDoCatalogo[]): Linha[]
 }
 
 // O que não pode ser pedido fica fora da conta: a tela pede para tirar.
-function somar(linhas: Linha[]) {
-  const atuais = linhas.filter((linha) => linha.atual);
-  const comPreco = atuais.flatMap(({ quantidade, atual }) => (atual!.precoCentavos === null ? [] : subtotal(quantidade, atual!.precoCentavos)));
-  return { totalCentavos: comPreco.reduce((a, b) => a + b, 0), quantosItens: atuais.length, itensSemPreco: atuais.length - comPreco.length };
-}
+const contados = (linhas: Linha[]) => linhas.flatMap(({ quantidade, atual }) => (atual ? { quantidade, precoCentavos: atual.precoCentavos } : []));
 
 const textoDoPreco = (centavos: number | null) => (centavos === null ? 'a confirmar' : reais(centavos));
 
-type PropsDoItem = Pick<ComponentProps<typeof Quantidade>, 'onMudar' | 'errado' | 'onErrado'> & { linha: Linha; enviados: Precos | null };
+type PropsDoItem = Pick<ComponentProps<typeof ItemComQuantidade>, 'onMudar' | 'errado' | 'onErrado'> & { linha: Linha; enviados: Precos | null };
 
-function Item({ linha, enviados, onMudar, errado, onErrado }: PropsDoItem) {
+function Item({ linha, enviados, ...mudanca }: PropsDoItem) {
   const { produtoUnidadeId, nome, unidade, quantidade, atual } = linha;
   const visto = enviados?.get(produtoUnidadeId);
-  const mudouPreco = atual && visto !== undefined && visto !== atual.precoCentavos;
+  const marcas = [];
+  if (!atual) marcas.push('Não disponível. Tire do pedido.');
+  else if (visto !== undefined && visto !== atual.precoCentavos) marcas.push(`Preço novo: ${textoDoPreco(atual.precoCentavos)}`);
   return (
-    <li className={styles.item}>
-      <h3 className={styles.nome}>{nome}</h3>
-      <p>{atual?.conteudo ? `${unidade} (${atual.conteudo})` : unidade}</p>
-      {!atual && <p className={styles.marca}>Não disponível. Tire do pedido.</p>}
-      {mudouPreco && <p className={styles.marca}>{`Preço novo: ${textoDoPreco(atual.precoCentavos)}`}</p>}
-      {atual && <Quantidade nome={`${nome}, ${unidade}`} aceitaFracao={atual.aceitaFracao} valor={quantidade} {...{ onMudar, errado, onErrado }} />}
-      <div className={styles.pe}>
-        <button type="button" className={styles.tirar} aria-label={`Tirar ${nome}, ${unidade}`} onClick={() => onMudar(null)}>
-          Tirar
-        </button>
-        {atual && <p>{atual.precoCentavos === null ? 'Preço a confirmar' : reais(subtotal(quantidade, atual.precoCentavos))}</p>}
-      </div>
-    </li>
+    <ItemComQuantidade
+      {...{ nome, unidade, quantidade, marcas, ...mudanca }}
+      conteudo={atual?.conteudo}
+      preco={atual && { centavos: atual.precoCentavos, aceitaFracao: atual.aceitaFracao }}
+    />
   );
 }
 
@@ -287,7 +277,7 @@ function Pedido({ rascunho, montagem, produtos, segurar }: PropsDoPedido) {
         />
         {linhas.some((linha) => linha.atual) && (
           <div className={styles.total}>
-            {textosDoTotal(somar(linhas)).map((texto) => (
+            {textosDoTotal(somar(contados(linhas))).map((texto) => (
               <p key={texto}>{texto}</p>
             ))}
           </div>

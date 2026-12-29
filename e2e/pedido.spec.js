@@ -1,96 +1,22 @@
 // Fatia 1.3b, critérios 20 a 22d, 29 e 30: do catálogo ao pedido enviado, no celular do cliente e com banco de verdade.
 const { test, expect } = require('@playwright/test');
-const { abrirServidor, conferirTamanhos, problemasDaMoldura, esperarApp } = require('./helpers');
-const { abrirContas, abrirConta, botaoSair, criarSenha, entrar, estaDentro, estaFora, sair, voltarParaFrente } = require('./contas');
+const { esperarApp } = require('./helpers');
+const { abrirConta, botaoSair, criarSenha, entrar, estaDentro, estaFora, sair, voltarParaFrente } = require('./contas');
+const { CATALOGO, REVISAR, PEDIDO, LONGO, principal, alerta, mais, campo, irRevisar, enviar, rascunho, esperarItens, montar, revisar, conferir, abrirLoja } = require('./loja');
 const { estaNaTela, item, titulo } = require('./telas');
 
-const CATALOGO = ['Catálogo', '/cliente/catalogo/'];
-const REVISAR = ['Revisar pedido', '/cliente/catalogo/revisar/'];
-const PEDIDO = ['Pedido', '/cliente/pedidos/ver/'];
-const LONGO = 'Superextraordinariamentecomprido';
-
-let contas;
-let servidor;
-let adminId;
-const sql = async (texto, valores) => (await contas.banco.pool.query(texto, valores)).rows;
+let loja;
+let contas, servidor, sql, criarProduto, precificar, vinculo, novaPessoa, abrir, notasDe;
 test.beforeAll(async () => {
-  contas = await abrirContas();
-  servidor = await abrirServidor({ pool: contas.banco.pool });
-  adminId = (await sql("select id from perfis where papel = 'admin'"))[0].id;
-  for (const [nome, unidade, preco, conteudo] of [['Tomate italiano', 'Kg', '4.50'], ['Tomate italiano', 'Caixa', '75.00', '20 kg'], ['Rúcula', 'Molho', null]]) {
-    await criarProduto(nome, unidade, preco, conteudo);
-  }
+  loja = await abrirLoja();
+  ({ contas, servidor, sql, criarProduto, precificar, vinculo, novaPessoa, abrir, notasDe } = loja);
 });
 test.afterEach(async ({ context }) => {
   await context.close();
   servidor.antes = null;
   await sql("update produtos set disponivel = true");
 });
-test.afterAll(async () => {
-  await servidor?.fechar();
-  await contas?.banco.apagar();
-});
-
-async function criarProduto(nome, unidade, preco, conteudo) {
-  await sql('insert into produtos (nome) values ($1) on conflict do nothing', [nome]);
-  const [{ id }] = await sql(
-    'insert into produto_unidades (produto_id, unidade_id, conteudo) select p.id, u.id, $3 from produtos p, unidades u where p.nome = $1 and u.nome = $2 returning id',
-    [nome, unidade, conteudo]
-  );
-  if (preco) await precificar(id, preco, null, new Date(Date.now() - 3_600_000));
-  return id;
-}
-const precificar = (id, valor, clienteId = null, em = new Date(Date.now() - 1000)) =>
-  sql('insert into precos (produto_unidade_id, cliente_id, valor, valido_desde, definido_por) values ($1, $2, $3, $4, $5)', [id, clienteId, valor, em, adminId]);
-const vinculo = async (nome, unidade) =>
-  (await sql('select v.id from produto_unidades v join produtos p on p.id = v.produto_id join unidades u on u.id = v.unidade_id where p.nome = $1 and u.nome = $2', [nome, unidade]))[0].id;
-
-// Cada teste tem o próprio cliente.
-async function novaPessoa(nome, { ruas = ['Rua das Flores, 10'], loja } = {}) {
-  const pessoa = await contas.convidar(nome, 'cliente', loja);
-  await contas.criarPelaApi(servidor.url, pessoa);
-  if (!loja) for (const rua of ruas) await sql('insert into enderecos (cliente_id, descricao, referencia) values ($1, $2, $3)', [pessoa.clienteId, rua, 'Portão azul']);
-  return pessoa;
-}
-async function abrir(page, context, pessoa, tela = CATALOGO) {
-  await contas.entrarPelaApi(context, servidor.url, pessoa);
-  await page.goto(servidor.url + tela[1]);
-  await estaNaTela(page, 'cliente', tela);
-}
-const principal = (page) => page.getByRole('main');
-const alerta = (page) => principal(page).getByRole('alert');
-const mais = (page, nome) => page.getByRole('button', { name: `Aumentar ${nome}`, exact: true });
-const campo = (page, nome) => page.getByLabel(`Quantidade de ${nome}`, { exact: true });
-const irRevisar = (page) => page.getByRole('link', { name: /^Revisar pedido \(/ });
-const enviar = (page) => page.getByRole('button', { name: 'Enviar pedido' });
-const rascunho = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('rascunho')));
-const esperarItens = (page, n) => expect.poll(async () => (await rascunho(page))?.valor.itens.length).toBe(n);
-const notasDe = ({ clienteId }) => sql('select n.id, count(p.id)::int as pedidos from notas n left join pedidos p on p.nota_id = n.id where n.cliente_id = $1 group by 1', [clienteId]);
-async function montar(page, quantas = 1) {
-  for (let i = 1; i <= quantas; i += 1) {
-    await mais(page, 'Tomate italiano, Caixa').tap();
-    await expect(campo(page, 'Tomate italiano, Caixa')).toHaveValue(String(i));
-  }
-}
-async function revisar(page) {
-  await irRevisar(page).tap();
-  await estaNaTela(page, 'cliente', REVISAR);
-  await expect(enviar(page)).toBeVisible();
-  await expect(page.getByLabel('Data da entrega')).not.toHaveValue('');
-}
-// Tamanhos normais e, depois, a letra a 200%.
-async function conferir(page, onde) {
-  const moldura = () => expect(async () => expect(await problemasDaMoldura(page)).toEqual([]), onde).toPass({ timeout: 5000 });
-  await expect(() => conferirTamanhos(page, { semRolar: false }), onde).toPass({ timeout: 5000 });
-  await moldura();
-  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
-  await moldura();
-  const pequenos = await page.locator('button, a, input, select').evaluateAll((els) =>
-    els.map((el) => [el.getAttribute('aria-label') ?? el.innerText, el.getBoundingClientRect()]).filter(([, c]) => c.height && (c.height < 48 || c.width < 48 || c.left < 0 || c.right > 360)).map(([n]) => n)
-  );
-  expect([onde, pequenos]).toEqual([onde, []]);
-  await page.evaluate(() => (document.documentElement.style.fontSize = ''));
-}
+test.afterAll(() => loja?.fechar());
 
 test('29: três itens, um em Kg quebrado, um em caixa e um sem preço; o segundo pedido vai na mesma nota', async ({ page, context }) => {
   const ana = await novaPessoa('Ana');

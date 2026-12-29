@@ -23,14 +23,37 @@ async function criar(db, { clienteId, enderecoId, dataEntrega, agora }) {
   return rows[0]?.id;
 }
 
-async function registrarStatus(db, { notaId, antes = null, depois, feitoPor, agora }) {
-  await db.query('insert into nota_historico (nota_id, status_antes, status_depois, feito_por, feito_em) values ($1, $2, $3, $4, $5)', [
-    notaId,
-    antes,
-    depois,
-    feitoPor,
-    agora,
-  ]);
+// Quem espera aqui precisa ler de novo o que for conferir: a nota pode ter mudado durante a espera.
+async function travar(db, id) {
+  await db.query('select 1 from notas where id = $1 for update', [id]);
 }
 
-module.exports = { criar, registrarStatus, travarDoDia };
+async function cancelar(db, { id, motivo }) {
+  await db.query("update notas set status = 'cancelada', motivo_cancelamento = $2 where id = $1", [id, motivo]);
+}
+
+// `pedidoId` só no cancelamento de um pedido. `automatico` quando a mudança veio de outra ação da pessoa.
+async function registrarStatus(db, { notaId, pedidoId = null, antes = null, depois, motivo = null, automatico = false, feitoPor, agora }) {
+  await db.query(
+    `insert into nota_historico (nota_id, pedido_id, status_antes, status_depois, motivo, automatico, feito_por, feito_em)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [notaId, pedidoId, antes, depois, motivo, automatico, feitoPor, agora]
+  );
+}
+
+// As entregas ainda não feitas do dia mais próximo, também se já passou. Um endereço, uma linha.
+async function listarProximas(db, clienteId) {
+  const { rows } = await db.query(
+    `select r.data_entrega as data, e.descricao as endereco, r.status as situacao, r.total, r.pendencias::int as itens_sem_preco,
+            (select count(*)::int from pedidos p where p.nota_id = r.id and p.status = 'enviado') as pedidos
+     from notas_resumo r
+     join enderecos e on e.id = r.endereco_id
+     where r.cliente_id = $1 and r.status in ('aberta', 'confirmada', 'em_rota')
+       and r.data_entrega = (select min(data_entrega) from notas where cliente_id = $1 and status in ('aberta', 'confirmada', 'em_rota'))
+     order by r.numero`,
+    [clienteId]
+  );
+  return rows.map((row) => mapRow(row, { dinheiro: ['total'] }));
+}
+
+module.exports = { cancelar, criar, listarProximas, registrarStatus, travar, travarDoDia };

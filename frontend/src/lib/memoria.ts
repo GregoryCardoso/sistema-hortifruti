@@ -38,7 +38,8 @@ export function useQuantidadesErradas() {
       }),
     [mudar]
   );
-  return { erradas, marcarErrada };
+  const esquecerErradas = useCallback(() => mudar(SEM_ERRO), [mudar]);
+  return { erradas, marcarErrada, esquecerErradas };
 }
 export type QuantidadesErradas = ReturnType<typeof useQuantidadesErradas>;
 

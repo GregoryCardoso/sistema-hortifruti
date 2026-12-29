@@ -34,6 +34,7 @@ const OPCOES = {
 const PEDIDO: Pedido = {
   id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 152, situacao: 'aberta', quantosItens: 2, totalCentavos: 1125,
   itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [{ id: 'p0', criadoEm: '2026-12-27T17:00:00.000Z' }],
+  podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z',
   itens: [
     { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null },
     { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125 },
@@ -123,7 +124,7 @@ test('catálogo: quantidade errada mostra o que fazer, guarda a última certa e 
   for (const errado of ['2,5', '1.500', '0', '', 'dois', '-1']) {
     digitar(caixa, errado);
     fireEvent.blur(caixa);
-    expect(caixa).toHaveAccessibleDescription('Use um número inteiro, como 2.');
+    await waitFor(() => expect(caixa).toHaveAccessibleDescription('Use um número inteiro, como 2.'));
     expect(caixa).toHaveValue(errado);
     expect(salvo().valor.itens[0].quantidade).toBe(2);
     expect(fireEvent.click(screen.getByRole('link', { name: 'Revisar pedido (1 item)' }))).toBe(false);
@@ -137,7 +138,7 @@ test('catálogo: quantidade errada mostra o que fazer, guarda a última certa e 
   digitar(kg, '0,');
   expect(kg).not.toHaveAttribute('aria-invalid');
   fireEvent.blur(kg);
-  expect(kg).toHaveAccessibleDescription('Use um número maior que zero, com até 3 casas, como 2,5.');
+  await waitFor(() => expect(kg).toHaveAccessibleDescription('Use um número maior que zero, com até 3 casas, como 2,5.'));
 });
 
 test('quantidade errada continua errada com a busca, ao trocar de tela e em Revisar; "Revisar" mostra o campo', async () => {
@@ -465,10 +466,21 @@ test('sair: avisa que o rascunho some; se falhar, ele fica marcado até a sessã
   cleanup();
   guardar();
   api['GET /api/sessao'] = () => ok({ usuario: ANA });
-  api['DELETE /api/sessao'] = () => ok({ usuario: null });
+  // Como no servidor: depois da saída, a consulta que a tela ainda faz já não acha sessão.
+  let consultas = 0;
+  api['DELETE /api/sessao'] = () => {
+    api['GET /api/sessao'] = () => {
+      consultas += 1;
+      return ok({ usuario: null });
+    };
+    return ok({ usuario: null });
+  };
   abrir(<Conta />, '/conta/');
   fireEvent.click(await screen.findByRole('button', { name: 'Sair' }));
   await waitFor(() => expect(abrirDoZero).toHaveBeenCalledWith('/entrar/'));
+  expect(localStorage.length).toBe(0);
+  await waitFor(() => expect(consultas).toBeGreaterThan(0));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(localStorage.length).toBe(0);
 });
 

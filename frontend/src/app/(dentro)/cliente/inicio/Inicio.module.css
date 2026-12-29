@@ -1,0 +1,26 @@
+.tela,
+.secao {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  font-size: var(--letra-media);
+}
+
+.secao {
+  gap: var(--espaco-3);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.erro {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
+}

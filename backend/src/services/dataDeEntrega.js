@@ -23,4 +23,4 @@ function conferirData(dia, limite, agora) {
   }
 }
 
-module.exports = { conferirData, listarDatas };
+module.exports = { conferirData, listarDatas, pedirAte };

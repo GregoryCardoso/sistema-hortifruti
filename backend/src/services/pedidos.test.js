@@ -2,6 +2,7 @@
 const { randomUUID } = require('crypto');
 const { criarBanco } = require('../../tests/bancoTemporario');
 const { FUNCIONARIO, ligar } = require('../../tests/loginApoio');
+const { lerComo } = require('../config/transacao');
 
 // Domingo, 27/12/2026, 15:00 em São Paulo.
 const INICIO = Date.parse('2026-12-27T18:00:00Z');
@@ -119,6 +120,7 @@ describe('envio', () => {
     expect(pedido).toEqual({
       id: expect.any(String), criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: expect.any(Number), situacao: 'aberta',
       quantosItens: 3, totalCentavos: 16125, itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [],
+      podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z',
       itens: [
         { id: expect.any(String), produtoUnidadeId: vinculos['Rúcula Molho'], nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidade: 3, precoCentavos: null, subtotalCentavos: null },
         { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Caixa'], nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', aceitaFracao: false, quantidade: 2, precoCentavos: 7500, subtotalCentavos: 15000 },
@@ -344,7 +346,7 @@ describe('mesmo id', () => {
     await mudarNota('confirmada');
     for (const mudanca of [{}, { itens: [item('Tomate Caixa', 9.5, 1)], observacao: 'outra' }, { enderecoId: randomUUID() }, { enderecoId: enderecos['B Rua 1'] }, { id: dados.id.toUpperCase() }]) {
       const res = await enviar({ ...dados, ...mudanca });
-      expect([res.status, res.body.data]).toEqual([200, { pedido: { ...gravado, situacao: 'confirmada' }, repetido: true }]);
+      expect([res.status, res.body.data]).toEqual([200, { pedido: { ...gravado, situacao: 'confirmada', podeAlterar: false }, repetido: true }]);
     }
     expect((await contar()).pedidos).toBe(1);
   });
@@ -407,5 +409,287 @@ describe('quem vê', () => {
     await sql('update clientes set ativo = true');
     expect(erroDe(res)).toEqual([401, 'SEM_SESSAO', undefined]);
     expect(await contar()).toEqual(NADA);
+  });
+});
+
+const ver = async (id, quem = 'A') => (await pessoas[quem].chamar('get', `/pedidos/${id}`)).body.data.pedido;
+const alterar = (id, dados, quem = 'A') => pessoas[quem].chamar('put', `/pedidos/${id}`, dados);
+const cancelar = (id, quem = 'A') => pessoas[quem].chamar('post', `/pedidos/${id}/cancelar`);
+// O corpo que não muda nada, com as quantidades de `mudar`, pelo nome e unidade. `null` tira o item.
+const comoEsta = ({ versao, observacao, itens }, mudar = {}) => ({
+  versao, observacao: observacao ?? '',
+  itens: itens.map(({ id, nome, unidade, quantidade }) => ({ id, quantidade: mudar[`${nome} ${unidade}`] === undefined ? quantidade : mudar[`${nome} ${unidade}`] })).filter((i) => i.quantidade !== null),
+});
+const FECHADO = [409, 'PEDIDO_FECHADO', undefined, 'Este pedido não pode mais ser mudado.'];
+const NAO_ENCONTRADO = [404, 'PEDIDO_NAO_ENCONTRADO', undefined, 'Pedido não encontrado.'];
+const comMensagem = (res) => [...erroDe(res), mensagemDe(res)];
+const retrato = () =>
+  sql(`select n.status as nota, n.motivo_cancelamento, p.id, p.status, p.versao, p.observacao, i.id as item, i.qtd_pedida, i.qtd_entregue, i.preco_unitario,
+              (select count(*)::int from pedido_versoes) as versoes, (select count(*)::int from nota_historico) as historico
+       from notas n join pedidos p on p.nota_id = n.id left join pedido_itens i on i.pedido_id = p.id order by p.id, i.id`);
+
+describe('RN04: alterar', () => {
+  const TRES = () => [item('Tomate Kg', 2, 450), item('Tomate Caixa', 2, 7500), item('Rúcula Molho', 3)];
+
+  test('muda quantidade, tira item e muda a observação, com o preço e o nome da época, e guarda como estava', async () => {
+    const antes = await pedir({ itens: TRES(), observacao: 'antiga' });
+    await precificar('Tomate Kg', '9.00', { em: INICIO - 1 });
+    await sql("update produtos set nome = 'Tomatão' where nome = 'Tomate'");
+    relogio.agora = INICIO + 60_000;
+    const res = await alterar(antes.id, { ...comoEsta(antes, { 'Tomate Kg': 2.5, 'Rúcula Molho': null }), observacao: ' nova  aqui ' }, 'A2');
+    expect(res.status).toBe(200);
+    const { pedido } = res.body.data;
+    expect(pedido).toEqual({
+      ...antes, versao: 2, observacao: 'nova aqui', quantosItens: 2, itensSemPreco: 0, totalCentavos: 16125,
+      itens: antes.itens.filter((i) => i.nome !== 'Rúcula').map((i) => (i.unidade === 'Kg' ? { ...i, quantidade: 2.5, subtotalCentavos: 1125 } : i)),
+    });
+    expect(await ver(antes.id)).toEqual(pedido);
+    const [versao, ...outras] = await sql('select pedido_id, conteudo, alterado_por, alterado_em from pedido_versoes');
+    expect(outras).toEqual([]);
+    expect(versao).toEqual({ pedido_id: antes.id, conteudo: { observacao: 'antiga', itens: expect.any(Array) }, alterado_por: ids.A2, alterado_em: new Date(INICIO + 60_000) });
+    const guardado = ({ id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos }) => ({ id, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos });
+    expect(versao.conteudo.itens).toHaveLength(3);
+    expect(versao.conteudo.itens).toEqual(expect.arrayContaining(antes.itens.map(guardado)));
+    expect((await sql('select 1 from pedido_itens where qtd_pedida <> qtd_entregue')).length).toBe(0);
+    expect(await sql('select total from notas_resumo')).toEqual([{ total: '161.25' }]);
+    // A loja lê a própria versão; a outra, não.
+    const versoes = (quem) => lerComo(banco.pool, ids[quem], async (db) => (await db.query('select 1 from pedido_versoes')).rowCount);
+    expect([await versoes('A'), await versoes('B')]).toEqual([1, 0]);
+  });
+
+  test('sem mudança nenhuma não cria versão', async () => {
+    const pedido = await pedir({ itens: TRES(), observacao: 'x' });
+    const antes = await retrato();
+    const res = await alterar(pedido.id, { ...comoEsta(pedido), observacao: ' x ' });
+    expect([res.status, res.body.data.pedido]).toEqual([200, pedido]);
+    expect(await retrato()).toEqual(antes);
+  });
+
+  test('sem o campo, a observação fica; texto vazio apaga', async () => {
+    const pedido = await pedir({ observacao: 'fica' });
+    const { versao, itens } = comoEsta(pedido, { 'Tomate Caixa': 1 });
+    const mudado = (await alterar(pedido.id, { versao, itens })).body.data.pedido;
+    expect(mudado).toMatchObject({ versao: 2, observacao: 'fica' });
+    expect((await alterar(pedido.id, { ...comoEsta(mudado), observacao: '' })).body.data.pedido).toMatchObject({ versao: 3, observacao: null });
+  });
+
+  test('recusa o que está errado sem gravar nada', async () => {
+    const pedido = await pedir({ itens: TRES() });
+    const outro = await pedir();
+    const certo = comoEsta(pedido);
+    const antes = await retrato();
+    const [um] = certo.itens;
+    const casos = [
+      [{ ...certo, itens: [] }, 400, 'PEDIDO_VAZIO', 'itens'], [{ itens: certo.itens }, 400, 'CAMPO_OBRIGATORIO', 'versao'], [{ ...certo, versao: '1' }, 400, 'CAMPO_INVALIDO', 'versao'],
+      [{ ...certo, dataEntrega: AMANHA }, 400, 'CAMPO_DESCONHECIDO', undefined], [{ ...certo, clienteId: lojas.B }, 400, 'CAMPO_DESCONHECIDO', undefined],
+      [{ ...certo, itens: [{ ...um, precoCentavos: 1 }] }, 400, 'CAMPO_DESCONHECIDO', 'itens'], [{ ...certo, itens: [{ ...um, id: 'x' }] }, 400, 'CAMPO_INVALIDO', 'itens'],
+      [{ ...certo, itens: [um, { ...um, id: um.id.toUpperCase() }] }, 400, 'CAMPO_INVALIDO', 'itens'],
+      [{ ...certo, itens: [um, { id: outro.itens[0].id, quantidade: 1 }] }, 400, 'CAMPO_INVALIDO', 'itens'], [{ ...certo, itens: [{ id: randomUUID(), quantidade: 1 }] }, 400, 'CAMPO_INVALIDO', 'itens'],
+      ...[0, -1, 1.2345, '2', null].map((quantidade) => [{ ...certo, itens: [{ ...um, quantidade }] }, 400, 'CAMPO_INVALIDO', 'itens']),
+      [{ ...certo, observacao: 'a'.repeat(201) }, 400, 'TEXTO_LONGO', 'observacao'], [{ ...certo, versao: 2 }, 409, 'PEDIDO_MUDOU', undefined],
+      [comoEsta(pedido, { 'Tomate Caixa': 2.5 }), 400, 'QUANTIDADE_INTEIRA', 'itens'],
+    ];
+    for (const [dados, ...esperado] of casos) expect([dados, ...erroDe(await alterar(pedido.id, dados))]).toEqual([dados, ...esperado]);
+    expect(mensagemDe(await alterar(pedido.id, { ...certo, itens: [] }))).toBe('Para tirar tudo, cancele o pedido.');
+    expect(mensagemDe(await alterar(pedido.id, { ...certo, versao: 2 }))).toBe('Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.');
+    expect(await retrato()).toEqual(antes);
+  });
+
+  test('quantidade quebrada que já estava gravada fora de Kg é aceita; mudar para outra quebrada, não', async () => {
+    const { id } = await pedir({ itens: TRES() });
+    await sql("update pedido_itens set qtd_pedida = 2.5, qtd_entregue = 2.5 where unidade = 'Caixa'");
+    const res = await alterar(id, comoEsta(await ver(id), { 'Tomate Kg': 1 }));
+    expect(res.status).toBe(200);
+    expect(erroDe(await alterar(id, comoEsta(res.body.data.pedido, { 'Tomate Caixa': 3.5 })))).toEqual([400, 'QUANTIDADE_INTEIRA', 'itens']);
+  });
+
+  test('produto indisponível pode ficar, diminuir ou sair, mas não aumentar', async () => {
+    const antes = await pedir({ itens: TRES() });
+    await sql("update produtos set disponivel = false where nome = 'Tomate'");
+    expect(comMensagem(await alterar(antes.id, comoEsta(antes, { 'Tomate Caixa': 3, 'Rúcula Molho': 9 })))).toEqual([
+      409, 'PRODUTO_INDISPONIVEL', 'itens', 'Tomate não está disponível agora. Não dá para aumentar a quantidade.',
+    ]);
+    const res = await alterar(antes.id, comoEsta(antes, { 'Tomate Caixa': 1, 'Tomate Kg': null, 'Rúcula Molho': 9 }));
+    expect([res.status, res.body.data.pedido.itens.map((i) => i.quantidade)]).toEqual([200, [9, 1]]);
+  });
+
+  test('duas com a mesma versão ao mesmo tempo: uma salva, a outra recebe PEDIDO_MUDOU', async () => {
+    const antes = await pedir({ itens: TRES() });
+    const res = await Promise.all([alterar(antes.id, comoEsta(antes, { 'Tomate Caixa': 5 })), alterar(antes.id, comoEsta(antes, { 'Tomate Caixa': 6 }), 'A2')]);
+    expect(res.map((r) => r.body.error?.code ?? 'ok').sort()).toEqual(['PEDIDO_MUDOU', 'ok']);
+    const salvo = res.find((r) => r.status === 200).body.data.pedido;
+    expect(await ver(antes.id)).toEqual(salvo);
+    expect(await sql('select count(*)::int as n from pedido_versoes')).toEqual([{ n: 1 }]);
+  });
+});
+
+describe('RN04 e seção 4: cancelar', () => {
+  test('um de dois mantém a nota; o último cancela a nota, com motivo automático; repetir não grava de novo', async () => {
+    const [um, dois] = [await pedir(), await pedir({ itens: [item('Alface Molho', 1, 300)] })];
+    const linhas = () => sql('select pedido_id, status_antes, status_depois, motivo, automatico, feito_por from nota_historico where status_antes is not null order by automatico, feito_em');
+    const doPedido = (pedido, quem) => ({ pedido_id: pedido.id, status_antes: 'aberta', status_depois: 'aberta', motivo: null, automatico: false, feito_por: ids[quem] });
+    const res = await cancelar(um.id, 'A2');
+    expect([res.status, res.body.data.pedido]).toEqual([200, { ...um, outrosPedidos: res.body.data.pedido.outrosPedidos, situacao: 'cancelado', podeAlterar: false }]);
+    expect(await sql('select status, total from notas_resumo')).toEqual([{ status: 'aberta', total: '3.00' }]);
+    expect(await linhas()).toEqual([doPedido(um, 'A2')]);
+
+    relogio.agora += 1000;
+    expect((await cancelar(dois.id)).body.data.pedido.situacao).toBe('cancelado');
+    const motivo = 'Todos os pedidos foram cancelados.';
+    expect(await sql('select status, motivo_cancelamento, total from notas_resumo')).toEqual([{ status: 'cancelada', motivo_cancelamento: motivo, total: '0' }]);
+    const todas = [doPedido(um, 'A2'), doPedido(dois, 'A'), { pedido_id: null, status_antes: 'aberta', status_depois: 'cancelada', motivo, automatico: true, feito_por: ids.A }];
+    expect(await linhas()).toEqual(todas);
+
+    // Repetir, mesmo depois do horário.
+    relogio.agora += 864e5;
+    const denovo = await cancelar(dois.id);
+    expect([denovo.status, denovo.body.data.pedido.situacao]).toEqual([200, 'cancelado']);
+    expect(await linhas()).toEqual(todas);
+    relogio.agora = INICIO;
+    expect((await pedir()).notaNumero).not.toBe(um.notaNumero);
+    expect((await sql('select count(*)::int as n from pedido_itens'))[0].n).toBe(3);
+  });
+
+  test('os dois últimos ao mesmo tempo, e o mesmo dez vezes: uma linha automática só', async () => {
+    for (let vez = 0; vez < 5; vez += 1) {
+      await sql('truncate notas cascade');
+      const [um, dois] = [await pedir(), await pedir()];
+      const res = await Promise.all(Array.from({ length: 10 }, (_, i) => cancelar(i % 2 ? um.id : dois.id, i % 3 ? 'A' : 'A2')));
+      expect(res.map((r) => r.status)).toEqual(Array(10).fill(200));
+      expect(await sql('select status from notas')).toEqual([{ status: 'cancelada' }]);
+      expect(await sql('select automatico, count(*)::int as n from nota_historico where status_antes is not null group by 1 order by 1')).toEqual([{ automatico: false, n: 2 }, { automatico: true, n: 1 }]);
+    }
+  });
+
+  test('cancelar o último e enviar outro ao mesmo tempo: o novo fica sempre em nota aberta', async () => {
+    for (let vez = 0; vez < 15; vez += 1) {
+      await sql('truncate notas cascade');
+      const { id } = await pedir();
+      const envios = [() => cancelar(id), () => enviar(corpo())];
+      const res = await Promise.all((vez % 2 ? envios : envios.reverse()).map((fn) => fn()));
+      expect(res.map((r) => r.status).sort()).toEqual([200, 201]);
+      const novo = res.find((r) => r.status === 201).body.data.pedido;
+      expect((await ver(novo.id)).situacao).toBe('aberta');
+      expect(await sql("select count(*)::int as n from notas where status = 'aberta'")).toEqual([{ n: 1 }]);
+    }
+  });
+
+  // Sem depender de sorte: os dois esperam a nota, em cada ordem de chegada.
+  test.each([['cancelar', 'cancelada', 2], ['enviar', 'aberta', 1]])('com os dois na fila da nota e "%s" primeiro', async (primeiro, daAntiga, quantasNotas) => {
+    const { id, notaNumero } = await pedir();
+    const acoes = { cancelar: () => cancelar(id).then((r) => r), enviar: () => enviar(corpo()).then((r) => r) };
+    const segundo = primeiro === 'cancelar' ? 'enviar' : 'cancelar';
+    const db = await banco.pool.connect();
+    let espera;
+    try {
+      await db.query('begin');
+      await db.query('select 1 from notas for update');
+      const chegou = [acoes[primeiro]()];
+      await esperarFila(1);
+      chegou.push(acoes[segundo]());
+      await esperarFila(2);
+      await db.query('commit');
+      espera = await Promise.all(chegou);
+    } finally {
+      db.release(true);
+    }
+    expect(espera.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(await sql('select status from notas where numero = $1', [notaNumero])).toEqual([{ status: daAntiga }]);
+    expect((await sql('select 1 from notas')).length).toBe(quantasNotas);
+    const novo = espera.find((r) => r.status === 201).body.data.pedido;
+    expect((await ver(novo.id)).situacao).toBe('aberta');
+  });
+});
+
+describe('RN04: quando e quem', () => {
+  const mexer = async (pedido, quem) => [comMensagem(await alterar(pedido.id, comoEsta(pedido, { 'Tomate Caixa': 1 }), quem)), comMensagem(await cancelar(pedido.id, quem))];
+
+  test('até o segundo anterior ao limite da data da nota, mesmo com o limite mudado', async () => {
+    const pedido = await pedir();
+    const antes = await retrato();
+    relogio.agora = Date.parse('2026-12-27T18:00:00-03:00');
+    expect(await mexer(pedido)).toEqual([FECHADO, FECHADO]);
+    expect(await ver(pedido.id)).toMatchObject({ situacao: 'aberta', podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z' });
+    expect(await retrato()).toEqual(antes);
+    await sql('update configuracoes set limite_dias_antes = 0');
+    expect(await ver(pedido.id)).toMatchObject({ podeAlterar: true, alterarAte: '2026-12-28T21:00:00.000Z' });
+    await sql('update configuracoes set limite_dias_antes = 1');
+    relogio.agora = Date.parse('2026-12-27T17:59:59.999-03:00');
+    expect((await alterar(pedido.id, comoEsta(pedido, { 'Tomate Caixa': 1 }))).status).toBe(200);
+    // Quem chegou antes e esperou a vez não perde o horário.
+    const res = await comFila('select 1 from notas for update', () => Promise.all([cancelar(pedido.id)])).finally(() => (relogio.agora = INICIO));
+    expect(res[0].status).toBe(200);
+  });
+
+  test.each(['confirmada', 'em_rota', 'entregue', 'cancelada'])('nota %s: não muda mais, também se virar durante a espera', async (status) => {
+    const pedido = await pedir();
+    await mudarNota(status);
+    const antes = await retrato();
+    expect(await mexer(pedido)).toEqual([FECHADO, FECHADO]);
+    expect(await ver(pedido.id)).toMatchObject({ podeAlterar: false });
+    expect(await retrato()).toEqual(antes);
+    await sql("update notas set status = 'aberta', motivo_cancelamento = null, entregue_por = null, entregue_em = null");
+    const muda = { cancelada: ", motivo_cancelamento = 'x'", entregue: `, entregue_por = '${adminId}', entregue_em = now()` }[status] ?? '';
+    const res = await comFila('select 1 from notas for update', () => Promise.all([alterar(pedido.id, comoEsta(pedido, { 'Tomate Caixa': 1 })), cancelar(pedido.id)]), `update notas set status = '${status}'${muda}`);
+    expect(res.map(comMensagem)).toEqual([FECHADO, FECHADO]);
+    expect(await retrato()).toEqual(antes);
+  });
+
+  test('pedido cancelado não é alterado', async () => {
+    const [pedido] = [await pedir(), await pedir()];
+    await cancelar(pedido.id);
+    expect(comMensagem(await alterar(pedido.id, comoEsta(pedido, { 'Tomate Caixa': 1 })))).toEqual(FECHADO);
+  });
+
+  test('outra loja não encontra, a equipe não entra, e sem Origin não grava', async () => {
+    const pedido = await pedir();
+    const antes = await retrato();
+    expect(await mexer(pedido, 'B')).toEqual([NAO_ENCONTRADO, NAO_ENCONTRADO]);
+    for (const id of ['x', randomUUID()]) expect(await mexer({ ...pedido, id })).toEqual([NAO_ENCONTRADO, NAO_ENCONTRADO]);
+    for (const quem of ['admin', 'funcionario']) expect((await mexer(pedido, quem)).map(([, code]) => code)).toEqual(['SEM_PERMISSAO', 'SEM_PERMISSAO']);
+    for (const [metodo, caminho, dados] of [['put', '', comoEsta(pedido, { 'Tomate Caixa': 1 })], ['post', '/cancelar']]) {
+      expect(erroDe(await pessoas.A.chamar(metodo, `/pedidos/${pedido.id}${caminho}`, dados, { Origin: '' }))[1]).toBe('ORIGEM_RECUSADA');
+    }
+    expect(erroDe(await pessoas.A.chamar('post', `/pedidos/${pedido.id}/cancelar`, { motivo: 'x' }))).toEqual([400, 'CAMPO_DESCONHECIDO', undefined]);
+    expect(await retrato()).toEqual(antes);
+  });
+
+  test('cliente desativado durante a espera: 401 e nada muda; endereço desativado ainda deixa mudar', async () => {
+    const pedido = await pedir();
+    const antes = await retrato();
+    const res = await comFila('select 1 from clientes for update', () => Promise.all([alterar(pedido.id, comoEsta(pedido, { 'Tomate Caixa': 1 })), cancelar(pedido.id)]), 'update clientes set ativo = false');
+    await sql('update clientes set ativo = true');
+    expect(res.map((r) => erroDe(r)[1])).toEqual(['SEM_SESSAO', 'SEM_SESSAO']);
+    expect(await retrato()).toEqual(antes);
+    await sql('update enderecos set ativo = false');
+    expect((await mexer(pedido)).map(([status]) => status)).toEqual([200, 200]);
+  });
+});
+
+describe('início', () => {
+  const inicio = async (quem = 'A') => (await pessoas[quem].chamar('get', '/inicio')).body.data;
+
+  test('as notas ativas do dia mais próximo, inclusive atrasado, só do próprio cliente', async () => {
+    expect(await inicio()).toEqual({ proximasEntregas: [] });
+    await pedir({ enderecoId: enderecos['B Rua 1'] }, 'B');
+    await pedir({ dataEntrega: '2026-12-30' });
+    const rua1 = await pedir({ itens: [item('Tomate Kg', 2.5, 450), item('Rúcula Molho', 1)] });
+    const cancelado = await pedir();
+    await pedir();
+    await cancelar(cancelado.id);
+    await pedir({ enderecoId: enderecos['A Rua 2'] });
+    const deRua1 = { data: AMANHA, endereco: 'Rua 1', situacao: 'aberta', pedidos: 2, totalCentavos: 16125, itensSemPreco: 1 };
+    const deRua2 = { data: AMANHA, endereco: 'Rua 2', situacao: 'aberta', pedidos: 1, totalCentavos: 15000, itensSemPreco: 0 };
+    expect(await inicio()).toEqual({ proximasEntregas: [deRua1, deRua2] });
+    expect(await inicio('A2')).toEqual({ proximasEntregas: [deRua1, deRua2] });
+    expect((await inicio('B')).proximasEntregas).toHaveLength(1);
+
+    await sql("update notas set status = 'em_rota' where numero = $1", [rua1.notaNumero]);
+    relogio.agora += 10 * 864e5;
+    expect((await inicio()).proximasEntregas[0]).toEqual({ ...deRua1, situacao: 'em_rota' });
+    await sql("update notas set status = 'entregue', entregue_por = $1, entregue_em = now() where data_entrega = $2", [adminId, AMANHA]);
+    expect((await inicio()).proximasEntregas.map((e) => e.data)).toEqual(['2026-12-30']);
+    await mudarNota('cancelada');
+    expect(await inicio()).toEqual({ proximasEntregas: [] });
   });
 });

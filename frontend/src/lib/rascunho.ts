@@ -139,5 +139,15 @@ export function useRascunho(usuarioId: string) {
     [mudar]
   );
 
-  return { ...data, definirQuantidade, definirEntrega, marcarTentativa, recusar, concluir };
+  // "Repetir último pedido". `trocarId` é o rascunho que a pessoa viu e aceitou trocar, ou `null` se não havia nenhum.
+  // Se outra aba montou outro nesse meio-tempo, ele fica, e a resposta é `false`: a pessoa ainda não decidiu sobre ele.
+  const repetir = useCallback(
+    ({ enderecoId, itens }: Pick<Rascunho, 'enderecoId' | 'itens'>, trocarId: string | null): boolean => {
+      const novo = { ...novoRascunho(), enderecoId, itens };
+      return mudar((atual) => (atual && atual.id !== trocarId ? atual : novo)) === novo;
+    },
+    [mudar]
+  );
+
+  return { ...data, repetir, definirQuantidade, definirEntrega, marcarTentativa, recusar, concluir };
 }

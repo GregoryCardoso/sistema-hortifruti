@@ -1,7 +1,7 @@
 'use client';
 
 import { Minus, Plus } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ErroDoCampo } from '@/components/ui/CampoBase';
 import { erroDaQuantidade, lerQuantidade, mostrarQuantidade, quantidadeErrada, somarQuantidade } from '@/lib/quantidade';
 import styles from './Quantidade.module.css';
@@ -24,9 +24,9 @@ type Props = {
   valor?: number;
   // `null` tira do pedido.
   onMudar: (quantidade: number | null) => void;
-  // O texto errado que ficou de antes, e o aviso de que ele mudou. Quem chama guarda, porque este campo sai da tela.
+  // O texto errado que ficou de antes, e o aviso de que ele mudou. Quem chama guarda, se este campo pode sair da tela.
   errado?: string;
-  onErrado: (texto: string | null) => void;
+  onErrado?: (texto: string | null) => void;
 };
 
 // Botões − e + com o campo no meio. Enquanto o texto está errado, quem chama continua com a última quantidade certa.
@@ -41,9 +41,14 @@ export default function Quantidade({ nome, aceitaFracao, valor, onMudar, errado,
   // Só reclama depois de sair do campo: "0," é o começo de "0,5".
   const mostrarErro = errada && (saiu || digitado === null);
 
+  // O aviso empurra o que vem abaixo. Se surgisse no meio do toque em "Salvar" ou "Tirar", o botão sairia de baixo do dedo e o toque se perderia.
+  const reclamar = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(reclamar.current), []);
+
   function digitar(novo: string) {
+    clearTimeout(reclamar.current);
     setDigitado(novo);
-    onErrado(quantidadeErrada(novo, aceitaFracao, valor) ? novo : null);
+    onErrado?.(quantidadeErrada(novo, aceitaFracao, valor) ? novo : null);
     const quantidade = lerQuantidade(novo, aceitaFracao);
     if (quantidade !== null) {
       setSaiu(false);
@@ -52,9 +57,10 @@ export default function Quantidade({ nome, aceitaFracao, valor, onMudar, errado,
   }
 
   function somar(passo: 1 | -1) {
+    clearTimeout(reclamar.current);
     setDigitado(null);
     setSaiu(false);
-    onErrado(null);
+    onErrado?.(null);
     const atual = vazio ? 0 : (valor ?? 0);
     if (passo === 1 || valor !== undefined) onMudar(somarQuantidade(atual, passo));
   }
@@ -78,7 +84,7 @@ export default function Quantidade({ nome, aceitaFracao, valor, onMudar, errado,
           value={texto}
           onChange={(event) => digitar(event.target.value)}
           onBlur={() => {
-            if (errada) setSaiu(true);
+            if (errada) reclamar.current = setTimeout(() => setSaiu(true));
             else setDigitado(null);
           }}
         />

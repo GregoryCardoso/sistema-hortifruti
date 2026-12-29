@@ -1,17 +1,23 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useId } from 'react';
 import Cartao, { Cartoes } from '@/components/Cartao';
-import Consulta, { NaoEncontrado } from '@/components/Consulta';
-import { diaDaSemana, diaEHora } from '@/lib/datas';
+import Confirmacao from '@/components/Confirmacao';
+import Consulta from '@/components/Consulta';
+import botao from '@/components/ui/Button.module.css';
+import { diaDaSemana, diaDaSemanaEHora, diaEHora } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
-import { NOME_DA_SITUACAO, textosDoTotal, usePedido } from '@/lib/pedidos';
+import { useGravacao } from '@/lib/envio';
+import { consultaDoPedido, MUDA_COM_PEDIDO, NOME_DA_SITUACAO, textosDoTotal, usePedido } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { PEDIDOS, verPedido } from '@/lib/telas';
-import { ApiRequestError } from '@/services/api';
+import { PEDIDOS, telaDeAlterar, verPedido } from '@/lib/telas';
+import { cancelarPedido } from '@/services/api';
 import type { ItemDoPedido, Pedido } from '@/types/api';
 import styles from '../Pedidos.module.css';
+import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
 
 function Item({ item: { nome, unidade, conteudo, quantidade, precoCentavos, subtotalCentavos } }: { item: ItemDoPedido }) {
   const deQue = conteudo ? `${unidade} (${conteudo})` : unidade;
@@ -22,6 +28,36 @@ function Item({ item: { nome, unidade, conteudo, quantidade, precoCentavos, subt
       <span>{`${deQue}: ${conta}`}</span>
       <span>{subtotalCentavos === null ? 'Preço a confirmar' : reais(subtotalCentavos)}</span>
     </li>
+  );
+}
+
+// Cancelado, volta para a lista, onde ele aparece com a situação nova.
+function Mudar({ id, alterarAte }: Pick<Pedido, 'id' | 'alterarAte'>) {
+  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PEDIDOS, muda: MUDA_COM_PEDIDO });
+  const client = useQueryClient();
+  // O prazo acabou com a tela aberta. Só ao fechar a pergunta: antes, a mensagem sumiria junto com ela.
+  const conferir = () => {
+    if (erro?.code === 'PEDIDO_FECHADO') void client.invalidateQueries({ queryKey: consultaDoPedido(id).queryKey });
+  };
+  const cancelar = () => gravar({ acao: () => cancelarPedido(id), aviso: 'Pedido cancelado.', sujeito: 'O pedido', feito: 'cancelado' });
+  return (
+    <div className={styles.secao}>
+      <p>{`Você pode mudar até ${diaDaSemanaEHora(alterarAte)}.`}</p>
+      <Link href={telaDeAlterar(id)} prefetch={false} className={`${botao.button} ${botao.secundaria}`}>
+        Alterar pedido
+      </Link>
+      <Confirmacao
+        gatilho="Cancelar pedido"
+        pergunta="Cancelar este pedido?"
+        explicacao="Os outros pedidos desta entrega continuam."
+        acao="Sim, cancelar"
+        enviando={enviando}
+        erro={erro?.message}
+        onAbrir={limparErro}
+        onFechar={conferir}
+        onConfirmar={cancelar}
+      />
+    </div>
   );
 }
 
@@ -66,15 +102,14 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
           </Cartoes>
         </section>
       )}
+      {pedido.podeAlterar && <Mudar id={pedido.id} alterarAte={pedido.alterarAte} />}
     </div>
   );
 }
 
-const naoEncontrado = <NaoEncontrado texto="Pedido não encontrado." caminho={PEDIDOS} acao="Ver pedidos" />;
-
 function Aberto({ id }: { id: string }) {
   const consulta = usePedido(id);
-  if (consulta.error instanceof ApiRequestError && consulta.error.code === 'PEDIDO_NAO_ENCONTRADO') return naoEncontrado;
+  if (pedidoSumiu(consulta.error)) return <PedidoNaoEncontrado />;
   return (
     <Consulta consulta={consulta} textoAntiga="Não foi possível atualizar. O pedido pode ter mudado.">
       {(pedido) => <TelaDoPedido pedido={pedido} />}
@@ -84,5 +119,5 @@ function Aberto({ id }: { id: string }) {
 
 export default function VerPedido() {
   const id = useSearchParams().get('id');
-  return id ? <Aberto key={id} id={id} /> : naoEncontrado;
+  return id ? <Aberto key={id} id={id} /> : <PedidoNaoEncontrado />;
 }

@@ -1,6 +1,6 @@
 import type {
-  ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, Endereco,
-  LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, Produto, ProdutoDoCatalogo, Sessao, Unidade, Usuario,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, Cliente, ClienteDaLista, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, Endereco,
+  LinkGerado, OpcoesDeEntrega, Pedido, PedidoDaLista, Pessoa, Produto, ProdutoDoCatalogo, ProximaEntrega, Sessao, Unidade, Usuario,
 } from '@/types/api';
 
 const BASE = '/api';
@@ -195,8 +195,22 @@ export async function listarPedidos(signal?: AbortSignal): Promise<PedidoDaLista
   return (await request<{ pedidos: PedidoDaLista[] }>('/pedidos', { signal })).pedidos;
 }
 
+const doPedido = (id: string) => `/pedidos/${encodeURIComponent(id)}`;
+
 export async function buscarPedido(id: string, signal?: AbortSignal): Promise<Pedido> {
-  return (await request<{ pedido: Pedido }>(`/pedidos/${encodeURIComponent(id)}`, { signal })).pedido;
+  return (await request<{ pedido: Pedido }>(doPedido(id), { signal })).pedido;
+}
+
+export async function alterarPedido(id: string, dados: AlteracaoDoPedido): Promise<Pedido> {
+  return (await request<{ pedido: Pedido }>(doPedido(id), { method: 'PUT', body: dados })).pedido;
+}
+
+export async function cancelarPedido(id: string): Promise<Pedido> {
+  return (await request<{ pedido: Pedido }>(`${doPedido(id)}/cancelar`, { method: 'POST' })).pedido;
+}
+
+export async function verProximasEntregas(signal?: AbortSignal): Promise<ProximaEntrega[]> {
+  return (await request<{ proximasEntregas: ProximaEntrega[] }>('/inicio', { signal })).proximasEntregas;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

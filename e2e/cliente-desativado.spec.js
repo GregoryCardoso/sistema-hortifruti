@@ -105,7 +105,7 @@ test('desativado sem internet: ainda abre o menu vazio, e a primeira resposta do
   await page.reload();
   await estaDentro(page, iris);
   await expect(faixa(page)).toContainText(TEXTOS.semInternet);
-  await expect(page.getByRole('main')).toHaveText('Em construçãoEsta tela ainda não está pronta.');
+  await expect(page.getByRole('main')).toHaveText('Próxima entregaSem conexão com o sistema. Confira sua internet.Tentar de novo');
 
   // Reconectado, o app consulta sozinho.
   await context.setOffline(false);

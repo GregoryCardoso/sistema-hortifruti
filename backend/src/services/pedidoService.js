@@ -9,19 +9,39 @@ const configuracaoModel = require('../models/configuracaoModel');
 const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
-const { conferirData, listarDatas } = require('./dataDeEntrega');
+const { conferirData, listarDatas, pedirAte } = require('./dataDeEntrega');
 const { conferirQuantidades } = require('./quantidade');
 
 const REPETIDO = '23505';
 const MAXIMO_DE_ITENS = 300;
+const TODOS_CANCELADOS = 'Todos os pedidos foram cancelados.';
 
 const naoEncontrado = () => new NotFoundError('PEDIDO_NAO_ENCONTRADO', 'Pedido não encontrado.');
+// O cliente foi desativado depois de a sessão ser conferida (RN52).
+const semSessao = () => new AppError(401, 'SEM_SESSAO', 'Entre de novo para continuar.');
 const invalido = (field) => new ValidationError('CAMPO_INVALIDO', 'Os dados enviados estão com erro.', { field });
+
+function indisponivel(nomes, oQueFazer) {
+  const estao = nomes.length === 1 ? 'não está disponível' : 'não estão disponíveis';
+  return new ConflictError('PRODUTO_INDISPONIVEL', `${juntarNomes(nomes)} ${estao} agora. ${oQueFazer}`, { field: 'itens' });
+}
 
 // `cancelado` se o pedido ou a nota foi cancelada. Senão, vale o status da nota.
 function paraTela({ status, notaStatus, itens, ...pedido }) {
   const situacao = status === 'cancelado' || notaStatus === 'cancelada' ? 'cancelado' : notaStatus;
   return { ...pedido, situacao, ...(itens && { itens: itens.sort((a, b) => porNome(a, b) || porNome({ nome: a.unidade }, { nome: b.unidade })) }) };
+}
+
+// RN04: enquanto a nota está `aberta` e antes do horário limite do dia dela.
+const podeAlterar = ({ status, notaStatus, dataEntrega }, limite, agora) =>
+  status === 'enviado' && notaStatus === 'aberta' && agora < pedirAte(dataEntrega, limite);
+
+// Um pedido aberto, com até quando a pessoa pode mudar. Usar dentro da transação.
+async function abrir(db, { id, clienteId, agora }) {
+  const pedido = await pedidoModel.buscar(db, { id, clienteId });
+  if (!pedido) return null;
+  const limite = await configuracaoModel.buscar(db);
+  return { ...paraTela(pedido), podeAlterar: podeAlterar(pedido, limite, agora), alterarAte: pedirAte(pedido.dataEntrega, limite) };
 }
 
 function limparItens(itens) {
@@ -62,10 +82,7 @@ async function montarItens(db, { itens, clienteId, agora }) {
   conferirQuantidades(prontos);
   const produtos = (lista) => [...new Set(lista.map((item) => item.nome))];
   const faltando = produtos(prontos.filter((item) => !item.disponivel));
-  if (faltando.length > 0) {
-    const estao = faltando.length === 1 ? 'não está disponível' : 'não estão disponíveis';
-    throw new ConflictError('PRODUTO_INDISPONIVEL', `${juntarNomes(faltando)} ${estao} agora. Tire do pedido para enviar.`, { field: 'itens' });
-  }
+  if (faltando.length > 0) throw indisponivel(faltando, 'Tire do pedido para enviar.');
   const mudaram = produtos(prontos.filter((item) => item.precoVisto !== item.precoCentavos));
   if (mudaram.length > 0) {
     throw new ConflictError('PRECO_MUDOU', `O preço mudou: ${juntarNomes(mudaram)}. Confira o valor e envie de novo.`, { field: 'itens' });
@@ -105,11 +122,10 @@ async function gravar(db, { usuarioId, clienteId, agora, dados }) {
   // Antes de qualquer outra conferência: o envio repetido devolve o que está gravado, mesmo que hoje fosse recusado.
   const autor = await pedidoModel.buscarAutor(db, id);
   if (autor && autor !== usuarioId) throw new ConflictError('ID_JA_USADO', 'Não foi possível enviar. Tente de novo.');
-  if (autor) return { pedido: paraTela(await pedidoModel.buscar(db, { id, clienteId })), repetido: true };
+  if (autor) return { pedido: await abrir(db, { id, clienteId, agora }), repetido: true };
 
   if (!endereco) throw new NotFoundError('ENDERECO_NAO_ENCONTRADO', 'Endereço não encontrado.', { field: 'enderecoId' });
-  // Desativado depois de a sessão ser conferida.
-  if (!endereco.clienteAtivo) throw new AppError(401, 'SEM_SESSAO', 'Entre de novo para continuar.');
+  if (!endereco.clienteAtivo) throw semSessao();
   if (!endereco.ativo) {
     throw new ConflictError('ENDERECO_INATIVO', 'Este endereço não está mais disponível. Escolha outro.', { field: 'enderecoId' });
   }
@@ -119,7 +135,7 @@ async function gravar(db, { usuarioId, clienteId, agora, dados }) {
   const notaId = await acharOuCriarNota(db, { clienteId, enderecoId, dataEntrega, usuarioId, agora });
   await pedidoModel.criar(db, { id, notaId, observacao, criadoPor: usuarioId, agora });
   await pedidoModel.criarItens(db, id, prontos);
-  return { pedido: paraTela(await pedidoModel.buscar(db, { id, clienteId })), repetido: false };
+  return { pedido: await abrir(db, { id, clienteId, agora }), repetido: false };
 }
 
 // `usuarioId` e `clienteId` vêm da sessão, nunca do corpo. Devolve { pedido, repetido }.
@@ -137,14 +153,108 @@ async function criar({ pool, now }, { usuarioId, clienteId }, corpo) {
   }
 }
 
+// Trava a nota e depois o pedido, e só então lê: quem esperou decide pelo que vale agora.
+// Não trava o endereço: quem envia um pedido o trava antes da nota, e os dois se encontram na trava da nota.
+async function travarParaMudar(db, { id, clienteId }) {
+  const nota = await pedidoModel.buscarNota(db, { id, clienteId });
+  if (!nota) throw naoEncontrado();
+  if (!nota.clienteAtivo) throw semSessao();
+  await notaModel.travar(db, nota.notaId);
+  await pedidoModel.travar(db, id);
+  return { notaId: nota.notaId, pedido: await pedidoModel.buscar(db, { id, clienteId }) };
+}
+
+async function conferirSePodeAlterar(db, pedido, agora) {
+  if (podeAlterar(pedido, await configuracaoModel.buscar(db), agora)) return;
+  throw new ConflictError('PEDIDO_FECHADO', 'Este pedido não pode mais ser mudado.');
+}
+
+function limparAlteracao({ versao, observacao, itens }) {
+  if (itens.length === 0) throw new ValidationError('PEDIDO_VAZIO', 'Para tirar tudo, cancele o pedido.', { field: 'itens' });
+  if (!itens.every((item) => ehUuid(item.id))) throw invalido('itens');
+  const quantidades = new Map(itens.map(({ id, quantidade }) => [id.toLowerCase(), quantidade]));
+  if (quantidades.size < itens.length) throw invalido('itens');
+  // Sem o campo, a observação fica como está. Texto vazio apaga.
+  const texto = observacao === undefined ? undefined : limparTexto(observacao, { field: 'observacao', maximo: 200, opcional: true });
+  return { versao, observacao: texto, quantidades };
+}
+
+// Só o que mudou é conferido. Produto indisponível pode ficar como está ou diminuir, mas não aumentar.
+async function conferirMudancas(db, mudados, { clienteId, agora }) {
+  conferirQuantidades(mudados);
+  const aumentados = mudados.filter((item) => item.quantidade > item.antes && item.produtoUnidadeId);
+  if (aumentados.length === 0) return;
+  const unidades = await catalogoModel.buscarUnidades(db, { ids: aumentados.map((item) => item.produtoUnidadeId), clienteId, agora });
+  const disponiveis = new Set(unidades.filter((u) => u.disponivel).map((u) => u.produtoUnidadeId));
+  const faltando = [...new Set(aumentados.filter((item) => !disponiveis.has(item.produtoUnidadeId)).map((item) => item.nome))];
+  if (faltando.length > 0) throw indisponivel(faltando, 'Não dá para aumentar a quantidade.');
+}
+
+// RN04: muda quantidade, tira item e muda a observação. Preço e nome continuam os de quando foi pedido (RN12, RN53).
+async function alterar({ pool, now }, { usuarioId, clienteId }, id, corpo) {
+  if (!ehUuid(id)) throw naoEncontrado();
+  const agora = now();
+  const { versao, quantidades, ...limpo } = limparAlteracao(corpo);
+  return escrever(pool, async (db) => {
+    const { pedido } = await travarParaMudar(db, { id, clienteId });
+    await conferirSePodeAlterar(db, pedido, agora);
+    if (pedido.versao !== versao) {
+      throw new ConflictError('PEDIDO_MUDOU', 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.');
+    }
+    const observacao = limpo.observacao === undefined ? pedido.observacao : limpo.observacao;
+    const ficam = pedido.itens
+      .filter((item) => quantidades.has(item.id))
+      .map((item) => ({ ...item, antes: item.quantidade, quantidade: quantidades.get(item.id) }));
+    if (ficam.length < quantidades.size) throw invalido('itens');
+    const mudados = ficam.filter((item) => item.quantidade !== item.antes);
+    await conferirMudancas(db, mudados, { clienteId, agora });
+
+    if (mudados.length > 0 || ficam.length < pedido.itens.length || observacao !== pedido.observacao) {
+      const itens = pedido.itens.map(({ id: itemId, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos }) => ({
+        id: itemId, produtoUnidadeId, nome, unidade, conteudo, quantidade, precoCentavos,
+      }));
+      await pedidoModel.guardarVersao(db, { pedidoId: id, conteudo: { observacao: pedido.observacao, itens }, alteradoPor: usuarioId, agora });
+      await pedidoModel.alterar(db, { id, observacao });
+      await pedidoModel.trocarItens(db, id, ficam);
+    }
+    return abrir(db, { id, clienteId, agora });
+  });
+}
+
+// Repetir devolve o mesmo resultado. Sem nenhum pedido, a nota também é cancelada (seção 4).
+async function cancelar({ pool, now }, { usuarioId, clienteId }, id) {
+  if (!ehUuid(id)) throw naoEncontrado();
+  const agora = now();
+  return escrever(pool, async (db) => {
+    const { notaId, pedido } = await travarParaMudar(db, { id, clienteId });
+    if (pedido.status !== 'cancelado') {
+      await conferirSePodeAlterar(db, pedido, agora);
+      await pedidoModel.cancelar(db, id);
+      const registro = { notaId, antes: 'aberta', feitoPor: usuarioId, agora };
+      await notaModel.registrarStatus(db, { ...registro, pedidoId: id, depois: 'aberta' });
+      if (!(await pedidoModel.temEnviado(db, notaId))) {
+        await notaModel.cancelar(db, { id: notaId, motivo: TODOS_CANCELADOS });
+        await notaModel.registrarStatus(db, { ...registro, depois: 'cancelada', motivo: TODOS_CANCELADOS, automatico: true });
+      }
+    }
+    return abrir(db, { id, clienteId, agora });
+  });
+}
+
 async function listar({ pool }, { usuarioId, clienteId }) {
   return (await lerComo(pool, usuarioId, (db) => pedidoModel.listar(db, clienteId))).map(paraTela);
 }
 
-async function buscar({ pool }, { usuarioId, clienteId }, id) {
-  const pedido = ehUuid(id) && (await lerComo(pool, usuarioId, (db) => pedidoModel.buscar(db, { id, clienteId })));
+async function buscar({ pool, now }, { usuarioId, clienteId }, id) {
+  const agora = now();
+  const pedido = ehUuid(id) && (await lerComo(pool, usuarioId, (db) => abrir(db, { id, clienteId, agora })));
   if (!pedido) throw naoEncontrado();
-  return paraTela(pedido);
+  return pedido;
+}
+
+// A próxima entrega: as notas ativas do dia mais próximo, inclusive atrasado.
+async function verInicio({ pool }, { usuarioId, clienteId }) {
+  return { proximasEntregas: await lerComo(pool, usuarioId, (db) => notaModel.listarProximas(db, clienteId)) };
 }
 
 async function opcoesDeEntrega({ pool, now }, { usuarioId, clienteId }) {
@@ -156,4 +266,4 @@ async function opcoesDeEntrega({ pool, now }, { usuarioId, clienteId }) {
   return { datas: listarDatas(limite, agora), enderecos: enderecos.sort(porDescricao) };
 }
 
-module.exports = { buscar, criar, listar, opcoesDeEntrega };
+module.exports = { alterar, buscar, cancelar, criar, listar, opcoesDeEntrega, verInicio };

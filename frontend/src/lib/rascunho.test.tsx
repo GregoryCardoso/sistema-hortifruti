@@ -148,3 +148,24 @@ test('sem lugar no aparelho, vale o da memória; formato estragado ou de outra v
     expect((await abrir()).atual()).toBeNull();
   }
 });
+
+test('repetir troca só o rascunho que a pessoa viu, com id novo; o que outra aba montou agora fica', async () => {
+  const { fazer, atual } = await abrir();
+  const ultimo = { enderecoId: 'e1', itens: [{ ...KG, quantidade: 2.5 }] };
+  expect(await fazer((r) => r.repetir(ultimo, null))).toBe(true);
+  const primeiro = atual()!;
+  expect(salvo().valor).toEqual({ ...ultimo, id: expect.stringMatching(/^[0-9a-f-]{36}$/), dataEntrega: null, observacao: '', tentado: false, mudou: false });
+  await fazer((r) => r.definirEntrega({ observacao: 'x', dataEntrega: '2026-12-28' }));
+  await fazer((r) => r.marcarTentativa());
+
+  // A outra aba montou outro, e o aviso dela ainda não chegou aqui.
+  const guardado = salvo();
+  localStorage.setItem('rascunho', JSON.stringify({ ...guardado, valor: { ...guardado.valor, id: 'da-outra' } }));
+  for (const visto of [null, primeiro.id]) {
+    expect(await fazer((r) => r.repetir(ultimo, visto))).toBe(false);
+    expect([atual()!.id, salvo().valor.id]).toEqual(['da-outra', 'da-outra']);
+  }
+  expect(await fazer((r) => r.repetir(ultimo, 'da-outra'))).toBe(true);
+  expect(atual()).toMatchObject({ ...ultimo, dataEntrega: null, observacao: '', tentado: false });
+  expect([primeiro.id, 'da-outra']).not.toContain(atual()!.id);
+});

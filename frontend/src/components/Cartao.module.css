@@ -21,7 +21,7 @@
   text-decoration: none;
 }
 
-.cartao:active {
+a.cartao:active {
   background: var(--cor-campo-fixo);
 }
 

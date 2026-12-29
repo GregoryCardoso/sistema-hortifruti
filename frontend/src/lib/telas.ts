@@ -16,6 +16,7 @@ export const CATALOGO = '/cliente/catalogo/';
 export const REVISAR = '/cliente/catalogo/revisar/';
 export const PEDIDOS = '/cliente/pedidos/';
 const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
+const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
 export const MAIS = '/equipe/mais/';
 export const PRODUTOS = '/equipe/mais/produtos/';
 export const UNIDADES = '/equipe/mais/unidades/';
@@ -40,6 +41,7 @@ export const TELAS: Tela[] = [
   { caminho: REVISAR, titulo: 'Revisar pedido', papeis: CLIENTE, dentroDe: CATALOGO },
   { caminho: PEDIDOS, titulo: 'Pedidos', papeis: CLIENTE, Icone: ShoppingBasket },
   { caminho: PEDIDO_ABERTO, titulo: 'Pedido', papeis: CLIENTE, dentroDe: PEDIDOS },
+  { caminho: ALTERAR_PEDIDO, titulo: 'Alterar pedido', papeis: CLIENTE, dentroDe: PEDIDO_ABERTO, voltarCom: 'pedido' },
   { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
   { caminho: '/equipe/hoje/', titulo: 'Hoje', papeis: EQUIPE, Icone: CalendarDays },
   { caminho: '/equipe/coleta/', titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
@@ -71,6 +73,7 @@ export const TELAS: Tela[] = [
 ];
 
 export const verPedido = (id: string): string => `${PEDIDO_ABERTO}?id=${encodeURIComponent(id)}`;
+export const telaDeAlterar = (id: string): string => `${ALTERAR_PEDIDO}?pedido=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.
