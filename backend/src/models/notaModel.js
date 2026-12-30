@@ -100,6 +100,37 @@ async function listar(db, { status = null, data = null, antesDe = null, clienteI
   return rows.map((row) => mapRow(row, { dinheiro: ['total'], inteiro: ['numero'] }));
 }
 
+// Os pedidos enviados de todas as notas abertas, com os itens, sem preço. Em uma consulta só: nenhuma nota vem pela metade.
+// Aqui `quantidade` é a de agora: zero no item removido e no não atendido. `soDestaVez` é o escrito à mão que foi aceito fora do catálogo (RN22).
+async function listarPendentes(db) {
+  const { rows } = await db.query(
+    `select n.id as nota_id, n.numero, n.cliente_id, c.nome as cliente, e.descricao as endereco, n.data_entrega,
+            json_agg(json_build_object(
+              'id', p.id, 'criadoEm', p.criado_em, 'pelaEquipe', e_da_equipe(p.criado_por), 'observacao', p.observacao,
+              'itens', (
+                select json_agg(json_build_object(
+                  'id', i.id, 'nome', i.nome, 'unidade', i.unidade, 'conteudo', i.conteudo, 'nomeDigitado', i.nome_digitado, 'observacao', i.observacao,
+                  'quantidadePedida', i.qtd_pedida::text, 'quantidade', i.qtd_entregue::text, 'situacao', i.situacao,
+                  'soDestaVez', i.situacao = 'ok' and i.produto_unidade_id is null
+                ) order by i.id)
+                from pedido_itens i where i.pedido_id = p.id
+              )
+            ) order by p.criado_em, p.id) as pedidos
+     from notas n
+     join clientes c on c.id = n.cliente_id
+     join enderecos e on e.id = n.endereco_id
+     join pedidos p on p.nota_id = n.id and p.status = 'enviado'
+     where n.status = 'aberta'
+     group by n.id, c.nome, e.descricao
+     order by n.data_entrega, n.numero`
+  );
+  return rows.map((row) => {
+    const nota = mapRow(row, { inteiro: ['numero'] });
+    const lerItem = (item) => ({ ...item, quantidadePedida: Number(item.quantidadePedida), quantidade: Number(item.quantidade) });
+    return { ...nota, pedidos: nota.pedidos.map((pedido) => ({ ...pedido, criadoEm: new Date(pedido.criadoEm), itens: (pedido.itens ?? []).map(lerItem) })) };
+  });
+}
+
 // O histórico da nota `r`, em JSON, com quem fez cada passo.
 const HISTORICO = `(
   select json_agg(json_build_object(
@@ -136,4 +167,4 @@ async function buscar(db, id, { comAutores = true } = {}) {
   );
 }
 
-module.exports = { buscar, cancelar, confirmar, criar, listar, listarProximas, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia };
+module.exports = { buscar, cancelar, confirmar, criar, listar, listarPendentes, listarProximas, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia };

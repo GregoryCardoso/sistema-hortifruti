@@ -86,7 +86,7 @@ async function definirDoItem({ pool, now }, usuarioId, itemId, { valorCentavos }
   const agora = now();
   return escrever(pool, async (db) => {
     const { pedido, item } = await travarItem(db, itemId.toLowerCase());
-    if (item.situacao === 'aguardando') throw new ConflictError('ITEM_AGUARDANDO', 'Resolva este item em Hoje antes de pôr o preço.');
+    if (item.situacao === 'aguardando') throw new ConflictError('ITEM_AGUARDANDO', 'Resolva este item em Pedidos antes de pôr o preço.');
     if (item.situacao === 'recusado') throw itemResolvido();
     if (item.precoCentavos !== null) throw new ConflictError('ITEM_COM_PRECO', 'Este item já tem preço.');
     if (item.produtoUnidadeId) {

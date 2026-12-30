@@ -109,13 +109,13 @@ test('cliente: Catálogo com o botão de revisar, Revisar, Não encontrei, Pedid
   }
 });
 
-test('admin: Hoje, Notas, Nota, Editar item, Mudar pedido, Preços do dia, Produtos e cadastros', async ({ browser }) => {
+test('admin: Pedidos, Itens aguardando, Notas, Nota, Editar item, Mudar pedido, Preços do dia, Produtos e cadastros', async ({ browser }) => {
   test.setTimeout(120_000);
   const bia = await novaPessoa('Bia');
   const { id, nota, item: umItem } = await pedir((await celular(browser, bia)).context);
   const { page } = await celular(browser, contas.admin);
   for (const [onde, caminho, pronto, minimo] of [
-    ['Hoje', '/equipe/hoje/', page.getByLabel('Data da entrega'), 2],
+    ['Pedidos', '/equipe/pedidos/', page.getByRole('link', { name: /^Ver nota/ }), 4],
     ['Notas', '/equipe/notas/', page.getByLabel('Situação'), 4],
     ['Nota', `/equipe/notas/ver/?id=${nota}`, page.getByRole('link', { name: /^Editar item/ }).first(), 8],
     ['Editar item', `/equipe/notas/item/?nota=${nota}&id=${umItem}`, page.getByLabel('Motivo'), 4],

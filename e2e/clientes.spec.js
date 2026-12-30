@@ -620,7 +620,7 @@ test('sem internet: a lista e o cliente já vistos continuam, "Salvar" avisa e m
 
   // Lista e cliente já vistos, com o aviso.
   await context.setOffline(true);
-  await item(page, 'Hoje').tap();
+  await item(page, 'Pedidos').tap();
   await estaNoInicio(page, 'admin');
   await item(page, 'Mais').tap();
   await link(page, 'Clientes').tap();

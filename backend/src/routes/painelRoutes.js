@@ -5,7 +5,8 @@ const { validarConsulta } = require('../middlewares/validarCorpo');
 
 const router = Router();
 
-router.get('/', exigirPapel('admin', 'funcionario'), validarConsulta(['data']), controller.ver);
+router.get('/', exigirPapel('funcionario'), validarConsulta(['data']), controller.ver);
+router.get('/pedidos', exigirPapel('admin'), validarConsulta(['data']), controller.verPedidos);
 router.get('/notas/:id', exigirPapel('funcionario'), controller.buscarNota);
 
 module.exports = router;

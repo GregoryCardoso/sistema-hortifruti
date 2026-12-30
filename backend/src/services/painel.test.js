@@ -1,7 +1,7 @@
-// O painel do dia (seção 2 e tela Hoje): o que cada papel vê, com o service e o RLS provados em separado, e o que vem em cada resposta.
+// Hoje, do funcionário (seção 2): o que ele vê, com o service e o RLS provados em separado, e o que vem em cada resposta.
 const { randomUUID } = require('crypto');
 const { criarBanco, pararRelogioDoRls } = require('../../tests/bancoTemporario');
-const { criarCenario, deveVer, DIAS } = require('../../tests/cenario');
+const { criarCenario, deveVer } = require('../../tests/cenario');
 const { FUNCIONARIO, ligar } = require('../../tests/loginApoio');
 const { escrever, lerComo } = require('../config/transacao');
 const { somarDias } = require('../lib/datas');
@@ -20,18 +20,15 @@ describe('quem vê cada nota', () => {
   let cenario;
   let contexto;
   let funcionario;
-  let admin;
   beforeAll(async () => {
     banco = await criarBanco();
     await pararRelogioDoRls(banco.pool, INICIO);
     cenario = await escrever(banco.pool, (db) => criarCenario(db, new Date(INICIO)));
     contexto = { pool: banco.pool, now: () => new Date(INICIO) };
     funcionario = cenario.viewer.funcionario1;
-    admin = cenario.viewer.admin;
   });
   afterAll(() => banco?.apagar());
 
-  const notas = (filtro) => cenario.linhas.notas.filter(({ nota }) => filtro(nota)).map((linha) => linha.chave).sort();
   const doFuncionario = () => cenario.linhas.notas.filter((linha) => deveVer(funcionario, 'notas', linha)).map((linha) => linha.chave).sort();
   const abre = async (id) => {
     try {
@@ -47,8 +44,8 @@ describe('quem vê cada nota', () => {
     return achadas.sort();
   }
   async function daLista() {
-    const doDia = await painelService.ver(contexto, funcionario, {});
-    const deAmanha = await painelService.ver(contexto, funcionario, { data: doDia.amanha });
+    const doDia = await painelService.ver(contexto, funcionario.id, {});
+    const deAmanha = await painelService.ver(contexto, funcionario.id, { data: doDia.amanha });
     expect([doDia.data, doDia.hoje, doDia.amanha]).toEqual([hoje(), hoje(), somarDias(hoje(), 1)]);
     expect(deAmanha.atrasadas).toEqual([]);
     return idsDe([...doDia.notas, ...doDia.atrasadas, ...deAmanha.notas]);
@@ -81,23 +78,11 @@ describe('quem vê cada nota', () => {
 
   test('funcionário: outra data é recusada, e não recebe os itens sem preço', async () => {
     for (const dia of [-2, -1, 2]) {
-      await expect(painelService.ver(contexto, funcionario, { data: somarDias(hoje(), dia) })).rejects.toMatchObject({
+      await expect(painelService.ver(contexto, funcionario.id, { data: somarDias(hoje(), dia) })).rejects.toMatchObject({
         status: 400, code: 'DATA_INVALIDA', field: 'data', message: 'Escolha hoje ou amanhã.',
       });
     }
-    expect(await painelService.ver(contexto, funcionario, {})).not.toHaveProperty('itensSemPreco');
-  });
-
-  test('admin: qualquer data, e as atrasadas também com as abertas, só em hoje', async () => {
-    for (const dia of DIAS) {
-      const painel = await painelService.ver(contexto, admin, { data: somarDias(hoje(), dia) });
-      expect([dia, idsDe(painel.notas)]).toEqual([dia, notas((nota) => nota.dia === dia)]);
-      const atrasadas = dia === 0 ? notas((nota) => nota.dia < 0 && ['aberta', 'confirmada', 'em_rota'].includes(nota.status)) : [];
-      expect([dia, idsDe(painel.atrasadas)]).toEqual([dia, atrasadas]);
-      expect(painel.itensSemPreco).toBe(0);
-      const datas = painel.atrasadas.map((nota) => nota.dataEntrega);
-      expect(datas).toEqual([...datas].sort());
-    }
+    expect(Object.keys(await painelService.ver(contexto, funcionario.id, {})).sort()).toEqual(['amanha', 'atrasadas', 'data', 'hoje', 'notas']);
   });
 });
 
@@ -211,43 +196,21 @@ describe('o que vem na resposta', () => {
     const criar = async (endereco, status) =>
       (await sql("insert into notas (cliente_id, endereco_id, data_entrega, status, motivo_cancelamento) values ($1, $2, $3, $4::status_nota, case when $4 = 'cancelada' then 'x' end) returning id", [lojas.A, endereco, hoje(), status]))[0].id;
     const [cancelada, avenida] = [await criar(ruas.A, 'cancelada'), await criar(outra, 'confirmada')];
-    for (const quem of ['admin', 'funcionario']) {
-      const { notas } = (await ver(quem)).body.data;
-      expect([quem, notas.map((nota) => nota.id)]).toEqual([quem, [avenida, doA.notaId, doB.notaId, cancelada]]);
-      expect(notas[2]).toEqual({
-        id: doB.notaId, numero: expect.any(Number), cliente: 'Loja de B', endereco: 'Rua de B', dataEntrega: hoje(), status: 'aberta', totalCentavos: 15000, pendencias: 1,
-      });
-      const resumo = new Map((await sql('select id, total, pendencias::int from notas_resumo')).map((r) => [r.id, [Math.round(r.total * 100), r.pendencias]]));
-      expect(notas.map((nota) => [nota.totalCentavos, nota.pendencias])).toEqual(notas.map((nota) => resumo.get(nota.id)));
-    }
+    const { notas } = (await ver('funcionario')).body.data;
+    expect(notas.map((nota) => nota.id)).toEqual([avenida, doA.notaId, doB.notaId, cancelada]);
+    expect(notas[2]).toEqual({
+      id: doB.notaId, numero: expect.any(Number), cliente: 'Loja de B', endereco: 'Rua de B', dataEntrega: hoje(), status: 'aberta', totalCentavos: 15000, pendencias: 1,
+    });
+    const resumo = new Map((await sql('select id, total, pendencias::int from notas_resumo')).map((r) => [r.id, [Math.round(r.total * 100), r.pendencias]]));
+    expect(notas.map((nota) => [nota.totalCentavos, nota.pendencias])).toEqual(notas.map((nota) => resumo.get(nota.id)));
   });
 
   test('101 notas no dia e 101 atrasadas: vêm todas', async () => {
     await sql("insert into enderecos (cliente_id, descricao) select $1, 'Muitas ' || g from generate_series(1, 101) g", [lojas.A]);
     await sql(`insert into notas (cliente_id, endereco_id, data_entrega, status)
       select $1, e.id, d::date, 'confirmada' from enderecos e cross join unnest($2::text[]) d where e.descricao like 'Muitas %'`, [lojas.A, [hoje(), somarDias(hoje(), -5)]]);
-    for (const quem of ['admin', 'funcionario']) {
-      const { notas, atrasadas } = (await ver(quem)).body.data;
-      expect([quem, notas.length, atrasadas.length]).toEqual([quem, 101, 101]);
-    }
-  });
-
-  test('itens sem preço: de todas as datas, do catálogo e avulsos, e o número bate com Preços do dia', async () => {
-    const um = await pedir('A', { itens: [TOMATE(), COUVE()], itensDigitados: [{ nome: 'gilo', unidadeId: unidades.Caixa, quantidade: 2 }, { nome: 'caqui', unidadeId: unidades.Caixa, quantidade: 1 }] });
-    const itens = (await pessoas.A.chamar('get', `/pedidos/${um.id}`)).body.data.pedido.itens;
-    expect((await pessoas.admin.chamar('post', `/itens-aguardando/${itens.find((i) => i.nome === 'gilo').id}/aceitar`, { versao: 1 })).status).toBe(200);
-    await (await pedir('B', { itens: [COUVE()] }, -4)).levar();
-    // Pedido cancelado e nota confirmada não contam.
-    const saiu = await pedir('A', { itens: [COUVE()] });
-    await pessoas.A.chamar('post', `/pedidos/${saiu.id}/cancelar`, {});
-    const fora = await pedir('B', { itens: [COUVE()] });
-    await sql("update notas set status = 'em_rota' where id = $1", [fora.notaId]);
-    const { precos, avulsos } = (await pessoas.admin.chamar('get', '/precos')).body.data;
-    const daTela = precos.reduce((soma, preco) => soma + preco.itensSemPreco, 0) + avulsos.length;
-    for (const filtro of ['', `?data=${somarDias(hoje(), 9)}`]) {
-      const { itensSemPreco } = (await ver('admin', filtro)).body.data;
-      expect([itensSemPreco, daTela]).toEqual([3, 3]);
-    }
+    const { notas, atrasadas } = (await ver('funcionario')).body.data;
+    expect([notas.length, atrasadas.length]).toEqual([101, 101]);
   });
 
   // Cada barreira sozinha: a outra está sempre em um dia em que a nota aparece.
@@ -269,20 +232,16 @@ describe('o que vem na resposta', () => {
   test('quem não pode, data errada e nota que não existe', async () => {
     const { notaId, levar } = await pedir('A', { itens: [TOMATE()] });
     await levar();
-    for (const [quem, status] of [['ninguem', 401], ['A', 403], ['B', 403]]) {
+    for (const [quem, status] of [['ninguem', 401], ['A', 403], ['B', 403], ['admin', 403]]) {
       const res = [await ver(quem), await abrir(quem, notaId)];
       expect([quem, res.map((r) => r.status)]).toEqual([quem, [status, status]]);
       expect(JSON.stringify(res.map((r) => r.body))).not.toMatch(/Loja de|Tomate/);
     }
-    expect((await abrir('admin', notaId)).status).toBe(403);
-    for (const quem of ['admin', 'funcionario']) {
-      for (const filtro of ['?data=28/12/2026', '?data=2026-02-30', '?data=0000-01-01', '?data=', '?data=2026-12-28&data=2026-12-29']) {
-        expect([filtro, ...erroDe(await ver(quem, filtro))]).toEqual([filtro, 400, 'CAMPO_INVALIDO', 'data']);
-      }
-      expect(erroDe(await ver(quem, '?x=1'))).toEqual([400, 'CAMPO_DESCONHECIDO', undefined]);
+    for (const filtro of ['?data=28/12/2026', '?data=2026-02-30', '?data=0000-01-01', '?data=', '?data=2026-12-28&data=2026-12-29']) {
+      expect([filtro, ...erroDe(await ver('funcionario', filtro))]).toEqual([filtro, 400, 'CAMPO_INVALIDO', 'data']);
     }
+    expect(erroDe(await ver('funcionario', '?x=1'))).toEqual([400, 'CAMPO_DESCONHECIDO', undefined]);
     expect(erroDe(await ver('funcionario', `?data=${somarDias(hoje(), 2)}`))).toEqual([400, 'DATA_INVALIDA', 'data']);
-    expect((await ver('admin', `?data=${somarDias(hoje(), 200)}`)).body.data).toMatchObject({ hoje: hoje(), data: somarDias(hoje(), 200), notas: [], atrasadas: [] });
     for (const errado of [randomUUID(), 'abc']) expect(erroDe(await abrir('funcionario', errado))).toEqual([404, 'NOTA_NAO_ENCONTRADA', undefined]);
   });
 });

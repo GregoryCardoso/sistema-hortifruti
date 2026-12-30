@@ -129,9 +129,9 @@ test('avisos e aguardando: fora da soma, sem caixa, no singular e no plural; vaz
   atrasadas = 1;
   await abrir();
   expect(screen.getByText('1 item aguardando ficou fora da soma. Veja no fim da lista.')).toBeInTheDocument();
-  expect(screen.getByText('1 nota atrasada ainda não saiu e não entra nesta soma. Veja em Hoje.')).toBeInTheDocument();
+  expect(screen.getByText('1 nota atrasada ainda não saiu e não entra nesta soma. Veja em Notas.')).toBeInTheDocument();
   const regiao = screen.getByRole('region', { name: 'Itens aguardando (1)' });
-  expect(regiao).toHaveTextContent('Resolva em Hoje.gilo, 2 CaixaLoja da AnaObservação: bem verde');
+  expect(regiao).toHaveTextContent('Resolva em Pedidos.gilo, 2 CaixaLoja da AnaObservação: bem verde');
   expect(within(regiao).queryByRole('checkbox')).toBeNull();
   cleanup();
 
@@ -141,7 +141,7 @@ test('avisos e aguardando: fora da soma, sem caixa, no singular e no plural; vaz
   expect(screen.getByText('2 itens aguardando ficaram fora da soma. Veja no fim da lista.')).toBeInTheDocument();
   expect(screen.getByText('2 notas atrasadas ainda não saíram e não entram nesta soma. Veja em Hoje.')).toBeInTheDocument();
   expect(screen.getByText('Nada para coletar neste dia.')).toBeInTheDocument();
-  expect(main()).not.toHaveTextContent(/Resolva em Hoje|Coletados/);
+  expect(main()).not.toHaveTextContent(/Resolva em|Coletados/);
 });
 
 test('carrega só a linha tocada, até a lista nova chegar; toque duplo envia uma vez; as outras respondem', async () => {

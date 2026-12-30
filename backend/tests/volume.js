@@ -108,6 +108,8 @@ async function main() {
       const { linhas } = await coletaService.ver(contexto, { id, papel }, { data });
       return { length: linhas.reduce((soma, linha) => soma + linha.total, 0) };
     };
+    const { rows: [{ atrasadas }] } = await db.query(`select count(*)::int as atrasadas from notas where status = 'em_rota' and data_entrega < ${HOJE}`);
+    const pendentes = (data) => async () => (await painelService.verPedidos(contexto, admin, { data })).clientes.flatMap(({ entregas }) => entregas).flatMap(({ pedidos }) => pedidos);
     const LISTA = `select * from notas_resumo where data_entrega = ${HOJE}`;
     // O último de cada linha é quantas são esperadas. A consulta é um texto ou a função do model que a tela usa.
     const consultas = [
@@ -124,8 +126,10 @@ async function main() {
       ['só desta vez sem preço, admin', admin, (c) => pedidoModel.listarAvulsosSemPreco(c), 20],
       ['notas em andamento, admin', admin, async () => (await notaService.listar(contexto, admin, {})).notas, 100],
       ['todas as notas, admin', admin, async () => (await notaService.listar(contexto, admin, { status: 'todas' })).notas, 100],
-      ['painel de hoje, admin', admin, async () => (await painelService.ver(contexto, { id: admin, papel: 'admin' }, {})).notas, 100],
-      ['painel de hoje, funcionário', funcionario, async () => (await painelService.ver(contexto, { id: funcionario, papel: 'funcionario' }, {})).notas, 100],
+      ['notas atrasadas, admin', admin, async () => (await notaService.listar(contexto, admin, { status: 'atrasadas' })).notas, atrasadas],
+      ['pedidos pendentes, admin', admin, pendentes(), 200],
+      ['pedidos pendentes de amanhã, admin', admin, pendentes(amanha), 200],
+      ['painel de hoje, funcionário', funcionario, async () => (await painelService.ver(contexto, funcionario, {})).notas, 100],
       ['uma nota do dia, funcionário', funcionario, async () => [await painelService.buscarNota(contexto, funcionario, notaDeHoje)], 1],
       ['coleta de hoje, admin (soma)', admin, coleta(admin, 'admin', hoje), await somaDoDia(hoje)],
       ['coleta de hoje, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', hoje), await somaDoDia(hoje)],

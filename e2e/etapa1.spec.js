@@ -6,6 +6,8 @@ const { estaNaTela, item, PEDIR_PARA } = require('./telas');
 
 const COLETA = ['Coleta', '/equipe/coleta/'];
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
+const AGUARDANDO = ['Itens aguardando', '/equipe/pedidos/aguardando/'];
 const NOTAS = ['Notas', '/equipe/notas/'];
 const NOTA = ['Nota', '/equipe/notas/ver/'];
 const EDITAR = ['Editar item', '/equipe/notas/item/'];
@@ -136,16 +138,19 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
 
   // Admin: aceita um só desta vez e cadastra o outro.
   const admin = await celular(browser, contas.admin);
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  await admin.getByRole('link', { name: '2 itens aguardando', exact: true }).tap();
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   for (const [nome, forma] of [[/^gilo/, 'Aceitar só desta vez'], [/^maxixe/, 'Cadastrar no catálogo']]) {
     await cartaoDe(admin, nome).tap();
     await estaNaTela(admin, 'admin', RESOLVER);
     await admin.getByRole('radio', { name: forma, exact: true }).check();
     await botao(admin, 'Salvar').tap();
-    await estaNaTela(admin, 'admin', HOJE);
+    await estaNaTela(admin, 'admin', AGUARDANDO);
   }
   // Os preços do dia.
-  await admin.getByRole('link', { name: 'Ver preços do dia' }).tap();
+  await item(admin, 'Pedidos').tap();
+  await admin.getByRole('link', { name: /sem preço$/ }).tap();
   await estaNaTela(admin, 'admin', PRECOS);
   await admin.getByLabel('Preço em R$ de Rúcula, Molho', { exact: true }).fill('3');
   await admin.getByLabel('Preço em R$ de maxixe, Kg', { exact: true }).fill('8,50');

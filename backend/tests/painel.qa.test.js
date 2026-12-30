@@ -84,9 +84,9 @@ describe('isolamento', () => {
     for (const [quem, status] of [['ninguem', 401], ['A', 403], ['Zulmira', 403], ['B', 403]]) {
       const res = [
         await chamar(quem, 'get', '/painel'), await chamar(quem, 'get', `/painel?data=${HOJE}`), await chamar(quem, 'get', `/painel/notas/${pedido.notaId}`),
-        await observar(pedido.id, {}, quem), await cancelar(pedido.id, {}, quem),
+        await chamar(quem, 'get', '/painel/pedidos'), await chamar(quem, 'get', `/painel/pedidos?data=${HOJE}`), await observar(pedido.id, {}, quem), await cancelar(pedido.id, {}, quem),
       ];
-      expect([quem, res.map((r) => r.status)]).toEqual([quem, Array(5).fill(status)]);
+      expect([quem, res.map((r) => r.status)]).toEqual([quem, Array(7).fill(status)]);
       expect(JSON.stringify(res.map((r) => r.body))).not.toMatch(/Loja de|Tomate|Rua de/);
     }
     for (const acao of [observar, cancelar]) expect((await acao(pedido.id, {}, 'funcionario')).status).toBe(403);
@@ -112,7 +112,7 @@ describe('isolamento', () => {
     for (const { pedido, dia, status } of casos) {
       const res = [await chamar('funcionario', 'get', `/painel?data=${somarDias(HOJE, dia)}`), await chamar('funcionario', 'get', `/painel/notas/${pedido.notaId}`)];
       expect([dia, status, res.map(codigo)]).toEqual([dia, status, ['DATA_INVALIDA', 'NOTA_NAO_ENCONTRADA']]);
-      for (const caminho of [`/notas/${pedido.notaId}`, `/notas?data=${somarDias(HOJE, dia)}`, `/pedidos/${pedido.id}`]) {
+      for (const caminho of [`/notas/${pedido.notaId}`, `/notas?data=${somarDias(HOJE, dia)}`, `/pedidos/${pedido.id}`, '/painel/pedidos', `/painel/pedidos?data=${somarDias(HOJE, dia)}`]) {
         const negada = await chamar('funcionario', 'get', caminho);
         expect([caminho, negada.status]).toEqual([caminho, 403]);
         res.push(negada);
@@ -143,7 +143,7 @@ describe('isolamento', () => {
     const respostasDoAdmin = [await editar(um.itens[0], 1, 2), await observar(deZulmira.id), await cancelar(deZulmira.id, { versao: 2 }), await cancelar(um.id, { versao: 9 })];
     expect(respostasDoAdmin.map(codigo)).toEqual(['ok', 'ok', 'ok', 'PEDIDO_MUDOU']);
     await levar(um.notaId, 0);
-    respostasDoAdmin.push(await chamar('admin', 'get', '/painel'));
+    respostasDoAdmin.push(await chamar('admin', 'get', '/painel/pedidos'), await chamar('admin', 'get', '/notas'));
     const doAdmin = JSON.stringify(respostasDoAdmin.map((r) => r.body));
     expect(doAdmin).toContain('Zulmira');
     const doFuncionario = JSON.stringify([(await chamar('funcionario', 'get', '/painel')).body, (await chamar('funcionario', 'get', `/painel/notas/${um.notaId}`)).body]);
@@ -250,9 +250,11 @@ describe('o cliente depois do cancelamento pelo admin', () => {
     const res = await enviar('A', repetido);
     expect([res.status, res.body.data.pedido.id, res.body.data.pedido.situacao]).toEqual([200, um.id, 'cancelado']);
     expect(await sql('select status, count(*)::int as n from notas group by 1 order by 1')).toEqual([{ status: 'aberta', n: 1 }, { status: 'cancelada', n: 1 }]);
-    // O painel mostra as duas, a cancelada no fim.
-    const { notas } = (await chamar('admin', 'get', `/painel?data=${somarDias(HOJE, 3)}`)).body.data;
-    expect(notas.map((n) => [n.id, n.status, n.totalCentavos])).toEqual([[novo.notaId, 'aberta', 15000], [um.notaId, 'cancelada', 0]]);
+    // Notas mostra as duas. Pedidos, só a aberta, com o pedido novo.
+    const { notas } = (await chamar('admin', 'get', `/notas?status=todas&data=${somarDias(HOJE, 3)}`)).body.data;
+    expect(notas.map((n) => [n.id, n.status, n.totalCentavos])).toEqual([[um.notaId, 'cancelada', 0], [novo.notaId, 'aberta', 15000]]);
+    const { clientes } = (await chamar('admin', 'get', '/painel/pedidos')).body.data;
+    expect(clientes.flatMap((c) => c.entregas).map((e) => [e.notaId, e.pedidos.map((p) => p.id)])).toEqual([[novo.notaId, [novo.id]]]);
   });
 
   test('cliente pede ao mesmo tempo que o admin cancela o último: o pedido fica em nota viva, 25 vezes', async () => {

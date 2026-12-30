@@ -103,8 +103,8 @@ async function esperarFila(quantos) {
   }
   throw new Error(`Não chegaram ${quantos} à fila.`);
 }
-// Faz `trava` em uma transação de fora, põe as ações na fila nesta ordem e solta.
-async function emFila(trava, acoes) {
+// Faz `trava` em uma transação de fora, põe as ações na fila nesta ordem e solta. `antesDeSoltar` roda com todas presas.
+async function emFila(trava, acoes, antesDeSoltar) {
   const db = await banco.pool.connect();
   try {
     await db.query('begin');
@@ -114,6 +114,7 @@ async function emFila(trava, acoes) {
       res.push(acao().then((r) => r));
       await esperarFila(i + 1);
     }
+    antesDeSoltar?.();
     await db.query('commit');
     return await Promise.all(res);
   } finally {
@@ -148,14 +149,9 @@ describe('criar', () => {
 
   test('vale a hora de chegada: pedido das 23:59 para hoje, gravado depois da meia-noite', async () => {
     relogio.agora = Date.parse('2026-12-28T02:59:59Z');
-    const [res] = await emFila('select 1 from enderecos for update', [
-      async () => {
-        const indo = pedirPara({ dataEntrega: HOJE }).then((r) => r);
-        await esperarFila(1);
-        relogio.agora += 60_000;
-        return indo;
-      },
-    ]);
+    const [res] = await emFila('select 1 from enderecos for update', [() => pedirPara({ dataEntrega: HOJE })], () => {
+      relogio.agora += 60_000;
+    });
     expect([res.status, res.body.data?.dataEntrega]).toEqual([201, HOJE]);
   });
 

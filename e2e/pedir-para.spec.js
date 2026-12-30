@@ -5,6 +5,8 @@ const { PEDIDO, LONGO, principal, alerta, mais, campo, irRevisar, enviar, confer
 const { estaNaTela, item, NOTA_DO_DIA, PEDIR_PARA } = require('./telas');
 
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
+const AGUARDANDO = ['Itens aguardando', '/equipe/pedidos/aguardando/'];
 const NOTAS = ['Notas', '/equipe/notas/'];
 const NOTA = ['Nota', '/equipe/notas/ver/'];
 const [CRIAR, CATALOGO, ESCREVER, REVISAR] = PEDIR_PARA;
@@ -54,9 +56,11 @@ const notasDe = ({ clienteId }) => sql('select id, numero, status, data_entrega:
 const pedidosDe = ({ clienteId }) =>
   sql('select p.id, p.nota_id, a.nome as quem from pedidos p join notas n on n.id = p.nota_id join perfis a on a.id = p.criado_por where n.cliente_id = $1 order by p.criado_em', [clienteId]);
 
+const verNotaDe = (page, loja) => page.getByRole('region', { name: loja }).getByRole('link', { name: /^Ver nota \d+$/ });
 async function abrirCriar(page, papel) {
-  await page.goto(servidor.url + HOJE[1]);
-  await estaNaTela(page, papel, HOJE);
+  const inicio = papel === 'admin' ? PEDIDOS : HOJE;
+  await page.goto(servidor.url + inicio[1]);
+  await estaNaTela(page, papel, inicio);
   await page.getByRole('link', { name: 'Criar pedido para o cliente' }).tap();
   await estaNaTela(page, papel, CRIAR);
 }
@@ -90,10 +94,13 @@ test('do começo ao fim: funcionário pede em nota confirmada, com catálogo e e
   await expect(principal(admin)).not.toContainText('só o admin pode mudar');
   await campoData(admin).selectOption(hoje);
   await enviar(admin).tap();
-  await estaNaTela(admin, 'admin', NOTA);
+  await estaNaTela(admin, 'admin', PEDIDOS);
   const [{ id: notaId, numero }] = await notasDe(ana);
   const nota = String(numero).padStart(4, '0');
   await expect(admin.getByText(`Pedido criado na nota ${nota}.`)).toBeVisible();
+  await expect(admin.getByRole('region', { name: 'Loja de Ana' })).toContainText(/Hoje, .+feito pela equipe1 Caixa \(20 kg\) Tomate italiano/);
+  await verNotaDe(admin, 'Loja de Ana').tap();
+  await estaNaTela(admin, 'admin', NOTA);
   await expect(principal(admin)).toContainText(', por Tio do Teste');
   await botao(admin, 'Confirmar nota').tap();
   await botao(admin, 'Sim, confirmar').tap();
@@ -138,15 +145,20 @@ test('do começo ao fim: funcionário pede em nota confirmada, com catálogo e e
   await expect(cartaoDe(dele, 'Loja de Ana')).toHaveText(/Aberta1 pendência$/);
   expect((await pedidosDe(ana)).map((p) => [p.nota_id, p.quem])).toEqual([[notaId, 'Tio do Teste'], [notaId, 'Rui']]);
 
-  // O admin vê em Hoje, resolve e confirma de novo.
-  await item(admin, 'Hoje').tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  // O admin vê em Pedidos, resolve e confirma de novo.
+  await item(admin, 'Pedidos').tap();
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  await expect(verNotaDe(admin, 'Loja de Ana')).toBeVisible();
+  await admin.getByRole('link', { name: '1 item aguardando', exact: true }).tap();
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   await cartaoDe(admin, /^gilo/).tap();
   await admin.getByRole('radio', { name: 'Recusar', exact: true }).check();
   await admin.getByLabel('Motivo').fill('Não achamos');
   await botao(admin, 'Salvar').tap();
-  await estaNaTela(admin, 'admin', HOJE);
-  await cartaoDe(admin, 'Loja de Ana').tap();
+  await estaNaTela(admin, 'admin', AGUARDANDO);
+  await item(admin, 'Pedidos').tap();
+  await expect(admin.getByRole('region', { name: 'Loja de Ana' })).toContainText('Não atendido');
+  await verNotaDe(admin, 'Loja de Ana').tap();
   await estaNaTela(admin, 'admin', NOTA);
   await expect(principal(admin)).toContainText(/Reaberta por um pedido novo, de Rui, em \d\d\/\d\d, \d\d:\d\d/);
   await conferir(admin, 'nota reaberta por um pedido');

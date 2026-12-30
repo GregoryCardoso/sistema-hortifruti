@@ -36,6 +36,12 @@ test('mostra "Verificando" e depois encaminha para a tela inicial, sem mostrar o
   expect(screen.queryByText('Ana')).not.toBeInTheDocument();
 });
 
+test('o admin vai para Pedidos', async () => {
+  fetchMock.mockResolvedValue(responder({ ...ANA, papel: 'admin' }));
+  abrir();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/pedidos/'));
+});
+
 test('sem sessão, esquece quem estava guardado e vai para Entrar', async () => {
   guardarAna();
   fetchMock.mockResolvedValue(responder(null));

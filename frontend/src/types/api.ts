@@ -130,7 +130,7 @@ export type NotaDaLista = {
   pendencias: number;
 };
 // Vazio não filtra. Com `numero`, os outros não valem.
-export type FiltrosDasNotas = { status: StatusDaNota | 'andamento' | 'todas'; data: string; clienteId: string; numero: string };
+export type FiltrosDasNotas = { status: StatusDaNota | 'andamento' | 'atrasadas' | 'todas'; data: string; clienteId: string; numero: string };
 export type NotasAchadas = { notas: NotaDaLista[]; temMais: boolean };
 export type PassoDaNota = {
   antes: StatusDaNota | null;
@@ -145,8 +145,26 @@ export type PassoDaNota = {
 export type PedidoDoDia = { id: string; criadoEm: string; status: 'enviado' | 'cancelado'; observacao: string | null; itens: ItemDoPedido[] };
 // A nota para o funcionário: sem quem pediu ou mudou, e sem histórico. `semItens`: nada para entregar.
 export type NotaDoDia = NotaDaLista & { motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDoDia[] };
-// As datas são do servidor. `atrasadas` só vem com o painel de hoje, e `itensSemPreco`, de todas as datas, só para o admin.
-export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[]; itensSemPreco?: number };
+// Hoje, do funcionário. As datas são do servidor. `atrasadas` só vem com o painel de hoje.
+export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[] };
+// `quantidade` é a de agora: zero no removido e no não atendido. `soDestaVez`: escrito à mão e aceito fora do catálogo.
+export type ItemPendente = {
+  id: string;
+  nome: string;
+  unidade: string;
+  conteudo: string | null;
+  nomeDigitado: string | null;
+  observacao: string | null;
+  quantidadePedida: number;
+  quantidade: number;
+  situacao: 'ok' | 'aguardando' | 'recusado';
+  soDestaVez: boolean;
+};
+export type PedidoPendente = { id: string; criadoEm: string; pelaEquipe: boolean; observacao: string | null; itens: ItemPendente[] };
+export type EntregaPendente = { notaId: string; numero: number; dataEntrega: string; endereco: string; pedidos: PedidoPendente[] };
+export type ClienteComPedidos = { id: string; nome: string; entregas: EntregaPendente[] };
+// Pedidos, do admin: o que está em nota aberta. `avisos` são sempre de todas as datas.
+export type PedidosPendentes = { hoje: string; amanha: string; avisos: { aguardando: number; semPreco: number; atrasados: number }; clientes: ClienteComPedidos[] };
 // Um produto em uma unidade ou, em `item`, um aceito "só desta vez", com o cliente. `falta` negativa é sobra.
 export type LinhaDaColeta = {
   tipo: 'produto' | 'item';

@@ -171,12 +171,27 @@ describe('GET /notas', () => {
     for (const [filtros, esperadas] of [
       ['', ['velha', 'rota', 'nova']], ['?status=andamento', ['velha', 'rota', 'nova']], ['?status=todas', ['nova', 'cancelada', 'rota', 'velha']],
       ['?status=cancelada', ['cancelada']], ['?status=entregue', []], ['?data=2026-12-28', ['rota']], ['?data=2026-12-29', []], ['?data=2026-12-29&status=todas', ['cancelada']],
+      ['?status=atrasadas', ['velha']], ['?status=atrasadas&data=2026-12-20', ['velha']], ['?status=atrasadas&data=2026-12-28', []], [`?status=atrasadas&clienteId=${lojas.B}`, []],
       [`?clienteId=${lojas.B}`, ['rota']], [`?clienteId=${lojas.B.toUpperCase()}&status=todas`, ['cancelada', 'rota']], [`?clienteId=${lojas.A}&status=confirmada&data=2026-12-30`, ['nova']],
       [`?clienteId=${randomUUID()}`, []], [`?numero=${notas.cancelada.numero}`, ['cancelada']], [`?numero=000${notas.velha.numero}`, ['velha']], ['?numero=999999999999999', []],
     ]) {
       expect([filtros, await achar(filtros)]).toEqual([filtros, esperadas]);
     }
     // Notas sem pedido não existem de verdade: não passam na conferência do fim.
+    await sql('truncate notas cascade');
+  });
+
+  test('atrasadas: abertas, confirmadas e em rota de dia passado, da mais antiga para a mais nova, e o dia vira à meia-noite de São Paulo', async () => {
+    const dia = (n) => `2026-12-${n}`;
+    const feitas = {};
+    for (const [i, qual] of ['em_rota', 'confirmada', 'aberta', 'cancelada'].entries()) feitas[qual] = (await criar('A', dia(22 + i), qual)).id;
+    await sql("insert into notas (cliente_id, endereco_id, data_entrega, status, entregue_por, entregue_em) values ($1, $2, $3, 'entregue', $4, now())", [lojas.A, ruas.A, dia(21), adminId]);
+    feitas.hoje = (await criar('B', dia(27))).id;
+    const achadas = async () => (await listar('?status=atrasadas')).body.data.notas.map((n) => n.id);
+    relogio.agora = Date.parse('2026-12-28T02:59:59.999Z');
+    expect(await achadas()).toEqual([feitas.em_rota, feitas.confirmada, feitas.aberta]);
+    relogio.agora += 1;
+    expect(await achadas()).toEqual([feitas.em_rota, feitas.confirmada, feitas.aberta, feitas.hoje]);
     await sql('truncate notas cascade');
   });
 
@@ -309,7 +324,7 @@ describe('editar item', () => {
     ]) {
       expect([dados, erroDe(await editar(visto, dados))]).toEqual([dados, esperado]);
     }
-    expect(mensagemDe(await editar(gilo, { quantidade: 1 }))).toBe('Resolva este item em Hoje antes de mudar.');
+    expect(mensagemDe(await editar(gilo, { quantidade: 1 }))).toBe('Resolva este item em Pedidos antes de mudar.');
     expect(await retrato()).toEqual(antes);
   });
 

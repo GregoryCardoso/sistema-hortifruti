@@ -10,6 +10,8 @@ const { estaNaTela, item } = require('./telas');
 const PRECOS = ['Preços do dia', '/equipe/mais/precos/'];
 const DO_ITEM = ['Preço do item', '/equipe/mais/precos/item/'];
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
+const AGUARDANDO = ['Itens aguardando', '/equipe/pedidos/aguardando/'];
 const INICIO = ['Início', '/cliente/inicio/'];
 const ALTERAR = ['Alterar pedido', '/cliente/pedidos/alterar/'];
 const DICA = 'O preço vale até você trocar. Trocar não muda item que já tem preço.';
@@ -145,11 +147,11 @@ test('18: o cliente pede sem preço e à mão; o admin aceita só desta vez, lan
   expect(await resumoDe(ana)).toEqual([{ total: '0', pendencias: 3 }]);
 
   const { page: admin } = await outroCelular(browser, contas.admin);
-  await admin.goto(servidor.url + HOJE[1]);
+  await admin.goto(servidor.url + AGUARDANDO[1]);
   await cartaoDe(admin, 'gilo').tap();
   await admin.getByRole('radio', { name: 'Aceitar só desta vez' }).check();
   await botao(admin, 'Salvar').tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   await item(admin, 'Mais').tap();
   await admin.getByRole('link', { name: 'Preços do dia' }).tap();
   await estaNaTela(admin, 'admin', PRECOS);
@@ -435,8 +437,8 @@ test('17: o digitado e a busca continuam ao ir a "Preço do item" e voltar, com 
   await expect(preco(page, 'Cará, Caixa')).toBeFocused();
   await page.keyboard.type(',5');
   await expect(preco(page, 'Cará, Caixa')).toHaveValue('15,5');
-  await item(page, 'Hoje').tap();
-  await estaNaTela(page, 'admin', HOJE);
+  await item(page, 'Pedidos').tap();
+  await estaNaTela(page, 'admin', PEDIDOS);
   await page.goBack();
   await expect(preco(page, 'Cará, Caixa')).toHaveValue('15,50');
   await expect(preco(page, 'Inhame, Caixa')).toHaveValue('55,00');

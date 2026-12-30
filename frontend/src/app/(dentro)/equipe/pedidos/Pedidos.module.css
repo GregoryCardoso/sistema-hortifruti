@@ -1,0 +1,124 @@
+.tela,
+.secao,
+.dados,
+.cartao,
+.pedido,
+.itens,
+.item {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  overflow-wrap: anywhere;
+}
+
+.secao {
+  gap: var(--espaco-3);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.avisos,
+.itens {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.avisos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+}
+
+.aviso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+  width: 100%;
+  min-height: var(--toque);
+  padding: var(--espaco-2) var(--espaco-3);
+  border: 0;
+  border-left: 0.375rem solid var(--cor-caixa);
+  background: var(--cor-campo-fixo);
+  color: var(--cor-texto);
+  font-weight: var(--peso-forte);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.aviso svg {
+  flex: none;
+  color: var(--cor-folha);
+}
+
+.cartao {
+  gap: var(--espaco-4);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+}
+
+.dados,
+.pedido,
+.item {
+  align-items: flex-start;
+  gap: var(--espaco-1);
+}
+
+.dia {
+  margin: 0;
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.pedido {
+  padding-top: var(--espaco-3);
+  border-top: 1px solid var(--cor-borda);
+}
+
+.hora {
+  margin: 0;
+  font-size: var(--letra-base);
+  font-weight: var(--peso-forte);
+}
+
+.suave {
+  color: var(--cor-texto-suave);
+}
+
+.itens {
+  align-self: stretch;
+  gap: var(--espaco-2);
+}
+
+.etiqueta {
+  padding: 0 var(--espaco-2);
+  border-radius: var(--espaco-1);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+/* Lado a lado. Com letra ampliada, o botão passa para baixo. */
+.aguardando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2) var(--espaco-3);
+  align-self: stretch;
+}
+
+.resolver {
+  width: auto;
+  min-height: var(--toque);
+}

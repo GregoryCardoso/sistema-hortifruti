@@ -1,20 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import Campo from '@/components/ui/Campo';
 import Selecao from '@/components/ui/Selecao';
 import { useClientes } from '@/lib/cadastros';
 import { useMemoria } from '@/lib/memoria';
-import { NOME_DO_STATUS, useNotas } from '@/lib/notas';
+import { NOME_DO_STATUS, useNotas, useOrigemDaNota } from '@/lib/notas';
 import { verNota } from '@/lib/telas';
 import type { FiltrosDasNotas } from '@/types/api';
 import CartaoDaNota from './CartaoDaNota';
 import styles from './Notas.module.css';
 
-const SEM_FILTRO: FiltrosDasNotas = { status: 'andamento', data: '', clienteId: '', numero: '' };
-const SITUACOES = Object.entries({ andamento: 'Em andamento', ...NOME_DO_STATUS, todas: 'Todas' });
+const SEM_FILTRO: FiltrosDasNotas = { status: 'todas', data: '', clienteId: '', numero: '' };
+const SITUACOES = Object.entries({ todas: 'Todas', andamento: 'Em andamento', atrasadas: 'Atrasadas', ...NOME_DO_STATUS });
 
 export default function ListaDeNotas() {
   // O campo usa o estado, que muda na hora. A memória é para quando a pessoa volta.
@@ -22,6 +22,11 @@ export default function ListaDeNotas() {
   const [filtros, setFiltros] = useState(guardados);
   const consulta = useNotas(filtros);
   const clientes = useClientes();
+  const [, setOrigem] = useOrigemDaNota();
+  // A nota aberta daqui volta para cá.
+  useEffect(() => {
+    setOrigem(null);
+  }, [setOrigem]);
   function mudar(novo: Partial<FiltrosDasNotas>) {
     const novos = { ...filtros, ...novo };
     setFiltros(novos);

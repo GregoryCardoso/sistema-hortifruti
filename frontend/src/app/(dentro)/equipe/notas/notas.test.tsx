@@ -122,12 +122,13 @@ test('notas: cartão com tudo, vazia, e o aviso de que há mais', async () => {
 test('notas: os filtros vão para a API, continuam ao voltar, e o número vale sozinho; a lista anterior fica até a nova chegar', async () => {
   const { rerender } = abrirNotas();
   await screen.findByRole('link', { name: /Nota 0152/ });
-  expect(filtros()).toBe('/api/notas?status=andamento');
+  expect(filtros()).toBe('/api/notas?status=todas');
+  expect(within(screen.getByLabelText('Situação')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Todas', 'Em andamento', 'Atrasadas', 'Aberta', 'Confirmada', 'Em rota', 'Entregue', 'Cancelada']);
   await screen.findByRole('option', { name: 'Mercado do João' });
-  mudar(screen.getByLabelText('Situação'), 'todas');
+  mudar(screen.getByLabelText('Situação'), 'atrasadas');
   mudar(screen.getByLabelText('Data da entrega'), '2026-12-28');
   mudar(screen.getByLabelText('Cliente'), 'c1');
-  await waitFor(() => expect(filtros()).toBe('/api/notas?status=todas&data=2026-12-28&clienteId=c1'));
+  await waitFor(() => expect(filtros()).toBe('/api/notas?status=atrasadas&data=2026-12-28&clienteId=c1'));
   let soltar: (chegou: Response) => void = () => {};
   api['GET /api/notas'] = () => new Promise<Response>((resolve) => (soltar = resolve));
   const numero = screen.getByLabelText('Número da nota');
@@ -141,7 +142,7 @@ test('notas: os filtros vão para a API, continuam ao voltar, e o número vale s
   rerender(<Area><VerNota /></Area>);
   rerender(<Area><ListaDeNotas /></Area>);
   expect(screen.getByLabelText('Número da nota')).toHaveValue('0152');
-  expect(screen.getByLabelText('Situação')).toHaveValue('todas');
+  expect(screen.getByLabelText('Situação')).toHaveValue('atrasadas');
 });
 
 test('nota: pedidos, itens em cada situação, mudanças com autor, total e histórico', async () => {

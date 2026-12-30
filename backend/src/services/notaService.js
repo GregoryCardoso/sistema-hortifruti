@@ -2,7 +2,7 @@
 const { createHash } = require('crypto');
 const { ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
 const { escrever, lerComo } = require('../config/transacao');
-const { ehDia } = require('../lib/datas');
+const { diaEmSaoPaulo, ehDia } = require('../lib/datas');
 const { reais } = require('../lib/dinheiro');
 const { juntarNomes, porNomeEUnidade } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
@@ -18,8 +18,8 @@ const { pedidoMudou } = require('./versaoDoPedido');
 const MAXIMO_DE_NOTAS = 100;
 const NOME_DO_STATUS = { aberta: 'aberta', confirmada: 'confirmada', em_rota: 'em rota', entregue: 'entregue', cancelada: 'cancelada' };
 const EM_ANDAMENTO = ['aberta', 'confirmada', 'em_rota'];
-// O filtro `status` de cada escolha. Os outros valem por si.
-const GRUPOS = { andamento: EM_ANDAMENTO, todas: null };
+// O filtro `status` de cada escolha. Os outros valem por si. `atrasadas` são só as de dia passado.
+const GRUPOS = { andamento: EM_ANDAMENTO, atrasadas: EM_ANDAMENTO, todas: null };
 const PODE_EDITAR = [...EM_ANDAMENTO, 'entregue'];
 
 const naoEncontrada = () => new NotFoundError('NOTA_NAO_ENCONTRADA', 'Nota não encontrada.');
@@ -60,7 +60,7 @@ function paraTela(nota) {
   return { ...daEquipe, pedidos, historico: nota.historico, marca: marcaDe(nota) };
 }
 
-function limparFiltros(digitados) {
+function limparFiltros(digitados, agora) {
   const { status = 'andamento', data, clienteId, numero } = digitados;
   if (numero !== undefined) {
     // O número acha a nota em qualquer status, sozinho.
@@ -71,11 +71,12 @@ function limparFiltros(digitados) {
   // O ano zero não existe no banco.
   if (data !== undefined && (!ehDia(data) || data < '0001')) throw invalido('data');
   if (clienteId !== undefined && !ehUuid(clienteId)) throw invalido('clienteId');
-  return { status: status in GRUPOS ? GRUPOS[status] : [status], data, clienteId, antigasPrimeiro: status === 'andamento' };
+  const antesDe = status === 'atrasadas' ? diaEmSaoPaulo(agora) : null;
+  return { status: status in GRUPOS ? GRUPOS[status] : [status], data, antesDe, clienteId, antigasPrimeiro: ['andamento', 'atrasadas'].includes(status) };
 }
 
-async function listar({ pool }, usuarioId, digitados) {
-  const filtros = limparFiltros(digitados);
+async function listar({ pool, now }, usuarioId, digitados) {
+  const filtros = limparFiltros(digitados, now());
   // Uma a mais, só para saber se há outras.
   const notas = await lerComo(pool, usuarioId, (db) => notaModel.listar(db, { ...filtros, limite: MAXIMO_DE_NOTAS + 1 }));
   return { notas: notas.slice(0, MAXIMO_DE_NOTAS), temMais: notas.length > MAXIMO_DE_NOTAS };
@@ -88,7 +89,7 @@ async function buscar({ pool }, usuarioId, id) {
 }
 
 function conferirItem(item, { quantidade, quantidadeVista, precoCentavos, precoVisto }) {
-  if (item.situacao === 'aguardando') throw new ConflictError('ITEM_AGUARDANDO', 'Resolva este item em Hoje antes de mudar.');
+  if (item.situacao === 'aguardando') throw new ConflictError('ITEM_AGUARDANDO', 'Resolva este item em Pedidos antes de mudar.');
   if (item.situacao === 'recusado') throw new ConflictError('ITEM_RECUSADO', 'Item não atendido não pode ser mudado.');
   if (item.quantidade !== quantidadeVista || item.precoCentavos !== precoVisto) {
     throw new ConflictError('ITEM_MUDOU', 'Este item mudou depois que você abriu. Veja como ficou antes de salvar.');

@@ -10,8 +10,9 @@ import { situacaoDoErro } from '@/components/TelaSituacao';
 import Button from '@/components/ui/Button';
 import { presoEmBaixo } from '@/lib/margemDoFoco';
 import { useAviso, useFalhas } from '@/lib/memoria';
+import { useOrigemDaNota } from '@/lib/notas';
 import { useQuemEntrou } from '@/lib/sessao';
-import { menuDe, podeVer, telaDe, telaInicial, type Tela } from '@/lib/telas';
+import { menuDe, noMenu, NOTA_ABERTA, podeVer, telaDe, telaDeCima, telaInicial, type Tela } from '@/lib/telas';
 import type { Papel } from '@/types/api';
 import styles from './Area.module.css';
 
@@ -20,9 +21,10 @@ const CONTA = '/conta/';
 const REGIAO_MS = 100;
 
 function MenuDeBaixo({ papel, tela }: { papel: Papel; tela: Tela }) {
+  const atual = noMenu(papel, tela);
   const situacaoDe = (caminho: string) => {
     if (caminho === tela.caminho) return 'page';
-    return tela.caminho.startsWith(caminho) ? true : undefined;
+    return caminho === atual ? true : undefined;
   };
   return (
     <nav aria-label="Menu" className={styles.menu}>
@@ -37,19 +39,21 @@ function MenuDeBaixo({ papel, tela }: { papel: Papel; tela: Tela }) {
   );
 }
 
-function Topo({ tela, titulo }: { tela: Tela; titulo: Ref<HTMLHeadingElement> }) {
+function Topo({ papel, tela, titulo }: { papel: Papel; tela: Tela; titulo: Ref<HTMLHeadingElement> }) {
   const router = useRouter();
+  const [origemDaNota] = useOrigemDaNota();
+  const deCima = (tela.caminho === NOTA_ABERTA && origemDaNota) || telaDeCima(papel, tela);
   // Lido só no toque: `useSearchParams` aqui exigiria Suspense em todas as telas.
   const voltar = (event: MouseEvent) => {
     const id = tela.voltarCom && new URLSearchParams(window.location.search).get(tela.voltarCom);
     if (!id) return;
     event.preventDefault();
-    router.push(`${tela.dentroDe}?id=${encodeURIComponent(id)}`);
+    router.push(`${deCima}?id=${encodeURIComponent(id)}`);
   };
   return (
     <header className={styles.topo}>
-      {tela.dentroDe && (
-        <Link href={tela.dentroDe} prefetch={false} onClick={voltar} className={`${styles.atalho} ${styles.voltar}`}>
+      {deCima && (
+        <Link href={deCima} prefetch={false} onClick={voltar} className={`${styles.atalho} ${styles.voltar}`}>
           <ArrowLeft aria-hidden="true" />
           Voltar
         </Link>
@@ -111,7 +115,7 @@ export default function Area({ children }: { children: ReactNode }) {
   const faixa = pode && falha && regiaoPronta ? situacaoDoErro(falha) : null;
   return (
     <>
-      {pode && <Topo tela={tela} titulo={titulo} />}
+      {pode && <Topo papel={papel} tela={tela} titulo={titulo} />}
       {/* Sempre na página, mesmo vazia: o leitor de tela só anuncia o texto que entra em uma região que já existia. */}
       <div role="status">
         {faixa && (

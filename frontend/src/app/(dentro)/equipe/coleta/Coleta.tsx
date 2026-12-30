@@ -129,8 +129,9 @@ function Linha({ linha, data, travada, respostaEm, aoSumir }: PropsDaLinha) {
 
 const avisoDeAguardando = (n: number) =>
   `${n === 1 ? '1 item aguardando ficou' : `${n} itens aguardando ficaram`} fora da soma. Veja no fim da lista.`;
-const avisoDeAtrasadas = (n: number) =>
-  `${n === 1 ? '1 nota atrasada ainda não saiu e não entra' : `${n} notas atrasadas ainda não saíram e não entram`} nesta soma. Veja em Hoje.`;
+// Onde cada um acha as atrasadas.
+const avisoDeAtrasadas = (n: number, papel: Papel) =>
+  `${n === 1 ? '1 nota atrasada ainda não saiu e não entra' : `${n} notas atrasadas ainda não saíram e não entram`} nesta soma. Veja em ${papel === 'admin' ? 'Notas' : 'Hoje'}.`;
 
 type PropsDaLista = Pick<PropsDaLinha, 'travada' | 'respostaEm'> & { lista: ListaDeColeta; papel: Papel };
 
@@ -149,7 +150,7 @@ function Lista({ lista: { data, linhas, aguardando, atrasadas }, papel, ...estad
   return (
     <>
       {aguardando.length > 0 && <p className={styles.aviso}>{avisoDeAguardando(aguardando.length)}</p>}
-      {atrasadas > 0 && <p className={styles.aviso}>{avisoDeAtrasadas(atrasadas)}</p>}
+      {atrasadas > 0 && <p className={styles.aviso}>{avisoDeAtrasadas(atrasadas, papel)}</p>}
       <section aria-labelledby={`${id}-dia`} className={styles.secao}>
         <h2 ref={titulo} id={`${id}-dia`} tabIndex={-1} className={styles.titulo}>
           {`Coleta de ${diaDaSemana(data)}`}
@@ -177,7 +178,7 @@ function Lista({ lista: { data, linhas, aguardando, atrasadas }, papel, ...estad
           <h2 id={`${id}-aguardando`} className={styles.titulo}>
             {`Itens aguardando (${aguardando.length})`}
           </h2>
-          {papel === 'admin' && <p>Resolva em Hoje.</p>}
+          {papel === 'admin' && <p>Resolva em Pedidos.</p>}
           <Cartoes>
             {aguardando.map(({ id: itemId, nome, unidade, quantidade, cliente, observacao }) => (
               <Cartao key={itemId} titulo={`${nome}, ${mostrarQuantidade(quantidade)} ${unidade}`} detalhes={[cliente, observacao && `Observação: ${observacao}`]} />

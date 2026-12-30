@@ -8,6 +8,8 @@ const { estaNaTela, item } = require('./telas');
 
 const INICIO = ['Início', '/cliente/inicio/'];
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
+const AGUARDANDO = ['Itens aguardando', '/equipe/pedidos/aguardando/'];
 const NOTAS = ['Notas', '/equipe/notas/'];
 const NOTA = ['Nota', '/equipe/notas/ver/'];
 const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
@@ -145,25 +147,37 @@ test('o dia inteiro, só pelas telas: cliente pede para hoje e amanhã; admin re
 
   const { page: admin } = await celular(browser, contas.admin);
   await admin.goto(servidor.url);
-  await estaNaTela(admin, 'admin', HOJE);
-  await expect(secao(admin, /^Notas de /).getByRole('link').filter({ hasText: 'Loja de Ana' })).toHaveText(/Total até agora R\$\s375,00Aberta1 pendência$/);
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  const daAna = secao(admin, 'Loja de Ana');
+  await expect(daAna.getByRole('heading', { level: 3 })).toHaveText([/^Hoje, /, /^Amanhã, /]);
+  await expect(daAna.getByRole('heading', { level: 4 })).toHaveCount(3);
+  await expect(principal(admin)).not.toContainText('R$');
+  await item(admin, 'Notas').tap();
+  await expect(cartaoDe(admin, 'Loja de Ana').filter({ hasText: '375,00' })).toHaveText(/Total até agora R\$\s375,00Aberta1 pendência$/);
+  await item(admin, 'Pedidos').tap();
+  await admin.getByRole('link', { name: '1 item aguardando', exact: true }).tap();
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   await cartaoDe(admin, /^gilo, 2 Caixa/).tap();
   await estaNaTela(admin, 'admin', RESOLVER);
   await admin.getByRole('radio', { name: 'Aceitar só desta vez' }).check();
   await botao(admin, 'Salvar').tap();
-  await estaNaTela(admin, 'admin', HOJE);
-  await expect(secao(admin, 'Itens aguardando')).toContainText('Nenhum item aguardando.');
-  await expect(secao(admin, 'Itens sem preço (1)')).toBeVisible();
-  await admin.getByRole('link', { name: 'Ver preços do dia' }).tap();
+  await estaNaTela(admin, 'admin', AGUARDANDO);
+  await expect(principal(admin)).toContainText('Nenhum item aguardando.');
+  await admin.getByRole('link', { name: 'Voltar', exact: true }).tap();
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  await expect(daAna).toContainText('Só desta vez');
+  await expect(admin.getByRole('link', { name: /aguardando$/ })).toHaveCount(0);
+  await admin.getByRole('link', { name: '1 item sem preço', exact: true }).tap();
   await estaNaTela(admin, 'admin', PRECOS);
   await cartaoDe(admin, 'gilo').tap();
   await admin.getByLabel(/^Preço de 1 /).fill('10');
   await botao(admin, 'Salvar').tap();
   await estaNaTela(admin, 'admin', PRECOS);
-  await item(admin, 'Hoje').tap();
-  await estaNaTela(admin, 'admin', HOJE);
-  await expect(secao(admin, 'Itens sem preço')).toContainText('Nenhum item sem preço.');
-  await cartaoDe(admin, 'Loja de Ana').tap();
+  await item(admin, 'Pedidos').tap();
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  await expect(daAna).toBeVisible();
+  await expect(admin.getByRole('link', { name: /sem preço$/ })).toHaveCount(0);
+  await daAna.getByRole('link', { name: /^Ver nota/ }).first().tap();
   await estaNaTela(admin, 'admin', NOTA);
   await botao(admin, 'Confirmar nota').tap();
   await botao(admin, 'Sim, confirmar').tap();
@@ -186,9 +200,12 @@ test('o dia inteiro, só pelas telas: cliente pede para hoje e amanhã; admin re
   expect(recebido).not.toContain(ana.telefone);
   expect(recebido).not.toMatch(/telefone|documento|Tio do Teste|criadoPor/);
 
-  await item(admin, 'Hoje').tap();
-  await estaNaTela(admin, 'admin', HOJE);
-  await cartaoDe(admin, 'Loja de Ana').tap();
+  // Confirmada, só a de amanhã continua em Pedidos.
+  await item(admin, 'Pedidos').tap();
+  await expect(daAna.getByRole('heading', { level: 3 })).toHaveText([/^Amanhã, /]);
+  await item(admin, 'Notas').tap();
+  await estaNaTela(admin, 'admin', NOTAS);
+  await cartaoDe(admin, 'Loja de Ana').filter({ hasText: 'Confirmada' }).tap();
   await expect(admin.getByRole('link', { name: /^Mudar pedido/ })).toHaveCount(0);
   await botao(admin, 'Reabrir nota').tap();
   await botao(admin, 'Sim, reabrir').tap();
@@ -237,10 +254,17 @@ test('o dia inteiro, só pelas telas: cliente pede para hoje e amanhã; admin re
   await campo(page, CAIXA).fill('2');
   const novo = await pedirNaTela(0);
   expect(await notaDe(novo)).not.toBe(notaId);
-  await item(admin, 'Hoje').tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await item(admin, 'Pedidos').tap();
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  await expect(daAna.getByRole('heading', { level: 3 })).toHaveText([/^Hoje, /, /^Amanhã, /]);
+  await expect(daAna.getByRole('heading', { level: 4 })).toHaveCount(2);
+  await item(admin, 'Notas').tap();
+  // Pedidos também tem uma data.
+  await estaNaTela(admin, 'admin', NOTAS);
+  await campoData(admin).fill(await diaDaqui(0));
   await expect(cartaoDe(admin, 'Loja de Ana')).toHaveCount(2);
-  await expect(cartaoDe(admin, 'Loja de Ana').last()).toHaveText(/Cancelada$/);
+  await expect(cartaoDe(admin, 'Loja de Ana').filter({ hasText: /Aberta$/ })).toHaveCount(1);
+  await expect(cartaoDe(admin, 'Loja de Ana').filter({ hasText: /Cancelada$/ })).toHaveCount(1);
   expect(await passosDe(notaId)).toEqual([
     ['aberta', null, false, false], ['confirmada', null, false, false], ['aberta', null, false, false], ['aberta', 'Acabou na lavoura', false, true], ['aberta', 'Choveu muito', false, true],
     ['cancelada', 'Todos os pedidos foram cancelados.', true, false],
@@ -445,54 +469,57 @@ test('motivo enorme é cortado em 200, só espaços não vale, e o texto com mar
   await expect(principal(cliente).locator('img')).toHaveCount(0);
 });
 
-test('Hoje: trocar de data depressa fica com a última, campo apagado volta para hoje, dia vazio, endereço com data errada e o voltar do navegador', async ({ browser }) => {
+test('Pedidos: trocar de data depressa fica com a última, campo apagado mostra todas, dia vazio, endereço com data errada e o voltar do navegador', async ({ browser }) => {
   await clienteComPedido(browser, 'Gael', { dia: 5, quantidade: 1 });
   await clienteComPedido(browser, 'Hugo', { dia: 6, quantidade: 2 });
   const { page, context } = await celular(browser, contas.admin);
   // `data` no endereço não é usada: nem a certa, nem a errada, derruba a tela.
   for (const consulta of ['?data=2026-02-30', '?data=abc', '?data=', `?data=${await diaDaqui(5)}`]) {
-    await page.goto(`${servidor.url}${HOJE[1]}${consulta}`);
-    await estaNaTela(page, 'admin', HOJE);
-    await expect(campoData(page)).toHaveValue(await diaDaqui(0));
-    await expect(secao(page, /^Notas de /)).toBeVisible();
+    await page.goto(`${servidor.url}${PEDIDOS[1]}${consulta}`);
+    await estaNaTela(page, 'admin', PEDIDOS);
+    await expect(campoData(page)).toHaveValue('');
+    await expect(secao(page, 'Loja de Gael')).toBeVisible();
+    await expect(secao(page, 'Loja de Hugo')).toBeVisible();
   }
   const [cinco, seis] = [await diaDaqui(5), await diaDaqui(6)];
   // A resposta da primeira data chega depois da segunda.
   let soltar;
   servidor.antes = (req, res) => {
-    if (!req.url.endsWith(`/painel?data=${cinco}`)) return false;
+    if (!req.url.endsWith(`/painel/pedidos?data=${cinco}`)) return false;
     soltar = () => !res.destroyed && servidor.responder(req, res);
     return true;
   };
   await campoData(page).fill(cinco);
   await expect.poll(() => typeof soltar).toBe('function');
   await campoData(page).fill(seis);
-  await expect(secao(page, new RegExp(`^Notas de .+, ${diaEMes(seis)} \\(1\\)$`))).toContainText('Loja de Hugo');
+  await expect(secao(page, 'Loja de Hugo')).toContainText(diaEMes(seis));
+  await expect(principal(page)).not.toContainText('Loja de Gael');
   soltar();
   servidor.antes = null;
   await item(page, 'Mais').tap();
-  await item(page, 'Hoje').tap();
+  await item(page, 'Pedidos').tap();
   await expect(campoData(page)).toHaveValue(seis);
   await expect(principal(page)).toContainText('Loja de Hugo');
   await expect(principal(page)).not.toContainText('Loja de Gael');
 
-  await cartaoDe(page, 'Loja de Hugo').tap();
+  await secao(page, 'Loja de Hugo').getByRole('link', { name: /^Ver nota/ }).tap();
   await estaNaTela(page, 'admin', NOTA);
   await page.getByRole('link', { name: /^Mudar pedido/ }).tap();
   await estaNaTela(page, 'admin', MUDAR);
   await page.goBack();
   await estaNaTela(page, 'admin', NOTA);
   await page.goBack();
-  await estaNaTela(page, 'admin', HOJE);
+  await estaNaTela(page, 'admin', PEDIDOS);
   await expect(campoData(page)).toHaveValue(seis);
   await campoData(page).fill('');
-  await expect(campoData(page)).toHaveValue(await diaDaqui(0));
+  await expect(secao(page, 'Loja de Gael')).toBeVisible();
+  await expect(secao(page, 'Loja de Hugo')).toBeVisible();
   const vazio = await diaDaqui(200);
   await campoData(page).fill(vazio);
-  await expect(secao(page, new RegExp(`${diaEMes(vazio)}$`))).toContainText('Nenhuma nota para este dia.');
+  await expect(principal(page)).toContainText('Nenhum pedido pendente para este dia.');
   await conferir(page, 'dia vazio');
   // Data impossível, pela API: recusada, e a tela continua como estava.
-  expect((await context.request.get(`${servidor.url}/api/painel?data=2026-02-30`)).status()).toBe(400);
+  expect((await context.request.get(`${servidor.url}/api/painel/pedidos?data=2026-02-30`)).status()).toBe(400);
 });
 
 test('muitas notas, com nomes longos e em todas as situações: vêm todas, cabem em 360 px e a 200%, e abrir a última responde', async ({ browser }) => {
@@ -506,21 +533,19 @@ test('muitas notas, com nomes longos e em todas as situações: vêm todas, cabe
      from enderecos e where e.cliente_id = $1 and e.descricao like 'Rua % %' and e.descricao like $3`,
     [pessoa.clienteId, dia, `%${LONGO}`]
   );
-  for (const [quem, papel, tela] of [[contas.admin, 'admin', NOTA], [rui, 'funcionario', NOTA_DO_DIA]]) {
-    const { page } = await celular(browser, quem);
-    await abrirHoje(page, papel);
-    if (papel === 'admin') await campoData(page).fill(dia);
-    else await campoData(page).selectOption(dia);
-    const notas = secao(page, new RegExp(`^Notas de .+, ${diaEMes(dia)} `));
-    const { n } = (await sql('select count(*)::int as n from notas where data_entrega = $1', [dia]))[0];
-    await expect(notas.getByRole('link')).toHaveCount(n);
-    expect(n).toBeGreaterThanOrEqual(150);
-    await expect(notas.getByRole('heading')).toContainText(`(${n})`);
-    await expect(notas.getByRole('link').last()).toContainText('Cancelada');
-    await conferir(page, `muitas notas, ${papel}`);
-    await notas.getByRole('link').last().tap();
-    await estaNaTela(page, papel, tela);
-  }
+  // As do admin, com 60 clientes, estão em pedidos-pendentes.spec.js.
+  const { page } = await celular(browser, rui);
+  await abrirHoje(page, 'funcionario');
+  await campoData(page).selectOption(dia);
+  const notas = secao(page, new RegExp(`^Notas de .+, ${diaEMes(dia)} `));
+  const { n } = (await sql('select count(*)::int as n from notas where data_entrega = $1', [dia]))[0];
+  await expect(notas.getByRole('link')).toHaveCount(n);
+  expect(n).toBeGreaterThanOrEqual(150);
+  await expect(notas.getByRole('heading')).toContainText(`(${n})`);
+  await expect(notas.getByRole('link').last()).toContainText('Cancelada');
+  await conferir(page, 'muitas notas');
+  await notas.getByRole('link').last().tap();
+  await estaNaTela(page, 'funcionario', NOTA_DO_DIA);
 });
 
 test('cliente e funcionário não abrem as telas novas do admin, o cliente não abre as da equipe, e sem login vai para Entrar', async ({ browser }) => {
@@ -537,7 +562,7 @@ test('cliente e funcionário não abrem as telas novas do admin, o cliente não 
   // O admin tem a Nota com as ações: a do funcionário não é dele.
   const { page: admin } = await celular(browser, contas.admin);
   await admin.goto(servidor.url + daEquipe);
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', PEDIDOS);
   await doRui.context.clearCookies();
   await doRui.page.goto(servidor.url + daEquipe);
   await expect(doRui.page.getByRole('heading', { name: 'Entrar' })).toBeVisible();

@@ -185,7 +185,8 @@ test.each([
   ['funcionário, para depois', ANA, { dataEntrega: '2027-01-02' }, '/equipe/hoje/', 'Pedido criado na nota 0152, para sábado, 02/01. Ela aparece aqui na véspera.'],
   ['funcionário, em nota confirmada', ANA, { reabriu: true }, '/equipe/hoje/', 'Pedido criado. A nota 0152 estava confirmada e voltou para aberta.'],
   ['funcionário, em nota confirmada de depois', ANA, { reabriu: true, dataEntrega: '2027-01-02' }, '/equipe/hoje/', 'Pedido criado. A nota 0152 estava confirmada e voltou para aberta. Ela aparece aqui na véspera.'],
-  ['admin, para depois', TIO, { dataEntrega: '2027-01-02' }, '/equipe/notas/ver/?id=n1', 'Pedido criado na nota 0152.'],
+  ['admin, para depois', TIO, { dataEntrega: '2027-01-02' }, '/equipe/pedidos/', 'Pedido criado na nota 0152.'],
+  ['admin, em nota confirmada', TIO, { reabriu: true }, '/equipe/pedidos/', 'Pedido criado. A nota 0152 estava confirmada e voltou para aberta.'],
 ])('enviou, %s: vai para a tela certa, com o aviso', async (_nome, usuario, dados, destino, aviso) => {
   api['GET /api/sessao'] = () => ok({ usuario });
   const criado = { ...CRIADO, ...dados };

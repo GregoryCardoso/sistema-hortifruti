@@ -5,6 +5,7 @@ const { PEDIDO, LONGO, principal, alerta, mais, campo, irRevisar, enviar, confer
 const { estaNaTela, item, PEDIR_PARA } = require('./telas');
 
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
 const ALTERAR = ['Alterar pedido', '/cliente/pedidos/alterar/'];
 const [CRIAR, CATALOGO, ESCREVER, REVISAR] = PEDIR_PARA;
 const CAIXA = 'Tomate italiano, Caixa';
@@ -311,7 +312,7 @@ test('sair da tela antes da resposta: o aviso diz de qual cliente é e não tira
   await botao(page, 'Sair').tap();
   await estaFora(page);
   await entrar(page, contas.admin.telefone);
-  await estaNaTela(page, 'admin', HOJE);
+  await estaNaTela(page, 'admin', PEDIDOS);
   responder();
   await page.waitForTimeout(500);
   await expect(page.getByText(/^O pedido para |Sem resposta do sistema/)).toHaveCount(0);

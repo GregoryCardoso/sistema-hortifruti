@@ -8,6 +8,7 @@ const { estaNaTela, item } = require('./telas');
 
 const COLETA = ['Coleta', '/equipe/coleta/'];
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
 
 let loja;
 let contas, servidor, sql, criarProduto, vinculo, novaPessoa;
@@ -174,8 +175,8 @@ test('trocar de data depressa, com respostas fora de ordem: fica a última, e o 
   for (const dia of [amanha, depois, amanha, hoje, amanha]) await campoData(admin).fill(dia);
   await expect(tituloDo(admin, amanha)).toBeVisible();
   await expect.poll(() => linhas(admin)).toEqual(['x Tomate italiano 7 Caixa (20 kg) Coletado']);
-  await item(admin, 'Hoje').tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await item(admin, 'Pedidos').tap();
+  await estaNaTela(admin, 'admin', PEDIDOS);
   await item(admin, 'Coleta').tap();
   await expect(tituloDo(admin, amanha)).toBeVisible();
   await campoData(admin).fill('');
@@ -310,11 +311,11 @@ test('dia sem produto, só com aguardando e nota atrasada: avisa os dois, diz qu
   for (const [dias, status] of [[-1, 'confirmada'], [-2, 'aberta'], [-3, 'em_rota'], [-4, 'confirmada']]) {
     await sql('insert into notas (cliente_id, endereco_id, data_entrega, status) select $1, id, $2, $3 from enderecos where cliente_id = $1', [gil.clienteId, await diaDaqui(dias), status]);
   }
-  for (const [pessoa, papel, quantas] of [[rui, 'funcionario', 2], [contas.admin, 'admin', 3]]) {
+  for (const [pessoa, papel, quantas, onde] of [[rui, 'funcionario', 2, 'Hoje'], [contas.admin, 'admin', 3, 'Notas']]) {
     const { page } = await celular(browser, pessoa);
     await abrir(page, papel);
     await expect(principal(page)).toContainText('2 itens aguardando ficaram fora da soma. Veja no fim da lista.');
-    await expect(principal(page)).toContainText(`${quantas} notas atrasadas ainda não saíram e não entram nesta soma. Veja em Hoje.`);
+    await expect(principal(page)).toContainText(`${quantas} notas atrasadas ainda não saíram e não entram nesta soma. Veja em ${onde}.`);
     await expect(principal(page)).toContainText('Nada para coletar neste dia.');
     await expect(principal(page)).not.toContainText('Coletados');
     await expect(page.getByRole('checkbox')).toHaveCount(0);

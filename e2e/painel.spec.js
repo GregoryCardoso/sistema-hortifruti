@@ -1,4 +1,4 @@
-// Fatia 1.7a: Hoje do admin e do funcionário, a nota do funcionário e "Mudar pedido" no celular, com banco de verdade.
+// Fatia 1.7a: Hoje e a nota do funcionário, e "Mudar pedido" no celular, com banco de verdade.
 const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { TEXTOS, esperarApp } = require('./helpers');
@@ -7,10 +7,10 @@ const { LONGO, principal, alerta, conferir, conferirPergunta, abrirLoja } = requ
 const { estaNaTela } = require('./telas');
 
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
 const NOTA = ['Nota', '/equipe/notas/ver/'];
 const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 const MUDAR = ['Mudar pedido', '/equipe/notas/pedido/'];
-const PRECOS = ['Preços do dia', '/equipe/mais/precos/'];
 
 let loja;
 let contas, servidor, sql, vinculo, novaPessoa;
@@ -42,7 +42,6 @@ async function celular(browser, pessoa) {
 const mandar = (context, metodo, caminho, data) => context.request[metodo](`${servidor.url}/api${caminho}`, { headers: { Origin: servidor.url }, data });
 const ler = async (context, caminho) => (await (await context.request.get(`${servidor.url}/api${caminho}`)).json()).data;
 const diaDaqui = async (dias) => (await sql("select ((now() at time zone 'America/Sao_Paulo')::date + $1::int)::text as dia", [dias]))[0].dia;
-const diaEMes = (dia) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 // O cliente pede no prazo, e o teste traz a nota para o dia que precisa.
 async function clienteComPedido(browser, nome, { dia = 0, status = 'aberta', ruas, ...dados } = {}) {
   const pessoa = await novaPessoa(nome, { ruas });
@@ -67,37 +66,6 @@ async function abrirHoje(page, pessoa) {
   await estaNaTela(page, pessoa.papel, HOJE);
   await expect(secao(page, /^Notas de /)).toBeVisible();
 }
-
-test('admin: notas de hoje, atrasadas, pendências de todas as datas, outra data, e o cartão abre a Nota', async ({ browser }) => {
-  await clienteComPedido(browser, 'Ana');
-  await clienteComPedido(browser, 'Bia', { dia: -2 });
-  await clienteComPedido(browser, 'Caio', { dia: 9, itens: [{ produtoUnidadeId: await vinculo('Rúcula', 'Molho'), quantidade: 3 }] });
-  const { page } = await celular(browser, contas.admin);
-  await abrirHoje(page, contas.admin);
-  await expect(secao(page, /^Notas de /).getByRole('link').filter({ hasText: 'Loja de Ana' })).toHaveText(/^Loja de AnaNota \d{4,}Entrega .+Rua das Flores, 10Total R\$\s300,00Aberta$/);
-  await expect(secao(page, /^Atrasadas \(\d+\)$/)).toContainText('Loja de Bia');
-  await expect(principal(page)).not.toContainText('Loja de Caio');
-  await expect(secao(page, /^Itens sem preço \(\d+\)$/)).toContainText('De todas as datas.');
-  await conferir(page, 'hoje do admin');
-
-  const longe = await diaDaqui(9);
-  await campoData(page).fill(longe);
-  await expect(secao(page, new RegExp(`^Notas de .+, ${diaEMes(longe)} \\(1\\)$`))).toContainText('Loja de Caio');
-  await expect(page.getByRole('heading', { name: /^Atrasadas/ })).toHaveCount(0);
-  await conferir(page, 'hoje em outra data');
-  await cartaoDe(page, 'Loja de Caio').tap();
-  await estaNaTela(page, 'admin', NOTA);
-  // De volta, a data escolhida continua.
-  await page.goBack();
-  await estaNaTela(page, 'admin', HOJE);
-  await expect(campoData(page)).toHaveValue(longe);
-  await botao(page, 'Voltar para hoje').tap();
-  await expect(campoData(page)).toHaveValue(await diaDaqui(0));
-  await expect(campoData(page)).toBeFocused();
-  await expect(cartaoDe(page, 'Loja de Ana')).toBeVisible();
-  await page.getByRole('link', { name: 'Ver preços do dia' }).tap();
-  await estaNaTela(page, 'admin', PRECOS);
-});
 
 test('funcionário: hoje, amanhã e atrasada confirmada; a nota não tem botão, autor nem telefone; fora da janela não abre', async ({ browser }) => {
   const daqui = await clienteComPedido(browser, 'Duda', { observacao: 'cedo' });
@@ -136,11 +104,11 @@ test('funcionário: hoje, amanhã e atrasada confirmada; a nota não tem botão,
   await estaNaTela(page, 'funcionario', HOJE);
 });
 
-test('mudar pedido: observação nova chega ao cliente e a Hoje; outra pessoa salvou antes; sem internet o digitado fica; toque duplo grava uma vez', async ({ browser }) => {
+test('mudar pedido: observação nova chega ao cliente e a Pedidos; outra pessoa salvou antes; sem internet o digitado fica; toque duplo grava uma vez', async ({ browser }) => {
   const { page: cliente, context: doCliente, pedido, notaId } = await clienteComPedido(browser, 'Hugo');
   const { page, context } = await celular(browser, contas.admin);
-  await abrirHoje(page, contas.admin);
-  await cartaoDe(page, 'Loja de Hugo').tap();
+  await page.goto(servidor.url + PEDIDOS[1]);
+  await secao(page, 'Loja de Hugo').getByRole('link', { name: /^Ver nota/ }).tap();
   await estaNaTela(page, 'admin', NOTA);
   await conferir(page, 'nota com mudar pedido');
   await page.getByRole('link', { name: /^Mudar pedido de / }).tap();
@@ -168,6 +136,11 @@ test('mudar pedido: observação nova chega ao cliente e a Hoje; outra pessoa sa
   await expect(page.getByText('Pedido salvo.', { exact: true })).toBeVisible();
   await expect(principal(page)).toContainText('Observação: Entregar nos fundos');
   expect(await sql('select versao, observacao from pedidos where id = $1', [pedido.id])).toEqual([{ versao: 3, observacao: 'Entregar nos fundos' }]);
+  await page.getByRole('link', { name: 'Voltar', exact: true }).tap();
+  await estaNaTela(page, 'admin', PEDIDOS);
+  await expect(secao(page, 'Loja de Hugo')).toContainText('Obs.: Entregar nos fundos');
+  await page.goBack();
+  await estaNaTela(page, 'admin', NOTA);
   await cliente.goto(`${servidor.url}/cliente/pedidos/ver/?id=${pedido.id}`);
   await expect(principal(cliente)).toContainText('Entregar nos fundos');
   await expect(principal(cliente)).not.toContainText('Tio do Teste');

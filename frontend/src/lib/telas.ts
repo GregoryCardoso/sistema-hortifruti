@@ -18,6 +18,8 @@ export const ESCREVER_ITEM = '/cliente/catalogo/escrever/';
 export const PEDIDOS = '/cliente/pedidos/';
 const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
 const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
+export const PEDIDOS_PENDENTES = '/equipe/pedidos/';
+export const AGUARDANDO = `${PEDIDOS_PENDENTES}aguardando/`;
 export const HOJE = '/equipe/hoje/';
 const RESOLVER_ITEM = `${HOJE}item/`;
 const NOTA_DO_DIA = `${HOJE}nota/`;
@@ -26,7 +28,7 @@ const CATALOGO_DO_CLIENTE = `${PEDIR_PARA}catalogo/`;
 const ESCREVER_PARA = `${PEDIR_PARA}escrever/`;
 const REVISAR_PARA = `${PEDIR_PARA}revisar/`;
 export const NOTAS = '/equipe/notas/';
-const NOTA_ABERTA = `${NOTAS}ver/`;
+export const NOTA_ABERTA = `${NOTAS}ver/`;
 const EDITAR_ITEM = `${NOTAS}item/`;
 const CANCELAR_NOTA = `${NOTAS}cancelar/`;
 const MUDAR_PEDIDO = `${NOTAS}pedido/`;
@@ -39,7 +41,7 @@ export const CLIENTES = '/equipe/mais/clientes/';
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 
-// `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai.
+// `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai: ver `telaDeCima`.
 // `voltarCom` é o nome, no endereço, do id que a tela de `dentroDe` precisa receber de volta.
 export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; voltarCom?: string };
 
@@ -59,10 +61,14 @@ export const TELAS: Tela[] = [
   { caminho: PEDIDO_ABERTO, titulo: 'Pedido', papeis: CLIENTE, dentroDe: PEDIDOS },
   { caminho: ALTERAR_PEDIDO, titulo: 'Alterar pedido', papeis: CLIENTE, dentroDe: PEDIDO_ABERTO, voltarCom: 'pedido' },
   { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
-  { caminho: HOJE, titulo: 'Hoje', papeis: EQUIPE, Icone: CalendarDays },
-  { caminho: RESOLVER_ITEM, titulo: 'Resolver item', papeis: ADMIN, dentroDe: HOJE },
+  { caminho: PEDIDOS_PENDENTES, titulo: 'Pedidos', papeis: ADMIN, Icone: ShoppingBasket },
+  { caminho: AGUARDANDO, titulo: 'Itens aguardando', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
+  { caminho: HOJE, titulo: 'Hoje', papeis: FUNCIONARIO, Icone: CalendarDays },
+  // Continua no endereço antigo, como as de criar pedido: há link guardado.
+  { caminho: RESOLVER_ITEM, titulo: 'Resolver item', papeis: ADMIN, dentroDe: AGUARDANDO },
   // A do admin é a de Notas, com as ações.
   { caminho: NOTA_DO_DIA, titulo: 'Nota', papeis: FUNCIONARIO, dentroDe: HOJE },
+  // Para o admin, dentro de Pedidos: ele não vê Hoje.
   { caminho: PEDIR_PARA, titulo: 'Criar pedido', papeis: EQUIPE, dentroDe: HOJE },
   { caminho: CATALOGO_DO_CLIENTE, titulo: 'Catálogo', papeis: EQUIPE, dentroDe: PEDIR_PARA },
   { caminho: ESCREVER_PARA, titulo: 'Não encontrei o produto', papeis: EQUIPE, dentroDe: CATALOGO_DO_CLIENTE, voltarCom: 'cliente' },
@@ -132,6 +138,19 @@ export function menuDe(papel: Papel): ItemDoMenu[] {
 
 export function telaInicial(papel: Papel): string {
   return menuDe(papel)[0].caminho;
+}
+
+// A tela que leva até esta. Se a pessoa não vê a de cima, vale a inicial dela.
+export function telaDeCima(papel: Papel, { dentroDe }: Tela): string | undefined {
+  if (!dentroDe) return undefined;
+  return podeVer(papel, telaDe(dentroDe)) ? dentroDe : telaInicial(papel);
+}
+
+// O item do menu a que a tela pertence. Conta não tem nenhum.
+export function noMenu(papel: Papel, tela: Tela): string | undefined {
+  if (tela.Icone) return tela.caminho;
+  const deCima = telaDe(telaDeCima(papel, tela) ?? '');
+  return deCima && noMenu(papel, deCima);
 }
 
 // `voltar` vem do endereço, que qualquer um pode montar. Só serve se for uma tela daqui; o resto vira `/`.

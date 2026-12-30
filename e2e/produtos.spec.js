@@ -659,7 +659,7 @@ test('28: sem internet, a lista vista continua, "Salvar" avisa e mantém tudo, e
   await expect(cartao(page, `${nome} novo`)).toBeVisible();
 
   await context.setOffline(true);
-  await item(page, 'Hoje').tap();
+  await item(page, 'Pedidos').tap();
   await estaNoInicio(page, 'admin');
   await item(page, 'Mais').tap();
   await link(page, 'Produtos').tap();

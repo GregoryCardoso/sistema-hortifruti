@@ -166,7 +166,7 @@ test('15: cliente pede; admin reduz, remove, põe preço e confirma; cliente vê
   await admin.goto(servidor.url);
   await item(admin, 'Notas').tap();
   await estaNaTela(admin, 'admin', NOTAS);
-  await expect(admin.getByLabel('Situação')).toHaveValue('andamento');
+  await expect(admin.getByLabel('Situação')).toHaveValue('todas');
   await expect(cartaoDe(admin, 'Loja de Ana')).toHaveText(/^Loja de AnaNota \d{4,}Entrega .+, \d\d\/\d\dRua das Flores, 10Total até agora R\$\s311,25Aberta1 pendência$/);
   await conferir(admin, 'notas');
   await cartaoDe(admin, 'Loja de Ana').tap();
@@ -677,8 +677,8 @@ test('nota que muda com a pergunta aberta: o total perguntado não troca, a conf
   await expect(principal(page)).toContainText('Motivo: Chuva.');
   await expect(pergunta(page)).toHaveCount(0);
   await expect(principal(page).getByRole('button')).toHaveCount(0);
-  await item(page, 'Hoje').tap();
-  await expect(titulo(page)).toHaveText('Hoje');
+  await item(page, 'Pedidos').tap();
+  await expect(titulo(page)).toHaveText('Pedidos');
   expect(await passosDe(notaId)).toEqual(['aberta', 'cancelada']);
 });
 
@@ -754,8 +754,12 @@ test('13: filtros em 360 px: número sozinho, situação, data e cliente, nada e
   const { page, context } = await outroCelular(browser, contas.admin);
   await agirPelaApi(context, notaId, 'cancelar', { motivo: 'Chuva' });
   await page.goto(servidor.url + NOTAS[1]);
+  // Abre com todas, também a cancelada. Em andamento, ela some.
   await expect(cartaoDe(page, 'Loja de Luan')).toBeVisible();
+  await expect(cartaoDe(page, 'Loja de Kátia')).toContainText('Cancelada');
+  await page.getByLabel('Situação').selectOption('andamento');
   await expect(cartaoDe(page, 'Loja de Kátia')).toHaveCount(0);
+  await expect(cartaoDe(page, 'Loja de Luan')).toBeVisible();
   await page.getByLabel('Número da nota').fill(`00${pedido.notaNumero}`);
   await expect(principal(page)).toContainText('Procurando só pelo número.');
   await expect(principal(page).getByRole('listitem')).toHaveCount(1);

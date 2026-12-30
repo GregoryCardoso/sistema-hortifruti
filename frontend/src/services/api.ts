@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
-  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -297,6 +297,11 @@ export async function cancelarNota(id: string, dados: { marca: string; motivo: s
 // Sem data, o servidor usa hoje.
 export function verPainel(data: string, signal?: AbortSignal): Promise<Painel> {
   return request<Painel>(data ? `/painel?${new URLSearchParams({ data })}` : '/painel', { signal });
+}
+
+// Sem data, o servidor traz todas.
+export function verPedidosPendentes(data: string, signal?: AbortSignal): Promise<PedidosPendentes> {
+  return request<PedidosPendentes>(data ? `/painel/pedidos?${new URLSearchParams({ data })}` : '/painel/pedidos', { signal });
 }
 
 export async function buscarNotaDoDia(id: string, signal?: AbortSignal): Promise<NotaDoDia> {

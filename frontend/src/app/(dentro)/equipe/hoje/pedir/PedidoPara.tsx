@@ -8,10 +8,11 @@ import Consulta, { NaoEncontrado } from '@/components/Consulta';
 import type { Para, ResultadoDoCatalogo } from '@/components/pedido/para';
 import { diaDaSemana, diaEMes } from '@/lib/datas';
 import { presoEmCima } from '@/lib/margemDoFoco';
+import { TODOS_OS_PEDIDOS, useFiltrosDosPedidos } from '@/lib/notas';
 import { MUDA_COM_ITEM_RESOLVIDO, numeroDaNota } from '@/lib/pedidos';
 import { consultaDasOpcoesDe, consultaDoCatalogoDe } from '@/lib/pedirPara';
 import { useQuemEntrou } from '@/lib/sessao';
-import { HOJE, PEDIR_PARA, telaDeEscreverPara, telaDePedirPara, telaDeRevisarPara, verCliente, verNota } from '@/lib/telas';
+import { PEDIR_PARA, telaDeEscreverPara, telaDePedirPara, telaDeRevisarPara, telaInicial, verCliente } from '@/lib/telas';
 import { ApiRequestError, criarPedidoPara } from '@/services/api';
 import type { CatalogoDoCliente, OpcoesDoPedido, PedidoDaEquipe, Usuario } from '@/types/api';
 import { SECUNDARIA } from '../../notas/PartesDaNota';
@@ -26,10 +27,12 @@ function textoDoAviso({ notaNumero, dataEntrega, reabriu }: PedidoDaEquipe, { da
   return `Pedido criado na ${nota}${longe ? `, para ${diaDaSemana(dataEntrega)}` : ''}.${depois}`;
 }
 
-// A equipe pedindo para um cliente. O que o admin tem a mais é só para onde ir: quem confere as permissões é a API.
-function paraCliente({ id: usuarioId, papel }: Usuario, clienteId: string, nome: string): Para {
+// A equipe pedindo para um cliente. O que muda para o admin é só para onde ir: quem confere as permissões é a API.
+function paraCliente({ id: usuarioId, papel }: Usuario, clienteId: string, nome: string, aoCriar: () => void): Para {
   const sujeitoDeFora = `O pedido para ${nome}`;
   const admin = papel === 'admin';
+  // Pedidos do admin, Hoje do funcionário.
+  const inicio = telaInicial(papel);
   const [catalogo, opcoes] = [consultaDoCatalogoDe(clienteId), consultaDasOpcoesDe(clienteId)];
   return {
     usuarioId,
@@ -53,17 +56,18 @@ function paraCliente({ id: usuarioId, papel }: Usuario, clienteId: string, nome:
     antesDeEnviar: admin ? undefined : 'Depois de enviar, só o admin pode mudar.',
     enviar: async (dados, vistas) => {
       const criado = await criarPedidoPara(clienteId, dados);
+      aoCriar();
       const nota = numeroDaNota(criado.notaNumero).toLowerCase();
       return {
         repetido: criado.repetido,
-        destino: admin ? verNota(criado.notaId) : HOJE,
+        destino: inicio,
         aviso: textoDoAviso(criado, vistas, admin),
         avisoDeFora: criado.reabriu ? `${sujeitoDeFora} foi enviado. A ${nota} estava confirmada e voltou para aberta.` : undefined,
         // O funcionário pode ainda não ver a nota, e não muda o pedido.
         semMudancas: `${sujeitoDeFora} já tinha sido enviado, sem as últimas mudanças. ${admin ? 'Confira' : 'Peça ao admin para conferir'} a ${nota}.`,
       };
     },
-    lista: HOJE,
+    lista: inicio,
     muda: MUDA_COM_ITEM_RESOLVIDO,
   };
 }
@@ -81,6 +85,9 @@ type Tela = (para: Para, consulta: ResultadoDoCatalogo) => ReactNode;
 function Aberto({ usuario, clienteId, children }: { usuario: Usuario; clienteId: string; children: Tela }) {
   const nome = useQuery({ ...consultaDoCatalogoDe(clienteId), select: soNome });
   const produtos = useQuery({ ...consultaDoCatalogoDe(clienteId), select: soProdutos });
+  const [, filtrarPedidos] = useFiltrosDosPedidos();
+  // Um filtro antigo em Pedidos esconderia o pedido que acabou de ser criado.
+  const aoCriar = () => filtrarPedidos(TODOS_OS_PEDIDOS);
   const { error } = nome;
   if (error instanceof ApiRequestError && SEM_CLIENTE.includes(error.code)) return <ClienteNaoServe texto={error.message} />;
   // Sem saber de quem é o pedido, nada pode ser montado. Depois, quem avisa que não atualizou é cada tela.
@@ -89,7 +96,7 @@ function Aberto({ usuario, clienteId, children }: { usuario: Usuario; clienteId:
       {(deQuem) => (
         <>
           <p ref={presoEmCima} className={styles.para}>{`Pedido para ${deQuem}`}</p>
-          {children(paraCliente(usuario, clienteId, deQuem), produtos)}
+          {children(paraCliente(usuario, clienteId, deQuem, aoCriar), produtos)}
         </>
       )}
     </Consulta>

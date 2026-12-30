@@ -121,12 +121,12 @@ test('marcar, falta, sobra, avulso, aguardando e o que ninguém pede mais, com o
   const [{ page }, { page: doAdmin }] = [await celular(browser, rui), await celular(browser, contas.admin)];
   await abrir(page, 'funcionario');
   await abrir(doAdmin, 'admin');
-  for (const texto of ['1 item aguardando ficou fora da soma. Veja no fim da lista.', '1 nota atrasada ainda não saiu e não entra nesta soma. Veja em Hoje.']) {
-    await expect(principal(page)).toContainText(texto);
-    await expect(principal(doAdmin)).toContainText(texto);
+  for (const [quem, onde] of [[page, 'Hoje'], [doAdmin, 'Notas']]) {
+    await expect(principal(quem)).toContainText('1 item aguardando ficou fora da soma. Veja no fim da lista.');
+    await expect(principal(quem)).toContainText(`1 nota atrasada ainda não saiu e não entra nesta soma. Veja em ${onde}.`);
   }
   await expect(page.getByRole('region', { name: 'Itens aguardando (1)' })).toHaveText(`Itens aguardando (1)maxixe, 1,5 KgMercado ${LONGO}Observação: Se tiver`);
-  await expect(principal(doAdmin)).toContainText('Resolva em Hoje.');
+  await expect(principal(doAdmin)).toContainText('Resolva em Pedidos.');
 
   // Toque em qualquer ponto do cartão, também duas vezes: o que vem abaixo não sai do lugar.
   const tomate = caixa(page, /^Tomate italiano/);

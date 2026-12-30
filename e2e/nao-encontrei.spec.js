@@ -9,6 +9,8 @@ const { estaNaTela, item } = require('./telas');
 const ESCREVER = ['Não encontrei o produto', '/cliente/catalogo/escrever/'];
 const ALTERAR = ['Alterar pedido', '/cliente/pedidos/alterar/'];
 const HOJE = ['Hoje', '/equipe/hoje/'];
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
+const AGUARDANDO = ['Itens aguardando', '/equipe/pedidos/aguardando/'];
 const RESOLVER = ['Resolver item', '/equipe/hoje/item/'];
 const CAIXA = 'Tomate italiano, Caixa';
 const MUDOU = 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.';
@@ -146,11 +148,15 @@ test('17: buscar, não achar, escrever, enviar; o admin resolve das quatro forma
 
   const { page: admin } = await celularDoAdmin(browser);
   await admin.goto(servidor.url);
-  await estaNaTela(admin, 'admin', HOJE);
-  await expect(admin.getByRole('heading', { name: 'Itens aguardando (4)' })).toBeVisible();
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  await expect(principal(admin).getByText('Aguardando', { exact: true })).toHaveCount(4);
+  await conferir(admin, 'pedidos com itens aguardando');
+  await admin.getByRole('link', { name: '4 itens aguardando', exact: true }).tap();
+  await estaNaTela(admin, 'admin', AGUARDANDO);
+  await expect(principal(admin).getByRole('listitem')).toHaveCount(4);
   await expect(cartaoDe(admin, 'gilo')).toHaveText(/^gilo, 2 CaixaLoja de AnaEntrega .+, \d\d\/\d\dObservação: bem verde$/);
   await expect(cartaoDe(admin, 'Caqui')).toHaveText(/^Caqui rama forte, 2,5 Kg/);
-  await conferir(admin, 'hoje');
+  await conferir(admin, 'itens aguardando');
   const casos = [
     ['gilo', 'ligar', 'Jiló'], ['Caqui rama forte', 'cadastrar', 'Caqui'], ['Taioba', 'aceitar'], ['Pitaya', 'recusar', 'Não achamos esta semana'],
   ];
@@ -166,14 +172,14 @@ test('17: buscar, não achar, escrever, enviar; o admin resolve das quatro forma
     await preencher(admin, forma, valor);
     await conferir(admin, `resolver, ${forma}`);
     await duasVezes(salvar(admin));
-    await estaNaTela(admin, 'admin', HOJE);
+    await estaNaTela(admin, 'admin', AGUARDANDO);
     await expect(admin.getByText('Item resolvido.')).toBeVisible();
     await expect(cartaoDe(admin, nome)).toHaveCount(0);
-    await expect(admin.getByRole('heading', { name: i < 3 ? `Itens aguardando (${3 - i})` : 'Itens aguardando', exact: true })).toBeVisible();
+    await expect(principal(admin).getByRole('listitem')).toHaveCount(3 - i);
     expect(posts(`/${forma}`)).toBe(1);
   }
   await expect(principal(admin)).toContainText('Nenhum item aguardando.');
-  await conferir(admin, 'hoje vazio');
+  await conferir(admin, 'itens aguardando, vazio');
   expect(await versoesDe({ id })).toBe(4);
   await admin.goto(`${servidor.url}/equipe/mais/produtos/`);
   await expect(principal(admin)).toContainText('Caqui');
@@ -257,7 +263,7 @@ test('17: o primeiro toque no botão vale, mesmo com um campo errado, em "Não e
   await opcao(admin, 'recusar').check();
   await admin.getByLabel('Motivo').fill('Fora de época');
   await salvar(admin).tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   expect(await doItem(id)).toMatchObject({ situacao: 'recusado', qtd: 0 });
 });
 
@@ -286,9 +292,9 @@ test('17: nomes longos e letra a 200% nas telas novas e nas situações do pedid
   await verPedido(page, pedido);
   await conferir(page, 'pedido aguardando com nome longo');
   const { page: admin } = await celularDoAdmin(browser);
-  await admin.goto(servidor.url + HOJE[1]);
+  await admin.goto(servidor.url + AGUARDANDO[1]);
   await expect(cartaoDe(admin, nomes[3])).toBeVisible();
-  await conferir(admin, 'hoje com nome longo');
+  await conferir(admin, 'itens aguardando com nome longo');
   const valores = { ligar: produto, cadastrar: `Novo ${'K'.repeat(75)}`, recusar: 'V'.repeat(200) };
   for (const [i, forma] of Object.keys(OPCOES).entries()) {
     await abrirItem(admin, idDoItem(pedido, nomes[i]));
@@ -296,7 +302,7 @@ test('17: nomes longos e letra a 200% nas telas novas e nas situações do pedid
     await preencher(admin, forma, valores[forma]);
     await conferir(admin, `resolver com nome longo, ${forma}`);
     await salvar(admin).tap();
-    await estaNaTela(admin, 'admin', HOJE);
+    await estaNaTela(admin, 'admin', AGUARDANDO);
   }
   await verPedido(page, pedido);
   await expect(principal(page)).toContainText('Não atendido');
@@ -325,7 +331,7 @@ test('sem internet e resposta perdida ao resolver: nada do que foi digitado some
   expect(await versoesDe(pedido)).toBe(0);
   await doAdmin.setOffline(false);
   await salvar(admin).tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   await expect(cartaoDe(admin, 'cadastrado')).toBeVisible();
   await expect(cartaoDe(admin, 'recusado')).toHaveCount(0);
   expect(await sql('select e.motivo from nota_edicoes e join pedido_itens i on i.id = e.pedido_item_id where i.pedido_id = $1', [pedido.id])).toEqual([{ motivo: 'Fora de época' }]);
@@ -344,7 +350,7 @@ test('sem internet e resposta perdida ao resolver: nada do que foi digitado some
   expect(await versoesDe(pedido)).toBe(2);
   // Voltar mostra a lista certa.
   await admin.getByRole('link', { name: 'Voltar' }).tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   await expect(principal(admin)).toContainText('Nenhum item aguardando.');
 
   // Aberta sem internet, avisa e deixa tentar de novo.
@@ -356,7 +362,7 @@ test('sem internet e resposta perdida ao resolver: nada do que foi digitado some
   await expect(principal(admin)).toHaveText(SAIU);
   await conferir(admin, 'item que saiu');
   await admin.getByRole('link', { name: 'Ver itens aguardando' }).tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', AGUARDANDO);
 });
 
 test('sem internet e resposta perdida ao enviar com item escrito à mão: um pedido só, e com mudança no meio, avisa', async ({ page, context }) => {
@@ -410,7 +416,7 @@ test('8: o cliente muda, tira e cancela com a tela do admin aberta; "Ver como fi
   await expect(alerta(admin)).toHaveCount(0);
   await preencher(admin, 'aceitar');
   await salvar(admin).tap();
-  await estaNaTela(admin, 'admin', HOJE);
+  await estaNaTela(admin, 'admin', AGUARDANDO);
   expect(await doItem(idDoItem(pedido, 'muda'))).toMatchObject({ situacao: 'ok', qtd: 7 });
 
   // Tira o item.
@@ -456,7 +462,7 @@ test('8 e 9: dois admins no mesmo item e o cliente alterando: quem chega depois 
   await preencher(um, 'ligar', 'Jiló');
   await preencher(dois, 'recusar', 'Cheguei depois');
   await salvar(um).tap();
-  await estaNaTela(um, 'admin', HOJE);
+  await estaNaTela(um, 'admin', AGUARDANDO);
   await salvar(dois).tap();
   await expect(alerta(dois)).toHaveText('Este item já foi resolvido.');
   await expect(dois.getByLabel('Motivo')).toHaveValue('Cheguei depois');

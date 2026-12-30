@@ -560,7 +560,7 @@ test('28: voltar e avançar pelo histórico, recarregar e "Pronto" não trazem o
   await abrir(page, context, EQUIPE);
   const saidas = {
     'pelo menu e voltar': async () => {
-      await item(page, 'Hoje').tap();
+      await item(page, 'Pedidos').tap();
       await estaNoInicio(page, 'admin');
       await page.goBack();
       await estaNaTela(page, 'admin', TELA.nova);

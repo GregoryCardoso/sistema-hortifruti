@@ -95,6 +95,31 @@ test.each(['/equipe/mais/financeiro/', '/cliente/inicio/', '/equipe/outra/'])('%
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
 });
 
+test('admin em /equipe/hoje/, também sem internet: vai uma vez para Pedidos, que abre', async () => {
+  const admin = { ...ANA, papel: 'admin' };
+  for (const responde of [async () => responder(admin), semRede]) {
+    guardar(admin);
+    fetchMock.mockImplementation(responde);
+    const { rerender } = abrir('/equipe/hoje/');
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/pedidos/'));
+    expect(screen.queryByText('Conteúdo')).not.toBeInTheDocument();
+    window.history.replaceState(null, '', '/equipe/pedidos/');
+    rerender(<Area><p>Conteúdo</p></Area>);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pedidos' })).toBeInTheDocument();
+    expect(screen.getByText('Conteúdo')).toBeInTheDocument();
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    cleanup();
+    router.replace.mockClear();
+  }
+});
+
+test.each([['admin', 'Pedidos', '/equipe/pedidos/'], ['funcionario', 'Hoje', '/equipe/hoje/']])('criar pedido, %s: "Voltar" e o menu são de %s', async (papel, nome, caminho) => {
+  fetchMock.mockResolvedValue(responder({ ...ANA, papel }));
+  abrir('/equipe/hoje/pedir/');
+  expect((await screen.findByRole('link', { name: 'Voltar' })).getAttribute('href')!.replace(/\/?$/, '/')).toBe(caminho);
+  expect(itens().filter((a) => a.hasAttribute('aria-current')).map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([[nome, 'true']]);
+});
+
 test('sem sessão, vai para Entrar com o endereço para voltar', async () => {
   guardar();
   fetchMock.mockResolvedValue(responder(null));

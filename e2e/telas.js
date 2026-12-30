@@ -3,7 +3,7 @@ const { expect } = require('@playwright/test');
 
 const MENUS = {
   cliente: [['Início', '/cliente/inicio/'], ['Catálogo', '/cliente/catalogo/'], ['Pedidos', '/cliente/pedidos/'], ['Notas', '/cliente/notas/']],
-  admin: [['Hoje', '/equipe/hoje/'], ['Coleta', '/equipe/coleta/'], ['Entregas', '/equipe/entregas/'], ['Notas', '/equipe/notas/'], ['Mais', '/equipe/mais/']],
+  admin: [['Pedidos', '/equipe/pedidos/'], ['Coleta', '/equipe/coleta/'], ['Entregas', '/equipe/entregas/'], ['Notas', '/equipe/notas/'], ['Mais', '/equipe/mais/']],
   funcionario: [['Hoje', '/equipe/hoje/'], ['Coleta', '/equipe/coleta/'], ['Entregas', '/equipe/entregas/'], ['Receber', '/equipe/receber/']],
 };
 const DENTRO_DE_MAIS = [
@@ -20,13 +20,14 @@ const CADASTROS = [
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
-// Abertas a partir de Hoje: a primeira só pelo admin, e a segunda só pelo funcionário.
-const DE_HOJE = [['Resolver item', '/equipe/hoje/item/']];
-// Também a partir de Hoje, pela equipe toda.
+// Abertas a partir de Pedidos, só pelo admin.
+const DE_PEDIDOS = [['Itens aguardando', '/equipe/pedidos/aguardando/'], ['Resolver item', '/equipe/hoje/item/']];
+// A partir de Pedidos, para o admin, e de Hoje, para o funcionário.
 const PEDIR_PARA = [
   ['Criar pedido', '/equipe/hoje/pedir/'], ['Catálogo', '/equipe/hoje/pedir/catalogo/'], ['Não encontrei o produto', '/equipe/hoje/pedir/escrever/'],
   ['Revisar pedido', '/equipe/hoje/pedir/revisar/'],
 ];
+// A partir de Hoje, só pelo funcionário.
 const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 // A partir de Notas e de Nota.
 const DE_NOTAS = [['Nota', '/equipe/notas/ver/'], ['Editar item', '/equipe/notas/item/'], ['Mudar pedido', '/equipe/notas/pedido/'], ['Cancelar nota', '/equipe/notas/cancelar/']];
@@ -37,7 +38,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_HOJE, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : PEDIR_PARA)];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : PEDIR_PARA)];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -76,5 +77,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_HOJE, NOTA_DO_DIA, DE_PRECOS, PEDIR_PARA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, PEDIR_PARA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

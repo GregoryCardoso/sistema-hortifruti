@@ -15,7 +15,7 @@ import { diaDaSemana, diaEHora } from '@/lib/datas';
 import { useEnvio, useGravacao } from '@/lib/envio';
 import { MUDA_COM_ITEM_RESOLVIDO, numeroDaNota } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { HOJE } from '@/lib/telas';
+import { AGUARDANDO } from '@/lib/telas';
 import { listarItensAguardando, listarProdutos, resolverItem } from '@/services/api';
 import type { ItemAguardando, Produto, Resolucao } from '@/types/api';
 import styles from '../Hoje.module.css';
@@ -50,7 +50,7 @@ function FormularioDeResolver({ item, verComoFicou }: { item: ItemAguardando; ve
   const [motivo, setMotivo] = useState('');
   const [conferiu, setConferiu] = useState(false);
   const muda = forma === 'cadastrar' ? [...MUDA_COM_ITEM_RESOLVIDO, ...MUDA_COM_PRODUTO] : MUDA_COM_ITEM_RESOLVIDO;
-  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: HOJE, muda });
+  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: AGUARDANDO, muda });
   const recarga = useEnvio();
   const consulta = useQuery({ queryKey: ['produtos-para-ligar'], queryFn: ({ signal }) => listarProdutos(signal), ...SO_AO_ABRIR });
   const id = useId();
@@ -171,7 +171,7 @@ function FormularioDeResolver({ item, verComoFicou }: { item: ItemAguardando; ve
   );
 }
 
-const Resolvido = () => <NaoEncontrado texto="Este item já foi resolvido ou saiu do pedido." caminho={HOJE} acao="Ver itens aguardando" />;
+const Resolvido = () => <NaoEncontrado texto="Este item já foi resolvido ou saiu do pedido." caminho={AGUARDANDO} acao="Ver itens aguardando" />;
 
 function Aberto({ id }: { id: string }) {
   const consulta = useQuery({

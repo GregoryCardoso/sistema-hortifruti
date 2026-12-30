@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// O painel do dia, a nota do funcionário, os itens aguardando e as quatro formas de resolver, dentro da moldura e com uma API falsa.
+// Hoje e a nota do funcionário, e as quatro formas de o admin resolver um item, dentro da moldura e com uma API falsa.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
 import type { ItemAguardando, ItemDoPedido, NotaDaLista, NotaDoDia, Painel, Produto } from '@/types/api';
+import ItensAguardando from '../pedidos/aguardando/ItensAguardando';
 import Hoje from './Hoje';
 import ResolverItem from './item/ResolverItem';
 import NotaDoFuncionario from './nota/NotaDoFuncionario';
@@ -23,7 +24,7 @@ const ITEM: ItemAguardando = {
 const notaDoDia = (dados: Partial<NotaDaLista>): NotaDaLista => ({
   id: 'n1', numero: 152, cliente: 'Mercado do João', endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'aberta', totalCentavos: 75000, pendencias: 0, ...dados,
 });
-const PAINEL: Painel = { hoje: '2026-12-28', amanha: '2026-12-29', data: '2026-12-28', notas: [], atrasadas: [], itensSemPreco: 0 };
+const PAINEL: Painel = { hoje: '2026-12-28', amanha: '2026-12-29', data: '2026-12-28', notas: [], atrasadas: [] };
 const produto = (nome: string, dados: Partial<Produto> = {}, unidadeId = 'u1', ativa = true): Produto => ({
   id: nome, nome, categoria: null, fotoUrl: null, disponivel: true, ativo: true, versao: 1, unidades: [{ unidadeId, nome: 'x', conteudo: null, principal: true, ativa }], ...dados,
 });
@@ -73,69 +74,6 @@ const cartoes = (name: string) => within(screen.getByRole('region', { name })).g
 const enviados = () =>
   vi.mocked(fetch).mock.calls.filter(([, opcoes]) => opcoes?.method === 'POST').map(([url, opcoes]) => [String(url).replace('/api/itens-aguardando/i1/', ''), JSON.parse(opcoes!.body as string)]);
 
-test('hoje do admin: aguardando e sem preço de todas as datas, atrasadas e notas do dia, cada cartão abre a Nota', async () => {
-  aguardando = [ITEM, { ...ITEM, id: 'i2', nome: 'Caqui', unidade: 'Kg', quantidade: 2.5, observacao: null }];
-  painel = { ...PAINEL, itensSemPreco: 8, atrasadas: [notaDoDia({ id: 'n0', numero: 9, dataEntrega: '2026-12-26' })], notas: [notaDoDia({ pendencias: 1 }), notaDoDia({ id: 'n2', numero: 153, cliente: 'Sacolão', status: 'cancelada' })] };
-  abrir(<Hoje />, '/equipe/hoje/');
-  await screen.findByRole('heading', { name: 'Itens aguardando (2)' });
-  await screen.findByRole('heading', { name: 'Notas de segunda, 28/12 (2)' });
-  expect(titulos()).toEqual(['Itens aguardando (2)', 'Itens sem preço (8)', 'Atrasadas (1)', 'Notas de segunda, 28/12 (2)']);
-  for (const name of ['Itens aguardando (2)', 'Itens sem preço (8)']) expect(screen.getByRole('region', { name })).toHaveTextContent('De todas as datas.');
-  expect(cartoes('Itens aguardando (2)')).toEqual(['gilo, 2 CaixaMercado do JoãoEntrega segunda, 28/12Observação: bem verde', 'Caqui, 2,5 KgMercado do JoãoEntrega segunda, 28/12']);
-  expect(screen.getByRole('link', { name: /^gilo/ })).toHaveAttribute('href', expect.stringContaining('id=i1'));
-  expect(cartoes('Atrasadas (1)')).toEqual(['Mercado do JoãoNota 0009Entrega sábado, 26/12Rua 1Total R$ 750,00Aberta']);
-  expect(cartoes('Notas de segunda, 28/12 (2)')).toEqual(['Mercado do JoãoNota 0152Entrega segunda, 28/12Rua 1Total até agora R$ 750,00Aberta1 pendência', 'SacolãoNota 0153Entrega segunda, 28/12Rua 1Total R$ 750,00Cancelada']);
-  expect(screen.getByRole('link', { name: 'Ver preços do dia' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/mais\/precos\/?$/));
-  expect(screen.getByRole('link', { name: /Nota 0152/ })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/notas\/ver\/?\?id=n1$/));
-  expect(screen.getByLabelText('Data da entrega')).toHaveValue('2026-12-28');
-  expect(screen.getByRole('link', { name: 'Criar pedido para o cliente' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/hoje\/pedir\/?$/));
-});
-
-test('hoje vazio, e a falha de uma parte não esconde a outra', async () => {
-  aguardando = [];
-  abrir(<Hoje />, '/equipe/hoje/');
-  await screen.findByText('Nenhum item aguardando.');
-  await screen.findByText('Nenhuma nota para este dia.');
-  expect(texto()).toBe('Data da entregaItens aguardandoDe todas as datas.Nenhum item aguardando.Itens sem preçoDe todas as datas.Nenhum item sem preço.Notas de segunda, 28/12Nenhuma nota para este dia.');
-  cleanup();
-  aguardando = [ITEM];
-  api['GET /api/painel'] = semRede;
-  abrir(<Hoje />, '/equipe/hoje/');
-  expect(await screen.findByRole('link', { name: /^gilo/ })).toBeInTheDocument();
-  api['GET /api/painel'] = () => ok(painel);
-  fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
-  expect(await screen.findByText('Nenhuma nota para este dia.')).toBeInTheDocument();
-  cleanup();
-  api['GET /api/itens-aguardando'] = semRede;
-  abrir(<Hoje />, '/equipe/hoje/');
-  expect(await screen.findByText('Nenhuma nota para este dia.')).toBeInTheDocument();
-  expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
-});
-
-test('admin escolhe outra data, ela continua ao voltar para a tela, e "Voltar para hoje" some com o foco no campo', async () => {
-  api['GET /api/painel?data=2027-01-05'] = () => ok({ ...painel, data: '2027-01-05', itensSemPreco: 8 });
-  const { rerender } = abrir(<Hoje />, '/equipe/hoje/');
-  await screen.findByRole('heading', { name: 'Notas de segunda, 28/12' });
-  const campo = () => screen.getByLabelText('Data da entrega');
-  expect(screen.queryByRole('button', { name: 'Voltar para hoje' })).toBeNull();
-  mudar(campo(), '2027-01-05');
-  expect(await screen.findByRole('heading', { name: 'Notas de terça, 05/01' })).toBeInTheDocument();
-  // As pendências continuam: são de todas as datas.
-  expect(titulos()).toEqual(['Itens aguardando (1)', 'Itens sem preço (8)', 'Notas de terça, 05/01']);
-  rerender(<Area><p>outra tela</p></Area>);
-  rerender(<Area><Hoje /></Area>);
-  expect(campo()).toHaveValue('2027-01-05');
-  fireEvent.click(screen.getByRole('button', { name: 'Voltar para hoje' }));
-  await waitFor(() => expect(campo()).toHaveFocus());
-  expect(await screen.findByRole('heading', { name: 'Notas de segunda, 28/12' })).toBeInTheDocument();
-  expect(campo()).toHaveValue('2026-12-28');
-  expect(screen.queryByRole('button', { name: 'Voltar para hoje' })).toBeNull();
-  // Escolher o próprio dia de hoje é o mesmo que não escolher.
-  vi.mocked(fetch).mockClear();
-  mudar(campo(), '2026-12-28');
-  expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('data='))).toEqual([]);
-});
-
 describe('funcionário', () => {
   const buscados = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
   beforeEach(() => {
@@ -145,9 +83,13 @@ describe('funcionário', () => {
   });
 
   test('hoje ou amanhã, sem as pendências do admin, e o cartão abre a nota só de ver', async () => {
+    painel = { ...painel, notas: [notaDoDia({ pendencias: 1 })] };
     abrir(<Hoje />, '/equipe/hoje/');
     await screen.findByRole('heading', { name: 'Notas de segunda, 28/12 (1)' });
     expect(titulos()).toEqual(['Atrasadas (1)', 'Notas de segunda, 28/12 (1)']);
+    expect(cartoes('Atrasadas (1)')).toEqual(['Mercado do JoãoNota 0009Entrega segunda, 28/12Rua 1Total R$ 750,00Em rota']);
+    expect(cartoes('Notas de segunda, 28/12 (1)')).toEqual(['Mercado do JoãoNota 0152Entrega segunda, 28/12Rua 1Total até agora R$ 750,00Aberta1 pendência']);
+    expect(screen.getByRole('link', { name: 'Criar pedido para o cliente' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/hoje\/pedir\/?$/));
     expect(screen.getByRole('link', { name: /Nota 0152/ })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/hoje\/nota\/?\?id=n1$/));
     const campo = screen.getByLabelText('Data da entrega');
     expect(within(campo).getAllByRole('option').map((o) => o.textContent)).toEqual(['Hoje, segunda, 28/12', 'Amanhã, terça, 29/12']);
@@ -155,6 +97,24 @@ describe('funcionário', () => {
     expect(await screen.findByRole('heading', { name: 'Notas de terça, 29/12' })).toBeInTheDocument();
     expect(campo).toHaveValue('2026-12-29');
     expect(buscados()).not.toContain('/api/itens-aguardando');
+    expect(buscados()).not.toContain('/api/painel/pedidos');
+  });
+
+  test('vazio, falha com "Tentar de novo", e a data continua ao ir a outra tela e voltar', async () => {
+    painel = PAINEL;
+    api['GET /api/painel'] = semRede;
+    const { rerender } = abrir(<Hoje />, '/equipe/hoje/');
+    const tentar = await screen.findByRole('button', { name: 'Tentar de novo' });
+    api['GET /api/painel'] = () => ok(painel);
+    fireEvent.click(tentar);
+    expect(await screen.findByText('Nenhuma nota para este dia.')).toBeInTheDocument();
+    expect(texto()).toBe('Data da entregaHoje, segunda, 28/12Amanhã, terça, 29/12Notas de segunda, 28/12Nenhuma nota para este dia.');
+    mudar(screen.getByLabelText('Data da entrega'), '2026-12-29');
+    await screen.findByRole('heading', { name: 'Notas de terça, 29/12' });
+    rerender(<Area><p>outra tela</p></Area>);
+    rerender(<Area><Hoje /></Area>);
+    expect(await screen.findByRole('heading', { name: 'Notas de terça, 29/12' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Data da entrega')).toHaveValue('2026-12-29');
   });
 
   test('a data escolhida vira hoje à meia-noite e, no dia seguinte, volta para hoje sozinha', async () => {
@@ -245,7 +205,7 @@ test('ligar: só os disponíveis com a unidade; sem escolher, não envia; o erro
   api['POST /api/itens-aguardando/i1/ligar'] = certo;
   salvar();
   salvar();
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/hoje/'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/pedidos/aguardando/'));
   expect(enviados()).toEqual(Array(2).fill(['ligar', { versao: 3, produtoId: 'Jiló' }]));
 });
 
@@ -277,9 +237,9 @@ test('cadastrar, aceitar e recusar mandam só os próprios campos; o motivo vazi
   escolher('Cadastrar no catálogo');
   expect(screen.getByLabelText('Nome do produto')).toHaveValue('Jiló');
   salvar();
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/hoje/'));
-  window.history.replaceState(null, '', '/equipe/hoje/');
-  rerender(<Area><Hoje /></Area>);
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/pedidos/aguardando/'));
+  window.history.replaceState(null, '', '/equipe/pedidos/aguardando/');
+  rerender(<Area><ItensAguardando /></Area>);
   expect(await screen.findByText('Item resolvido.')).toBeInTheDocument();
   expect(await screen.findByText('Nenhum item aguardando.')).toBeInTheDocument();
   cleanup();
@@ -309,6 +269,6 @@ test('o cliente mudou o pedido: "Ver como ficou" traz o novo; item que saiu ou n
     aguardando = [];
     abrir(<ResolverItem />, `/equipe/hoje/item/${endereco}`);
     expect(await screen.findByText('Este item já foi resolvido ou saiu do pedido.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver itens aguardando' })).toHaveAttribute('href', expect.stringContaining('/equipe/hoje'));
+    expect(screen.getByRole('link', { name: 'Ver itens aguardando' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/pedidos\/aguardando\/?$/));
   }
 });
