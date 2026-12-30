@@ -2,7 +2,7 @@
 // O banco é só deste arquivo. A lista mostra os produtos de todos os testes: cada um cria os seus, só mexe neles e, no fim, eles são desativados.
 const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
-const { TEXTOS, conferirTamanhos, esperarApp } = require('./helpers');
+const { TEXTOS, conferirTamanhos, esperarApp, semIds } = require('./helpers');
 const { estaFora, voltarParaFrente } = require('./contas');
 const { CATALOGO, REVISAR, PEDIDO, LONGO, principal, alerta, mais, campo, enviar, revisar, conferir, abrirLoja } = require('./loja');
 const { estaNaTela, item } = require('./telas');
@@ -251,7 +251,7 @@ test('14: com a revisão aberta, o preço que nasceu e o que mudou avisam uma ve
   const { page: doCaio, context: celularDoCaio } = await outroCelular(browser, await novaPessoa('Caio'));
   await doCaio.goto(servidor.url + CATALOGO[1]);
   await expect(principal(doCaio)).toContainText('R$ 45,00');
-  expect(await (await celularDoCaio.request.get(`${servidor.url}/api/catalogo`)).text()).not.toContain('3000');
+  expect(semIds(await (await celularDoCaio.request.get(`${servidor.url}/api/catalogo`)).text())).not.toContain('3000');
 });
 
 test('15 e RN14: com "Alterar pedido" aberto, o lançamento não derruba a tela, e cada cliente recebe o seu preço', async ({ page, context, browser }) => {

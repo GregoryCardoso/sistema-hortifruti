@@ -9,11 +9,13 @@ type CampoProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'className'
   rotulo: string;
   erro?: string;
   dica?: string;
+  // Ver `CampoBase`.
+  aviso?: string;
   ref?: Ref<HTMLInputElement>;
 };
 
-// Rótulo, campo, dica e erro. Com `type="password"`, ganha o botão "Mostrar senha".
-export default function Campo({ rotulo, erro, dica, type = 'text', ...props }: CampoProps) {
+// Rótulo, campo, dica, aviso e erro. Com `type="password"`, ganha o botão "Mostrar senha".
+export default function Campo({ rotulo, erro, dica, aviso, type = 'text', ...props }: CampoProps) {
   const [mostrar, setMostrar] = useState(false);
   const senha = type === 'password';
   const Olho = mostrar ? EyeOff : Eye;
@@ -23,6 +25,7 @@ export default function Campo({ rotulo, erro, dica, type = 'text', ...props }: C
       rotulo={rotulo}
       erro={erro}
       dica={dica}
+      aviso={aviso}
       aoLado={
         senha &&
         ((id) => (

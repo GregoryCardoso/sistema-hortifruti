@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import CampoDocumento from '@/components/CampoDocumento';
 import Campo from '@/components/ui/Campo';
 import Formulario from '@/components/ui/Formulario';
 import VerComoFicou from '@/components/VerComoFicou';
@@ -76,14 +77,10 @@ export default function FormularioDoCliente({ cliente, verComoFicou }: Props) {
         erro={erroDe('telefone')}
         dica={cliente && 'O telefone para entrar no sistema fica em Pessoas.'}
       />
-      <Campo
+      <CampoDocumento
         ref={campoDocumento}
-        rotulo="CPF ou CNPJ (opcional)"
-        name="documento"
-        autoComplete="off"
-        maxLength={20}
-        value={documento}
-        onChange={(event) => setDocumento(event.target.value)}
+        valor={documento}
+        onMudar={setDocumento}
         erro={erroDe('documento')}
         dica="Não é preciso para vender."
       />

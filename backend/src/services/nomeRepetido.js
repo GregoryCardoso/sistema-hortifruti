@@ -25,6 +25,13 @@ const COISAS = {
     desativado: 'Já existe um cliente desativado com este nome. Reative em vez de criar outro.',
     indices: ['clientes_nome_unico'],
   },
+  fornecedor: {
+    code: 'NOME_REPETIDO',
+    field: 'nome',
+    ativo: 'Já existe um fornecedor com este nome.',
+    desativado: 'Já existe um fornecedor desativado com este nome. Reative em vez de criar outro.',
+    indices: ['fornecedores_nome_unico'],
+  },
   endereco: {
     code: 'ENDERECO_REPETIDO',
     field: 'descricao',

@@ -55,7 +55,8 @@ input.entrada:read-only {
   border-color: var(--cor-erro);
 }
 
-.erro {
+.erro,
+.aviso {
   display: flex;
   align-items: flex-start;
   gap: var(--espaco-2);
@@ -65,7 +66,12 @@ input.entrada:read-only {
   overflow-wrap: anywhere;
 }
 
-.erro svg {
+.aviso {
+  color: var(--cor-alerta);
+}
+
+.erro svg,
+.aviso svg {
   flex: none;
 }
 

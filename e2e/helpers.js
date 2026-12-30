@@ -169,7 +169,10 @@ const quemEntrou = (page) => page.evaluate(() => JSON.parse(localStorage.getItem
 const botaoTentar = (page) => page.getByRole('button', { name: 'Tentar de novo' });
 const aviso = (page) => page.getByText('Há uma versão nova.');
 
+// Para procurar um número em um texto: sorteados, os ids podem ter esse número no meio.
+const semIds = (texto) => texto.replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g, 'id');
+
 module.exports = {
   SESSAO, TEXTOS, ANA, anaDentro, abrirServidor, entrarComoAna, publicarVersao, esperarApp, conferirTamanhos, problemasDaMoldura, situacao, faixa, quemEntrou,
-  botaoTentar, aviso,
+  botaoTentar, aviso, semIds
 };

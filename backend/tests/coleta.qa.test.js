@@ -3,7 +3,7 @@ const { randomUUID } = require('crypto');
 const { escrever, lerComo } = require('../src/config/transacao');
 const coletaModel = require('../src/models/coletaModel');
 const { criarBanco, pararRelogioDoRls } = require('./bancoTemporario');
-const { FUNCIONARIO, ligar } = require('./loginApoio');
+const { FUNCIONARIO, ligar, semIds } = require('./loginApoio');
 
 // Domingo, 27/12/2026, 15:00 em São Paulo.
 const INICIO = Date.parse('2026-12-27T18:00:00Z');
@@ -323,7 +323,7 @@ describe('o que cada um alcança', () => {
     expect([...campos].sort()).toEqual([
       'aguardando', 'amanha', 'atrasadas', 'cliente', 'code', 'coletado', 'conteudo', 'data', 'error', 'falta', 'hoje', 'id', 'linhas', 'message', 'nome', 'observacao', 'quantidade', 'success', 'tipo', 'total', 'unidade',
     ]);
-    for (const { text } of respostas) expect(text).not.toMatch(/1090000|12\.345|987|\bTio\b|\bCaio\b|Rua /);
+    for (const { text } of respostas) expect(semIds(text)).not.toMatch(/1090000|12\.345|987|\bTio\b|\bCaio\b|Rua /);
     for (const rota of ['/coleta', `/coleta?data=${HOJE}`, `/coleta?data=${AMANHA}`, `/coleta?data=${DEPOIS}`, '/coleta?data=ruim']) {
       const res = await chamar('A', 'get', rota);
       expect([rota, res.status, res.body]).toEqual([rota, 403, { success: false, error: { code: 'SEM_PERMISSAO', message: expect.any(String) } }]);

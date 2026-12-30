@@ -1,6 +1,6 @@
 // Fatia 1.2a, critérios 8, 12, 31 e 32: clientes e endereços no celular do admin, com banco de verdade.
 const { test, expect } = require('@playwright/test');
-const { TEXTOS, abrirServidor, conferirTamanhos, problemasDaMoldura, esperarApp } = require('./helpers');
+const { TEXTOS, abrirServidor, conferirTamanhos, problemasDaMoldura, esperarApp, semIds } = require('./helpers');
 const { SENHA, abrirContas, entrar, estaDentro, estaFora, sair, voltarParaFrente } = require('./contas');
 const { titulo, estaNaTela, estaNoInicio, item, anotarQuadros } = require('./telas');
 
@@ -278,7 +278,7 @@ test('12: "Voltar" acerta o cliente ao alternar entre dois e ao recarregar, e no
     await estaNaTela(page, 'admin', TELA.lista);
   }
   expect(vistos.length).toBeGreaterThan(10);
-  expect(vistos.filter((url) => /Primeiro|Segundo|1111|3333|Rua/.test(decodeURIComponent(url)))).toEqual([]);
+  expect(vistos.filter((url) => /Primeiro|Segundo|1111|3333|Rua/.test(semIds(decodeURIComponent(url))))).toEqual([]);
 });
 
 test('31: todos os estados das telas, com os textos definidos e os tamanhos certos', async ({ page, context }) => {

@@ -11,6 +11,8 @@ const SENHA = 'feira de sábado';
 const LOCAL = { Host: 'localhost', Origin: 'http://localhost' };
 const ADMIN = { nome: 'Tio', telefone: '10900000001', papel: 'admin' };
 const FUNCIONARIO = { nome: 'Ana', telefone: '10900000002', papel: 'funcionario' };
+// Para procurar um número em uma resposta: sorteados, os ids podem ter "777" ou "987" no meio.
+const semIds = (texto) => texto.replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g, 'id');
 const tokenDe = ({ caminho }) => caminho.split('#')[1];
 
 // `relogio.agora` é o horário do sistema, em milissegundos.
@@ -78,4 +80,4 @@ async function ligar(banco, relogio = { agora: Date.now() }) {
   return { app, admin, arquivosDeFoto, comoCliente, contexto, convidar, dentro, desligar, fotos, idDe, navegador, pastaDeFotos, servidor };
 }
 
-module.exports = { ADMIN, FUNCIONARIO, LOCAL, SENHA, ligar, tokenDe };
+module.exports = { ADMIN, FUNCIONARIO, LOCAL, SENHA, ligar, semIds, tokenDe };

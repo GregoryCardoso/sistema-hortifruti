@@ -468,8 +468,9 @@ describe('v010 sobre a v9', () => {
     try {
       const config = { ...env.db, database: velho.nome };
       await criarExemplo(config);
-      await velho.pool.query(`${DESFAZER_V010} delete from migracoes where versao >= 10`);
+      // Antes de voltar: o cenário preenche também as tabelas de depois da v010.
       const cenario = await escrever(velho.pool, criarCenario);
+      await velho.pool.query(`${DESFAZER_V010} delete from migracoes where versao >= 10`);
       const NOVAS = ['repetida_no_dia', 'data_antes', 'data_depois'];
       const semNovas = (linha) => Object.fromEntries(Object.entries(linha).filter(([coluna]) => !NOVAS.includes(coluna)));
       const retrato = () => Promise.all(TABELAS.map(async (t) => (await velho.pool.query(`select * from ${t} order by id`)).rows.map(semNovas)));

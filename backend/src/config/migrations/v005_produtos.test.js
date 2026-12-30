@@ -4,7 +4,7 @@ const { criarExemplo } = require('../exemplo');
 const { migrar } = require('../migrar');
 const { lerComo } = require('../transacao');
 const { MIGRATIONS } = require('.');
-const { criarBanco } = require('../../../tests/bancoTemporario');
+const { DESFAZER_V011, criarBanco } = require('../../../tests/bancoTemporario');
 
 let banco;
 beforeEach(async () => {
@@ -21,9 +21,9 @@ async function comCliente(fn) {
     await client.end();
   }
 }
-// Desfaz da v009 à v005, para chegar a um banco na v004 com os dados de exemplo.
+// Desfaz a v011 e da v009 à v005, para chegar a um banco na v004 com os dados de exemplo.
 const voltarParaV004 = () =>
-  banco.pool.query(`
+  banco.pool.query(`${DESFAZER_V011}
     drop function e_da_equipe(uuid); drop index edicoes_por_item; alter table unidades drop column aceita_fracao; alter table pedido_itens drop column nome, drop column unidade, drop column conteudo; alter table pedidos drop column versao;
     drop index clientes_nome_unico, enderecos_descricao_unica, unidades_nome_unico, produtos_nome_unico; drop function chave_do_nome(text);
     alter table clientes drop column versao; alter table enderecos drop column versao; alter table perfis drop column versao;

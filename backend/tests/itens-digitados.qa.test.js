@@ -3,7 +3,7 @@
 const { randomUUID } = require('crypto');
 const { lerComo } = require('../src/config/transacao');
 const { criarBanco } = require('./bancoTemporario');
-const { FUNCIONARIO, ligar } = require('./loginApoio');
+const { FUNCIONARIO, ligar, semIds } = require('./loginApoio');
 
 // Domingo, 27/12/2026, 15:00 em São Paulo.
 const INICIO = Date.parse('2026-12-27T18:00:00Z');
@@ -346,7 +346,7 @@ describe('13: quem pode', () => {
       await alterar(deB, [{ id: dois.id, quantidade: 1 }], 'B'), await enviar({ ...corpo({}, 'B'), id: deA.id }, 'B'), await pessoas.B.chamar('get', '/pedidos'), await pessoas.B.chamar('get', '/catalogo'),
     ];
     expect(respostasDeB.map((r) => r.status)).toEqual([404, 404, 404, 400, 409, 200, 200]);
-    for (const r of respostasDeB) expect(r.text).not.toMatch(/segredo|777/);
+    for (const r of respostasDeB) expect(semIds(r.text)).not.toMatch(/segredo|777/);
     expect((await ver(deA, 'A2')).itens.map((i) => [i.nome, i.motivoDaRecusa, i.precoCentavos])).toEqual([['Jiló', null, 777], ['segredo-nome', 'segredo-motivo', null]]);
 
     const CONSULTAS = {
@@ -379,7 +379,7 @@ describe('13: quem pode', () => {
     expect(res.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200, 200, 409]);
     for (const r of res) {
       expect(r.headers['cache-control']).toBe('no-store');
-      expect(r.text).not.toMatch(/SEGREDO|1098|1097|1095|1090|Pessoa|Tio|Segundo admin|telefone|documento/);
+      expect(semIds(r.text)).not.toMatch(/SEGREDO|1098|1097|1095|1090|Pessoa|Tio|Segundo admin|telefone|documento/);
     }
   });
 });

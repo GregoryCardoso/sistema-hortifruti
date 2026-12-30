@@ -273,6 +273,10 @@ export type Cliente = {
   enderecos: Endereco[];
 };
 export type DadosDoCliente = { nome: string; telefone: string; documento: string };
+// Na lista vem sem o documento, que só aparece no cadastro.
+export type FornecedorDaLista = { id: string; nome: string; telefone: string | null; ativo: boolean };
+export type Fornecedor = FornecedorDaLista & { documento: string | null; versao: number };
+export type DadosDoFornecedor = { nome: string; telefone: string; documento: string };
 export type DadosDoEndereco = { descricao: string; referencia: string };
 export type Pessoa = {
   id: string;

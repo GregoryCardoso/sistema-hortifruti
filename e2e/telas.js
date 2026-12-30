@@ -8,16 +8,18 @@ const MENUS = {
 };
 const DENTRO_DE_MAIS = [
   ['Financeiro', '/equipe/mais/financeiro/'], ['Produtos', '/equipe/mais/produtos/'], ['Unidades', '/equipe/mais/unidades/'],
-  ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Equipe', '/equipe/mais/equipe/'],
+  ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Fornecedores', '/equipe/mais/fornecedores/'],
+  ['Equipe', '/equipe/mais/equipe/'],
   ['Configurações', '/equipe/mais/configuracoes/'],
 ];
-// Abertas a partir de Produtos, de Unidades, de Clientes e de Equipe, só pelo admin.
+// Abertas a partir de Produtos, de Unidades, de Clientes, de Fornecedores e de Equipe, só pelo admin.
 const CADASTROS = [
   ['Novo produto', '/equipe/mais/produtos/novo/'], ['Editar produto', '/equipe/mais/produtos/editar/'],
   ['Nova unidade', '/equipe/mais/unidades/nova/'], ['Editar unidade', '/equipe/mais/unidades/editar/'],
   ['Novo cliente', '/equipe/mais/clientes/novo/'], ['Cliente', '/equipe/mais/clientes/ver/'], ['Editar cliente', '/equipe/mais/clientes/editar/'],
   ['Novo endereço', '/equipe/mais/clientes/endereco-novo/'], ['Editar endereço', '/equipe/mais/clientes/endereco/'],
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
+  ['Novo fornecedor', '/equipe/mais/fornecedores/novo/'], ['Editar fornecedor', '/equipe/mais/fornecedores/editar/'],
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
 // Abertas a partir de Pedidos, só pelo admin.

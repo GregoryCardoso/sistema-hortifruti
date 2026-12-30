@@ -56,6 +56,7 @@ const REGRAS = {
     funcionario: (l, v) => funcionarioVeNota(l.nota) || l.recebidoPor === v.id,
   },
   coletas: { cliente: () => false, funcionario: () => true },
+  fornecedores: soAdmin,
   categorias_financeiras: soAdmin,
   lancamentos: soAdmin,
   vendas_pedra: vendaDoDia,
@@ -181,6 +182,10 @@ function montar(hoje) {
   }
   for (const dia of DIAS) {
     criar('coletas', { data_entrega: data(dia), produto_unidade_id: produtoUnidade, qtd_coletada: 1, atualizado_por: f2, atualizado_em: agora }, { dia });
+  }
+
+  for (const ativo of [true, false]) {
+    criar('fornecedores', { nome: `Fornecedor ${ativo}`, telefone: '1', documento: '1', ativo, versao: 1, criado_em: agora }, { ativo });
   }
 
   const categoria = {};

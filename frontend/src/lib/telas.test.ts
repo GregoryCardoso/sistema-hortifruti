@@ -10,7 +10,7 @@ test('cada menu tem os itens da seção 5, na ordem', () => {
   expect(nomes('admin')).toEqual(['Pedidos', 'Coleta', 'Entregas', 'Notas', 'Mais']);
   expect(nomes('funcionario')).toEqual(['Hoje', 'Coleta', 'Entregas', 'Receber']);
   expect(TELAS.filter((tela) => tela.dentroDe === MAIS).map((tela) => tela.titulo)).toEqual([
-    'Financeiro', 'Produtos', 'Unidades', 'Preços do dia', 'Clientes', 'Equipe', 'Configurações',
+    'Financeiro', 'Produtos', 'Unidades', 'Preços do dia', 'Clientes', 'Fornecedores', 'Equipe', 'Configurações',
   ]);
   expect([telaInicial('cliente'), telaInicial('admin'), telaInicial('funcionario')]).toEqual([
     '/cliente/inicio/', '/equipe/pedidos/', '/equipe/hoje/',

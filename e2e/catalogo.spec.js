@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { TEXTOS, abrirServidor, conferirTamanhos, problemasDaMoldura, esperarApp, faixa } = require('./helpers');
+const { TEXTOS, abrirServidor, conferirTamanhos, problemasDaMoldura, esperarApp, faixa, semIds } = require('./helpers');
 const { SENHA, abrirContas, botaoSair, criarSenha, entrar, estaDentro, estaFora, abrirConta, sair, voltarParaFrente } = require('./contas');
 const { desenhar, olhar } = require('./fotos');
 const { item, estaNaTela, estaNoInicio, anotarQuadros } = require('./telas');
@@ -482,7 +482,7 @@ for (const [caso, quem] of [['de outro cliente', 'caio'], ['do mesmo cliente', '
     const app = await reabrir(page, context);
     if (quem === 'funcionario') await estaNoInicio(app, 'funcionario');
     else await expect(alerta(app)).toHaveText(TEXTOS.semInternet);
-    expect(await noAparelho(app)).not.toMatch(/6193|Exclusivo|Bento/);
+    expect(semIds(await noAparelho(app))).not.toMatch(/6193|Exclusivo|Bento/);
     expect(vistos.join('\n')).not.toMatch(/61,93|Exclusivo/);
     await context.setOffline(false);
     servidor.antes = null;
@@ -493,7 +493,7 @@ for (const [caso, quem] of [['de outro cliente', 'caio'], ['do mesmo cliente', '
       await expect(cartao(app, nome)).toHaveText(`${nome}Kg ${quem === 'bia' ? 'R$ 61,93' : 'Preço a confirmar'}`);
       await esperarSalvo(app, nome);
       expect((await salvo(app)).usuarioId).toBe((await sql('select id from perfis where telefone = $1', [outra.telefone]))[0].id);
-      if (quem === 'caio') expect(await noAparelho(app)).not.toContain('6193');
+      if (quem === 'caio') expect(semIds(await noAparelho(app))).not.toContain('6193');
     }
   });
 }

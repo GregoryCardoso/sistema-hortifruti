@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, Endereco,
-  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, Endereco,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -365,6 +365,28 @@ export async function alterarEndereco(clienteId: string, id: string, dados: Dado
 
 export async function ligarEndereco(clienteId: string, id: string, ativo: boolean): Promise<Endereco> {
   return (await request<{ endereco: Endereco }>(doEndereco(clienteId, id), { method: 'PATCH', body: { ativo } })).endereco;
+}
+
+export async function listarFornecedores(signal?: AbortSignal): Promise<FornecedorDaLista[]> {
+  return (await request<{ fornecedores: FornecedorDaLista[] }>('/fornecedores', { signal })).fornecedores;
+}
+
+const doFornecedor = (id: string) => `/fornecedores/${encodeURIComponent(id)}`;
+
+export async function buscarFornecedor(id: string, signal?: AbortSignal): Promise<Fornecedor> {
+  return (await request<{ fornecedor: Fornecedor }>(doFornecedor(id), { signal })).fornecedor;
+}
+
+export async function criarFornecedor(dados: DadosDoFornecedor): Promise<Fornecedor> {
+  return (await request<{ fornecedor: Fornecedor }>('/fornecedores', { method: 'POST', body: dados })).fornecedor;
+}
+
+export async function alterarFornecedor(id: string, dados: DadosDoFornecedor & { versao: number }): Promise<Fornecedor> {
+  return (await request<{ fornecedor: Fornecedor }>(doFornecedor(id), { method: 'PUT', body: dados })).fornecedor;
+}
+
+export async function ligarFornecedor(id: string, ativo: boolean): Promise<Fornecedor> {
+  return (await request<{ fornecedor: Fornecedor }>(doFornecedor(id), { method: 'PATCH', body: { ativo } })).fornecedor;
 }
 
 export async function listarEquipe(signal?: AbortSignal): Promise<Pessoa[]> {

@@ -40,6 +40,7 @@ export const UNIDADES = '/equipe/mais/unidades/';
 export const PRECOS = '/equipe/mais/precos/';
 const PRECO_DO_ITEM = `${PRECOS}item/`;
 export const CLIENTES = '/equipe/mais/clientes/';
+export const FORNECEDORES = '/equipe/mais/fornecedores/';
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 
@@ -103,6 +104,9 @@ export const TELAS: Tela[] = [
   { caminho: `${CLIENTES}endereco/`, titulo: 'Editar endereço', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
   { caminho: `${CLIENTES}pessoa-nova/`, titulo: 'Nova pessoa', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
   { caminho: `${CLIENTES}pessoa/`, titulo: 'Editar pessoa', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
+  { caminho: FORNECEDORES, titulo: 'Fornecedores', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: `${FORNECEDORES}novo/`, titulo: 'Novo fornecedor', papeis: ADMIN, dentroDe: FORNECEDORES },
+  { caminho: `${FORNECEDORES}editar/`, titulo: 'Editar fornecedor', papeis: ADMIN, dentroDe: FORNECEDORES },
   { caminho: PESSOAS_DA_EQUIPE, titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${PESSOAS_DA_EQUIPE}nova/`, titulo: 'Nova pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
   { caminho: `${PESSOAS_DA_EQUIPE}editar/`, titulo: 'Editar pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
@@ -123,6 +127,7 @@ export const telaDeEmitir = (id: string): string => `${EMITIR_NOTA}?id=${encodeU
 export const telaDeEditarItem = (nota: string, id: string): string => `${EDITAR_ITEM}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
 export const telaDeMudarPedido = (nota: string, id: string): string => `${MUDAR_PEDIDO}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
 export const telaDeCancelarNota = (nota: string): string => `${CANCELAR_NOTA}?nota=${encodeURIComponent(nota)}`;
+export const telaDoFornecedor = (id: string): string => `${FORNECEDORES}editar/?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.

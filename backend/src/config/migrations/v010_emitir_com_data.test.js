@@ -23,12 +23,13 @@ test('sobre a v009 com os dados de exemplo: notas e histórico continuam iguais,
   await client.connect();
   try {
     expect((await migrar(client, MIGRATIONS.slice(0, 10))).aplicadas).toEqual([10]);
+    expect(await ler()).toEqual([
+      notas.map((nota) => ({ ...nota, repetida_no_dia: false })), historico.map((passo) => ({ ...passo, data_antes: null, data_depois: null })), ...outras,
+    ]);
+    await migrar(client, MIGRATIONS);
   } finally {
     await client.end();
   }
-  expect(await ler()).toEqual([
-    notas.map((nota) => ({ ...nota, repetida_no_dia: false })), historico.map((passo) => ({ ...passo, data_antes: null, data_depois: null })), ...outras,
-  ]);
   expect((await criarExemplo(config)).notasCriadas).toBe(0);
 });
 

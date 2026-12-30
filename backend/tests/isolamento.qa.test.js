@@ -105,7 +105,7 @@ async function conferirEstrutura(db) {
   for (const f of funcoes) {
     if (f.publica) erros.push(`função ${f.nome} executável por public`);
     if (!f.config?.some((c) => c.startsWith('search_path='))) erros.push(`função ${f.nome} sem search_path fixo`);
-    if (f.definer && !['e_da_equipe', 'meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
+    if (f.definer && !['e_da_equipe', 'fornecedores_da_coleta', 'meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
   }
   return erros;
 }
@@ -307,6 +307,7 @@ describe('as conferências falham quando a proteção é estragada', () => {
     ['funcionário vê venda de outro dia', trocar('vendas_pedra', `${papel} = 'admin' or (${papel} = 'funcionario' and vendido_por = (select usuario_atual()))`), /^funcionario1 LEU vendas_pedra .*"dia":-1/],
     ['funcionário vê venda do outro', trocar('vendas_pedra', `${papel} = 'admin' or (${papel} = 'funcionario' and data = ${HOJE})`), /^funcionario1 LEU vendas_pedra/],
     ['funcionário vê lançamento', trocar('lancamentos', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU lancamentos/],
+    ['funcionário vê fornecedor', trocar('fornecedores', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU fornecedores/],
     ['segunda política que libera tudo', 'create policy outra on pedidos for select using (true)', /^clienteA LEU pedidos .*"dono":"B"/],
     ['visão com a permissão do dono', 'alter view notas_resumo set (security_invoker = false)', /^clienteA LEU notas_resumo .*"dono":"B"/],
   ])('%s', async (_nome, sql, esperado) => {

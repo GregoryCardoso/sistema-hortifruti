@@ -3,7 +3,7 @@
 const { randomUUID } = require('crypto');
 const { lerComo } = require('../src/config/transacao');
 const { criarBanco } = require('./bancoTemporario');
-const { FUNCIONARIO, ligar } = require('./loginApoio');
+const { FUNCIONARIO, ligar, semIds } = require('./loginApoio');
 
 // Domingo, 27/12/2026, 15:00 em São Paulo.
 const INICIO = Date.parse('2026-12-27T18:00:00Z');
@@ -198,7 +198,7 @@ describe('isolamento do preço próprio (RN14)', () => {
     expect([(await ver(deA)).totalCentavos, (await ver(deB, 'B')).totalCentavos]).toEqual([666, 100]);
     expect(await linhaDeA()).toEqual(antes);
     expect([await doCatalogo('Tomate', 'A'), await doCatalogo('Tomate', 'B')]).toEqual([666, 100]);
-    expect(JSON.stringify([await listar(), res.body])).not.toMatch(/666|6\.66/);
+    expect(semIds(JSON.stringify([await listar(), res.body]))).not.toMatch(/666|6\.66/);
 
     // Direto no banco, com o papel de leitura.
     const valores = (quem) => lerComo(banco.pool, ids[quem], async (db) => (await db.query('select valor from precos order by valor')).rows.map((r) => r.valor));
