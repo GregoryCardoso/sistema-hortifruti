@@ -16,7 +16,7 @@ const PRONTAS_DO_MENU = {
     Pedidos: 'Buscar clienteData da entregaMostrando todas as datas.Nenhum pedido pendente. As notas emitidas ficam em Notas.',
     Coleta: /^Data da entregaColeta de [^,]+, \d\d\/\d\dNada para coletar neste dia\.$/,
     // As opções das duas listas também são texto da tela.
-    Notas: 'Número da notaSituaçãoTodasEm andamentoAtrasadasAbertaConfirmadaEm rotaEntregueCanceladaData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
+    Notas: 'Número da notaSituaçãoTodasEm andamentoAtrasadasAbertaEmitidaEm rotaEntregueCanceladaData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
   },
   funcionario: {
     Hoje: /^Data da entregaHoje, [^,]+, \d\d\/\d\dAmanhã, [^,]+, \d\d\/\d\dNotas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/,
@@ -139,7 +139,7 @@ for (const papel of PAPEIS) {
         .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
         .replace(/Nenhuma entrega marcada\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 39, funcionario: 38, admin: 11 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 40, funcionario: 39, admin: 11 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

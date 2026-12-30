@@ -150,7 +150,7 @@ test('mudar pedido: observação nova chega ao cliente e a Pedidos; outra pessoa
   const { marca } = (await ler(context, `/notas/${notaId}`)).nota;
   expect((await mandar(context, 'post', `/notas/${notaId}/confirmar`, { marca })).status()).toBe(200);
   await voltarParaFrente(page);
-  await expect(principal(page)).toContainText('Confirmada');
+  await expect(principal(page)).toContainText('Emitida');
   await expect(page.getByRole('link', { name: /^Mudar pedido/ })).toHaveCount(0);
   await page.goto(`${servidor.url}${MUDAR[1]}?nota=${notaId}&id=${pedido.id}`);
   await expect(principal(page)).toContainText('Este pedido não pode ser mudado.');

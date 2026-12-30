@@ -183,10 +183,10 @@ test.each([
   ['funcionário, para hoje', ANA, {}, '/equipe/hoje/', 'Pedido criado na nota 0152.'],
   ['funcionário, para amanhã', ANA, { dataEntrega: '2027-01-01' }, '/equipe/hoje/', 'Pedido criado na nota 0152.'],
   ['funcionário, para depois', ANA, { dataEntrega: '2027-01-02' }, '/equipe/hoje/', 'Pedido criado na nota 0152, para sábado, 02/01. Ela aparece aqui na véspera.'],
-  ['funcionário, em nota confirmada', ANA, { reabriu: true }, '/equipe/hoje/', 'Pedido criado. A nota 0152 estava confirmada e voltou para aberta.'],
-  ['funcionário, em nota confirmada de depois', ANA, { reabriu: true, dataEntrega: '2027-01-02' }, '/equipe/hoje/', 'Pedido criado. A nota 0152 estava confirmada e voltou para aberta. Ela aparece aqui na véspera.'],
+  ['funcionário, em nota emitida', ANA, { reabriu: true }, '/equipe/hoje/', 'Pedido criado. A nota 0152 estava emitida e voltou para aberta.'],
+  ['funcionário, em nota emitida de depois', ANA, { reabriu: true, dataEntrega: '2027-01-02' }, '/equipe/hoje/', 'Pedido criado. A nota 0152 estava emitida e voltou para aberta. Ela aparece aqui na véspera.'],
   ['admin, para depois', TIO, { dataEntrega: '2027-01-02' }, '/equipe/pedidos/', 'Pedido criado na nota 0152.'],
-  ['admin, em nota confirmada', TIO, { reabriu: true }, '/equipe/pedidos/', 'Pedido criado. A nota 0152 estava confirmada e voltou para aberta.'],
+  ['admin, em nota emitida', TIO, { reabriu: true }, '/equipe/pedidos/', 'Pedido criado. A nota 0152 estava emitida e voltou para aberta.'],
 ])('enviou, %s: vai para a tela certa, com o aviso', async (_nome, usuario, dados, destino, aviso) => {
   api['GET /api/sessao'] = () => ok({ usuario });
   const criado = { ...CRIADO, ...dados };
@@ -233,7 +233,7 @@ test('quem já está no pedido de outro cliente é avisado de qual foi enviado, 
   const JOAO = 'O pedido para Mercado do João';
   for (const [responder, mensagem] of [
     [() => ok(CRIADO), `${JOAO} foi enviado.`],
-    [() => ok({ ...CRIADO, reabriu: true }), `${JOAO} foi enviado. A nota 0152 estava confirmada e voltou para aberta.`],
+    [() => ok({ ...CRIADO, reabriu: true }), `${JOAO} foi enviado. A nota 0152 estava emitida e voltou para aberta.`],
     [() => recusa(409, 'PRECO_MUDOU', 'O preço mudou: Tomate.'), `${JOAO} não foi enviado. O preço mudou: Tomate.`],
     [semRede, `Sem resposta do sistema. ${JOAO} pode não ter sido enviado. Confira na lista.`],
   ] as const) {

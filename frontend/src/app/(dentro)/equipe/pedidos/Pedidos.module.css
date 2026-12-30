@@ -122,3 +122,31 @@
   width: auto;
   min-height: var(--toque);
 }
+
+.erro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}
+
+/* O item e o valor na mesma linha. Com letra ampliada, o valor passa para baixo. */
+.linha {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--espaco-3);
+  padding: var(--espaco-2) 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.linha > :last-child {
+  margin-left: auto;
+}
+
+.total {
+  border-bottom: 0;
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+}

@@ -45,7 +45,7 @@ export type OpcoesDoPedido = Omit<OpcoesDeEntrega, 'datas'> & { datas: { data: s
 // Quem a equipe pode escolher: só os ativos.
 export type ClienteParaPedir = { id: string; nome: string };
 export type CatalogoDoCliente = { cliente: ClienteParaPedir; produtos: ProdutoDoCatalogo[] };
-// `reabriu`: a nota estava confirmada e voltou para aberta (RN05).
+// `reabriu`: a nota estava emitida e voltou para aberta (RN05).
 export type PedidoDaEquipe = { pedidoId: string; notaId: string; notaNumero: number; dataEntrega: string; reabriu: boolean; repetido: boolean };
 // `precoCentavos` é o que a pessoa viu: a API só compara, nunca grava.
 export type DadosDoPedido = {
@@ -112,6 +112,8 @@ export type Pedido = PedidoDaLista & {
   // RN04, calculado no servidor. `alterarAte` é o instante em que o horário acaba.
   podeAlterar: boolean;
   alterarAte: string;
+  // O admin mudou a data da entrega ao emitir a nota, depois deste pedido (RN04).
+  dataMudou: { de: string; para: string } | null;
   // Só quando o admin cancelou o pedido, ou a nota com ele dentro.
   motivoCancelamento: string | null;
 };
@@ -141,6 +143,9 @@ export type PassoDaNota = {
   automatico: boolean;
   por: string;
   em: string;
+  // Só quando a emissão mudou a data da entrega.
+  dataAntes: string | null;
+  dataDepois: string | null;
 };
 export type PedidoDoDia = { id: string; criadoEm: string; status: 'enviado' | 'cancelado'; observacao: string | null; itens: ItemDoPedido[] };
 // A nota para o funcionário: sem quem pediu ou mudou, e sem histórico. `semItens`: nada para entregar.
@@ -161,7 +166,8 @@ export type ItemPendente = {
   soDestaVez: boolean;
 };
 export type PedidoPendente = { id: string; criadoEm: string; pelaEquipe: boolean; observacao: string | null; itens: ItemPendente[] };
-export type EntregaPendente = { notaId: string; numero: number; dataEntrega: string; endereco: string; pedidos: PedidoPendente[] };
+// `semPreco`: quantos itens impedem emitir por falta de preço.
+export type EntregaPendente = { notaId: string; numero: number; dataEntrega: string; endereco: string; semPreco: number; pedidos: PedidoPendente[] };
 export type ClienteComPedidos = { id: string; nome: string; entregas: EntregaPendente[] };
 // Pedidos, do admin: o que está em nota aberta. `avisos` são sempre de todas as datas.
 export type PedidosPendentes = { hoje: string; amanha: string; avisos: { aguardando: number; semPreco: number; atrasados: number }; clientes: ClienteComPedidos[] };
@@ -190,8 +196,12 @@ export type Coleta = {
 };
 // `versao` volta para a API ao mudar o pedido.
 export type PedidoDaNota = PedidoDoDia & { criadoPor: string; versao: number };
-// `marca` muda com qualquer item ou preço: volta para a API ao confirmar e ao cancelar.
+// `marca` muda com qualquer item, preço ou data: volta para a API ao emitir e ao cancelar.
 export type NotaDoAdmin = Omit<NotaDoDia, 'pedidos'> & { marca: string; pedidos: PedidoDaNota[]; historico: PassoDaNota[] };
+// Outra nota do mesmo cliente e endereço no dia escolhido ao emitir.
+export type OutraNota = Pick<NotaDaLista, 'id' | 'numero' | 'status' | 'totalCentavos'>;
+// `outrasVistas` são os ids das que o admin viu ao confirmar que quer mais de uma no dia (RN66).
+export type Emissao = { marca: string; dataEntrega: string; outrasVistas: string[] };
 // Os vistos são os que estavam na tela: a API só compara. Sem `precoCentavos`, o preço fica como está.
 export type EdicaoDoItem = { quantidade: number; quantidadeVista: number; precoCentavos?: number; precoVistoCentavos?: number; motivo: string };
 // O que o admin precisa para resolver. `versao` é a do pedido.

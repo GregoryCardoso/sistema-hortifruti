@@ -123,7 +123,7 @@ describe('o que vem na resposta', () => {
     expect(data).toEqual({
       hoje: HOJE, amanha: '2026-12-28', avisos: { aguardando: 1, semPreco: 5, atrasados: 0 },
       clientes: [{ id: lojas.A, nome: 'Loja de A', entregas: [{
-        notaId: um.notaId, numero: um.notaNumero, dataEntrega: '2026-12-30', endereco: 'Rua de A',
+        notaId: um.notaId, numero: um.notaNumero, dataEntrega: '2026-12-30', endereco: 'Rua de A', semPreco: 5,
         pedidos: [
           pedido({ id: um.id, observacao: 'cedo', itens: [couve(5), item({ nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', quantidadePedida: 10, quantidade: 10 })] }),
           ...Array(3).fill(pedido({ itens: [couve(1)] })),

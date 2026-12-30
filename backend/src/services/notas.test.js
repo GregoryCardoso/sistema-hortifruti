@@ -234,8 +234,8 @@ describe('GET /notas/:id', () => {
         { id: segundo.id, criadoEm: segundo.criadoEm, criadoPor: expect.any(String), versao: 1, status: 'cancelado', observacao: null, itens: segundo.itens },
       ],
       historico: [
-        { antes: null, depois: 'aberta', pedidoId: null, motivo: null, automatico: false, por: nota.pedidos[0].criadoPor, em: primeiro.criadoEm },
-        { antes: 'aberta', depois: 'aberta', pedidoId: segundo.id, motivo: null, automatico: false, por: nota.pedidos[0].criadoPor, em: segundo.criadoEm },
+        { antes: null, depois: 'aberta', pedidoId: null, motivo: null, automatico: false, por: nota.pedidos[0].criadoPor, em: primeiro.criadoEm, dataAntes: null, dataDepois: null },
+        { antes: 'aberta', depois: 'aberta', pedidoId: segundo.id, motivo: null, automatico: false, por: nota.pedidos[0].criadoPor, em: segundo.criadoEm, dataAntes: null, dataDepois: null },
       ],
     });
     const [{ nome: admin }] = await sql('select nome from perfis where id = $1', [adminId]);
@@ -362,7 +362,7 @@ describe('editar item', () => {
     const atual = await ver(pedido);
     const antes = await retrato();
     const semPreco = await editar(doItem(atual, 'Couve'), { quantidade: 1 });
-    expect([...erroDe(semPreco), mensagemDe(semPreco)]).toEqual([409, 'PRECO_OBRIGATORIO', 'precoCentavos', 'Esta nota já foi confirmada. Ponha também o preço.']);
+    expect([...erroDe(semPreco), mensagemDe(semPreco)]).toEqual([409, 'PRECO_OBRIGATORIO', 'precoCentavos', 'Esta nota já foi emitida. Ponha também o preço.']);
     expect(erroDe(await editar(doItem(atual, 'Tomate'), { quantidade: 0 }))).toEqual([409, 'NOTA_SEM_ITENS', undefined]);
     expect(await retrato()).toEqual(antes);
     expect(codigo(await editar(doItem(atual, 'Couve'), { quantidade: 1, precoCentavos: 300 }))).toBe('ok');
@@ -435,7 +435,7 @@ describe('observação do pedido, pelo admin', () => {
       await mudarStatus(qual);
       const res = await mudar(pedido.id, { versao: 1, observacao: 'x' });
       expect([qual, ...erroDe(res)]).toEqual([qual, 409, 'PEDIDO_FECHADO', undefined]);
-      expect(mensagemDe(res)).toBe('Só dá para mudar pedido de nota aberta. Se ela estiver confirmada, reabra antes.');
+      expect(mensagemDe(res)).toBe('Só dá para mudar pedido de nota aberta. Se ela estiver emitida, reabra antes.');
     }
     expect(await versoes()).toEqual([]);
   });
@@ -722,7 +722,7 @@ describe('confirmar, reabrir e cancelar', () => {
     const { marca } = await abrirNota(id);
     const tentar = (acao) => agir(id, acao, { confirmar: { marca }, reabrir: {}, cancelar: { marca, motivo: 'x' } }[acao]);
     for (const [qual, acao, mensagem] of [
-      ['em_rota', 'confirmar', 'Esta nota está em rota e não pode ser confirmada.'], ['entregue', 'confirmar', 'Esta nota está entregue e não pode ser confirmada.'], ['cancelada', 'confirmar', 'Esta nota está cancelada e não pode ser confirmada.'],
+      ['em_rota', 'confirmar', 'Esta nota está em rota e não pode ser emitida.'], ['entregue', 'confirmar', 'Esta nota está entregue e não pode ser emitida.'], ['cancelada', 'confirmar', 'Esta nota está cancelada e não pode ser emitida.'],
       ['em_rota', 'reabrir', 'Esta nota está em rota e não pode ser reaberta.'], ['entregue', 'reabrir', 'Esta nota está entregue e não pode ser reaberta.'], ['cancelada', 'reabrir', 'Esta nota está cancelada e não pode ser reaberta.'],
       ['entregue', 'cancelar', 'Esta nota está entregue e não pode ser cancelada.'],
     ]) {

@@ -7,7 +7,7 @@ import Campo from '@/components/ui/Campo';
 import Selecao from '@/components/ui/Selecao';
 import { useClientes } from '@/lib/cadastros';
 import { useMemoria } from '@/lib/memoria';
-import { NOME_DO_STATUS, useNotas, useOrigemDaNota } from '@/lib/notas';
+import { NOME_DO_STATUS, useDataAoEmitir, useNotas, useOrigemDaNota } from '@/lib/notas';
 import { verNota } from '@/lib/telas';
 import type { FiltrosDasNotas } from '@/types/api';
 import CartaoDaNota from './CartaoDaNota';
@@ -23,10 +23,12 @@ export default function ListaDeNotas() {
   const consulta = useNotas(filtros);
   const clientes = useClientes();
   const [, setOrigem] = useOrigemDaNota();
-  // A nota aberta daqui volta para cá.
+  const [, escolherData] = useDataAoEmitir();
+  // A nota aberta daqui volta para cá, e a emissão recomeça com a data dela.
   useEffect(() => {
     setOrigem(null);
-  }, [setOrigem]);
+    escolherData(null);
+  }, [setOrigem, escolherData]);
   function mudar(novo: Partial<FiltrosDasNotas>) {
     const novos = { ...filtros, ...novo };
     setFiltros(novos);

@@ -20,6 +20,7 @@ const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
 const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
 export const PEDIDOS_PENDENTES = '/equipe/pedidos/';
 export const AGUARDANDO = `${PEDIDOS_PENDENTES}aguardando/`;
+const EMITIR_NOTA = `${PEDIDOS_PENDENTES}emitir/`;
 export const HOJE = '/equipe/hoje/';
 const RESOLVER_ITEM = `${HOJE}item/`;
 const NOTA_DO_DIA = `${HOJE}nota/`;
@@ -63,6 +64,7 @@ export const TELAS: Tela[] = [
   { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
   { caminho: PEDIDOS_PENDENTES, titulo: 'Pedidos', papeis: ADMIN, Icone: ShoppingBasket },
   { caminho: AGUARDANDO, titulo: 'Itens aguardando', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
+  { caminho: EMITIR_NOTA, titulo: 'Emitir nota', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
   { caminho: HOJE, titulo: 'Hoje', papeis: FUNCIONARIO, Icone: CalendarDays },
   // Continua no endereço antigo, como as de criar pedido: há link guardado.
   { caminho: RESOLVER_ITEM, titulo: 'Resolver item', papeis: ADMIN, dentroDe: AGUARDANDO },
@@ -115,6 +117,7 @@ export const telaDeEscreverPara = (cliente: string): string => `${ESCREVER_PARA}
 export const telaDeRevisarPara = (cliente: string): string => `${REVISAR_PARA}?cliente=${encodeURIComponent(cliente)}`;
 export const telaDoPreco = (id: string): string => `${PRECO_DO_ITEM}?id=${encodeURIComponent(id)}`;
 export const verNota = (id: string): string => `${NOTA_ABERTA}?id=${encodeURIComponent(id)}`;
+export const telaDeEmitir = (id: string): string => `${EMITIR_NOTA}?id=${encodeURIComponent(id)}`;
 export const telaDeEditarItem = (nota: string, id: string): string => `${EDITAR_ITEM}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
 export const telaDeMudarPedido = (nota: string, id: string): string => `${MUDAR_PEDIDO}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
 export const telaDeCancelarNota = (nota: string): string => `${CANCELAR_NOTA}?nota=${encodeURIComponent(nota)}`;

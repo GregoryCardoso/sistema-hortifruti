@@ -1,7 +1,7 @@
 // "Pronto quando" da Etapa 1, do primeiro pedido até a coleta marcada, só pelas telas, em 360 px, com os três perfis. O banco só é lido, para conferir a soma à parte.
 const { test, expect } = require('@playwright/test');
 const { voltarParaFrente } = require('./contas');
-const { CATALOGO, REVISAR, PEDIDO, principal, campo, irRevisar, enviar, conferir, abrirLoja } = require('./loja');
+const { CATALOGO, REVISAR, PEDIDO, principal, campo, irRevisar, enviar, conferir, abrirLoja, emitirNota } = require('./loja');
 const { estaNaTela, item, PEDIR_PARA } = require('./telas');
 
 const COLETA = ['Coleta', '/equipe/coleta/'];
@@ -174,9 +174,7 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
   await admin.getByLabel('Motivo').fill('Faltou na lavoura');
   await botao(admin, 'Salvar').tap();
   await estaNaTela(admin, 'admin', NOTA);
-  await botao(admin, 'Confirmar nota').tap();
-  await botao(admin, 'Sim, confirmar').tap();
-  await estaNaTela(admin, 'admin', NOTAS);
+  await emitirNota(admin);
 
   // A soma, igual para os dois, conferida à parte.
   const SOMA = ['_ gilo 2 Caixa Loja de Ana Observação: bem verde', '_ maxixe 1,5 Kg', '_ Rúcula 12 Molho', '_ Tomate italiano 9 Caixa (20 kg)', '_ Tomate italiano 1,13 Kg'];

@@ -11,10 +11,10 @@ import botao from '@/components/ui/Button.module.css';
 import Campo from '@/components/ui/Campo';
 import { combina } from '@/lib/busca';
 import { diaDaSemana, diaEHora } from '@/lib/datas';
-import { useFiltrosDosPedidos, useOrigemDaNota, usePedidosPendentes, type FiltrosDosPedidos } from '@/lib/notas';
+import { useDataAoEmitir, useFiltrosDosPedidos, useOrigemDaNota, usePedidosPendentes, type FiltrosDosPedidos } from '@/lib/notas';
 import { numeroDaNota, quantosItens } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { AGUARDANDO, PEDIDOS_PENDENTES, PEDIR_PARA, PRECOS, telaDeResolver, verNota } from '@/lib/telas';
+import { AGUARDANDO, PEDIDOS_PENDENTES, PEDIR_PARA, PRECOS, telaDeEmitir, telaDeResolver, verNota } from '@/lib/telas';
 import type { ClienteComPedidos, EntregaPendente, ItemPendente, PedidoPendente, PedidosPendentes as Pendentes } from '@/types/api';
 import { SECUNDARIA } from '../notas/PartesDaNota';
 import styles from './Pedidos.module.css';
@@ -99,8 +99,34 @@ function textoDoDia(dia: string, { hoje, amanha }: Dias): string {
   return `${nome}${diaDaSemana(dia)}`;
 }
 
+// RN16. Quem recusa é a API: aqui é só o caminho. O item aguardando tem o seu botão "Resolver".
+function Emitir({ entrega: { notaId, numero, semPreco, pedidos } }: { entrega: EntregaPendente }) {
+  const itens = pedidos.flatMap((pedido) => pedido.itens);
+  const aguardando = itens.filter((item) => item.situacao === 'aguardando').length;
+  if (aguardando + semPreco > 0) {
+    const falta = [aguardando > 0 && `${quantosItens(aguardando)} para resolver`, semPreco > 0 && (aguardando > 0 ? `${semPreco} sem preço` : `${quantosItens(semPreco)} sem preço`)];
+    return (
+      <>
+        <p>{`Para emitir, falta: ${falta.filter(Boolean).join(', ')}.`}</p>
+        {semPreco > 0 && (
+          <Link href={PRECOS} prefetch={false} className={SECUNDARIA}>
+            Ver preços do dia
+          </Link>
+        )}
+      </>
+    );
+  }
+  if (!itens.some((item) => item.quantidade > 0)) return <p>Nenhum item para entregar.</p>;
+  return (
+    <Link href={telaDeEmitir(notaId)} prefetch={false} className={`${botao.button} ${botao.principal}`} aria-label={`Emitir ${numeroDaNota(numero).toLowerCase()}`}>
+      Emitir nota
+    </Link>
+  );
+}
+
 // Uma entrega é uma nota. Os pedidos dela continuam separados (RN03).
-function Entrega({ entrega: { notaId, numero, dataEntrega, endereco, pedidos }, dias }: { entrega: EntregaPendente; dias: Dias }) {
+function Entrega({ entrega, dias }: { entrega: EntregaPendente; dias: Dias }) {
+  const { notaId, numero, dataEntrega, endereco, pedidos } = entrega;
   const [, setOrigem] = useOrigemDaNota();
   return (
     <li className={styles.cartao}>
@@ -112,6 +138,7 @@ function Entrega({ entrega: { notaId, numero, dataEntrega, endereco, pedidos }, 
       {pedidos.map((pedido) => (
         <Pedido key={pedido.id} pedido={pedido} />
       ))}
+      <Emitir entrega={entrega} />
       <Link href={verNota(notaId)} prefetch={false} className={SECUNDARIA} onClick={() => setOrigem(PEDIDOS_PENDENTES)}>
         {`Ver ${numeroDaNota(numero).toLowerCase()}`}
       </Link>
@@ -156,6 +183,11 @@ export default function PedidosPendentes() {
   const [guardados, guardar] = useFiltrosDosPedidos();
   const [filtros, setFiltros] = useState(guardados);
   const { data, error, refetch, isPlaceholderData } = usePedidosPendentes(filtros.data);
+  const [, escolherData] = useDataAoEmitir();
+  // Emitir recomeça com a data da nota.
+  useEffect(() => {
+    escolherData(null);
+  }, [escolherData]);
   const campoData = useRef<HTMLInputElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const { atrasados } = filtros;

@@ -7,6 +7,7 @@ const ehQuantidade = (valor) => typeof valor === 'number' && valor > 0 && valor 
 const TIPOS = {
   texto: (valor) => typeof valor === 'string',
   booleano: (valor) => typeof valor === 'boolean',
+  textos: (valor) => Array.isArray(valor) && valor.every((texto) => typeof texto === 'string'),
   inteiro: (valor) => Number.isSafeInteger(valor),
   // Maior que zero, com até 3 casas. Se a unidade aceita quebrada, quem confere é o service (RN57).
   quantidade: ehQuantidade,
@@ -36,7 +37,7 @@ function conferir(corpo, { campos, opcionais = [], tipos = {} }, lista) {
 }
 
 // Confere só o formato. As regras ficam nos services. Sem campo nenhum, a rota não recebe corpo.
-// `tipos` diz o que não é texto: 'booleano', 'inteiro', 'quantidade', 'quantidadeOuZero' ou, para lista de objetos, { campos, opcionais, tipos } de cada item.
+// `tipos` diz o que não é texto: 'booleano', 'textos' (uma lista), 'inteiro', 'quantidade', 'quantidadeOuZero' ou, para lista de objetos, { campos, opcionais, tipos } de cada item.
 function validarCorpo(campos, { opcionais = [], tipos = {} } = {}) {
   const semCampos = campos.length + opcionais.length === 0;
   return (req, res, next) => {

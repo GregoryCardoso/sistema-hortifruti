@@ -4,7 +4,7 @@ const { criarExemplo } = require('../exemplo');
 const { migrar } = require('../migrar');
 const { lerComo } = require('../transacao');
 const { MIGRATIONS } = require('.');
-const { criarBanco } = require('../../../tests/bancoTemporario');
+const { DESFAZER_V010, criarBanco } = require('../../../tests/bancoTemporario');
 
 let banco;
 beforeEach(async () => {
@@ -15,7 +15,7 @@ const sql = async (texto, valores) => (await banco.pool.query(texto, valores)).r
 const marcadas = async () => (await sql('select nome from unidades where aceita_fracao order by nome')).map((u) => u.nome);
 
 const voltarParaV006 = () =>
-  sql(`
+  sql(`${DESFAZER_V010}
     drop function e_da_equipe(uuid); drop index edicoes_por_item; alter table unidades drop column aceita_fracao; alter table pedido_itens drop column nome, drop column unidade, drop column conteudo;
     alter table pedidos drop column versao; delete from migracoes where versao >= 7`);
 async function migrarAte(versao = 7) {

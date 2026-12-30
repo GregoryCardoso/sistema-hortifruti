@@ -5,7 +5,7 @@ const { criarExemplo } = require('../exemplo');
 const { migrar } = require('../migrar');
 const { lerComo } = require('../transacao');
 const { MIGRATIONS } = require('.');
-const { criarBanco } = require('../../../tests/bancoTemporario');
+const { DESFAZER_V010, criarBanco } = require('../../../tests/bancoTemporario');
 
 let banco;
 beforeEach(async () => {
@@ -17,18 +17,20 @@ const sql = async (texto, valores) => (await banco.pool.query(texto, valores)).r
 test('sobre a v008 com os dados de exemplo: cria a função e não muda mais nada', async () => {
   const config = { ...env.db, database: banco.nome };
   await criarExemplo(config);
-  await sql('drop function e_da_equipe(uuid); delete from migracoes where versao >= 9');
+  await sql(`${DESFAZER_V010} drop function e_da_equipe(uuid); delete from migracoes where versao >= 9`);
   const ler = () => Promise.all(['perfis', 'notas', 'pedidos', 'pedido_itens'].map((t) => sql(`select * from ${t} order by id`)));
   const antes = await ler();
   const client = createClient(config);
   await client.connect();
   try {
     expect((await migrar(client, MIGRATIONS.slice(0, 9))).aplicadas).toEqual([9]);
+    expect(await ler()).toEqual(antes);
     await migrar(client, MIGRATIONS);
   } finally {
     await client.end();
   }
-  expect(await ler()).toEqual(antes);
+  const [perfis, notas, ...outras] = antes;
+  expect(await ler()).toEqual([perfis, notas.map((nota) => ({ ...nota, repetida_no_dia: false })), ...outras]);
   expect((await criarExemplo(config)).notasCriadas).toBe(0);
 });
 

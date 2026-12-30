@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { useId, useRef, type RefObject } from 'react';
 import Button from '@/components/ui/Button';
 import styles from './Confirmacao.module.css';
 
@@ -10,6 +10,10 @@ type Props = {
   pergunta: string;
   explicacao: string;
   acao: string;
+  // O botão que só fecha.
+  desistir?: string;
+  // Para quem chama poder fechar a pergunta.
+  dialogo?: RefObject<HTMLDialogElement | null>;
   enviando: boolean;
   erro?: string;
   // `false` não abre a pergunta: falta algo na tela.
@@ -20,9 +24,10 @@ type Props = {
 
 // O botão que abre e a pergunta. O `<dialog>` do navegador prende o foco e fecha com Esc e com o voltar do Android.
 // Se a ação falhar, a pergunta continua aberta com o erro. Se der certo, quem chama troca de tela.
-export default function Confirmacao({ gatilho, variante = 'secundaria', pergunta, explicacao, acao, enviando, erro, onAbrir, onFechar, onConfirmar }: Props) {
+export default function Confirmacao({ gatilho, variante = 'secundaria', pergunta, explicacao, acao, desistir = 'Voltar', dialogo: deFora, enviando, erro, onAbrir, onFechar, onConfirmar }: Props) {
   const id = useId();
-  const dialogo = useRef<HTMLDialogElement>(null);
+  const daqui = useRef<HTMLDialogElement>(null);
+  const dialogo = deFora ?? daqui;
   const abridor = useRef<HTMLButtonElement>(null);
   const voltar = useRef<HTMLButtonElement>(null);
 
@@ -35,7 +40,7 @@ export default function Confirmacao({ gatilho, variante = 'secundaria', pergunta
 
   return (
     <>
-      <Button ref={abridor} variant={variante} onClick={abrir}>
+      <Button ref={abridor} variant={variante} loading={enviando} onClick={abrir}>
         {gatilho}
       </Button>
       <dialog
@@ -65,7 +70,7 @@ export default function Confirmacao({ gatilho, variante = 'secundaria', pergunta
           {acao}
         </Button>
         <Button ref={voltar} variant="secundaria" onClick={() => !enviando && dialogo.current?.close()}>
-          Voltar
+          {desistir}
         </Button>
       </dialog>
     </>

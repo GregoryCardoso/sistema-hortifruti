@@ -78,11 +78,13 @@ async function listar(db, clienteId) {
 
 // Em uma consulta só, para tudo ser do mesmo instante. O motivo é o de quem cancelou este pedido, vazio se foi o cliente.
 // Só do pedido que não foi cancelado vale o da nota: o texto automático dela, e o de depois, não explicam o outro.
+// `data_pedida` é o dia da nota antes da primeira mudança feita depois do pedido. Voltou a ser o mesmo: não mudou.
 async function buscar(db, { id, clienteId }) {
   const { rows } = await db.query(
     `select ${COLUNAS}, p.observacao, p.versao,
             case when p.status = 'cancelado' then (select h.motivo from nota_historico h where h.nota_id = n.id and h.pedido_id = p.id) else n.motivo_cancelamento end as motivo_cancelamento,
             ${itensDoPedido()} as itens,
+            (select h.data_antes from nota_historico h where h.nota_id = n.id and h.data_antes is not null and h.feito_em >= p.criado_em order by h.feito_em, h.id limit 1) as data_pedida,
             (
               select json_agg(json_build_object('id', o.id, 'criadoEm', o.criado_em) order by o.criado_em, o.id)
               from pedidos o where o.nota_id = n.id and o.id <> p.id and o.status = 'enviado' and n.status <> 'cancelada'
@@ -94,14 +96,14 @@ async function buscar(db, { id, clienteId }) {
      where p.id = $1 and n.cliente_id = $2`,
     [id, clienteId]
   );
-  const pedido = mapRow(rows[0], LINHA);
-  return (
-    pedido && {
-      ...pedido,
-      itens: lerItens(pedido.itens),
-      outrosPedidos: (pedido.outrosPedidos ?? []).map((outro) => ({ ...outro, criadoEm: new Date(outro.criadoEm) })),
-    }
-  );
+  if (!rows[0]) return null;
+  const { dataPedida, ...pedido } = mapRow(rows[0], LINHA);
+  return {
+    ...pedido,
+    dataMudou: dataPedida && dataPedida !== pedido.dataEntrega ? { de: dataPedida, para: pedido.dataEntrega } : null,
+    itens: lerItens(pedido.itens),
+    outrosPedidos: (pedido.outrosPedidos ?? []).map((outro) => ({ ...outro, criadoEm: new Date(outro.criadoEm) })),
+  };
 }
 
 // De qualquer cliente: serve só para saber se o id já foi usado e por quem e para quem.
@@ -110,14 +112,13 @@ async function buscarAutor(db, id) {
   return mapRow(rows[0]);
 }
 
+// Quem esperou a nota mudar de data já pediu para o dia novo: fica depois dessa mudança, e `buscar` não a mostra.
 async function criar(db, { id, notaId, observacao, criadoPor, agora }) {
-  await db.query('insert into pedidos (id, nota_id, observacao, criado_por, criado_em) values ($1, $2, $3, $4, $5)', [
-    id,
-    notaId,
-    observacao,
-    criadoPor,
-    agora,
-  ]);
+  await db.query(
+    `insert into pedidos (id, nota_id, observacao, criado_por, criado_em)
+     values ($1, $2, $3, $4, greatest($5::timestamptz, (select max(feito_em) + interval '1 microsecond' from nota_historico where nota_id = $2 and data_antes is not null)))`,
+    [id, notaId, observacao, criadoPor, agora]
+  );
 }
 
 // Os do catálogo e os escritos à mão. O escrito não tem produto nem preço.
@@ -321,6 +322,6 @@ async function temEnviado(db, notaId) {
 }
 
 module.exports = {
-  aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, buscarOnde, cancelar, contarItensSemPreco, contarSemPreco, criar, criarItens, definirPreco, editarItem, guardarVersao,
+  FALTA_PRECO, aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, buscarOnde, cancelar, contarItensSemPreco, contarSemPreco, criar, criarItens, definirPreco, editarItem, guardarVersao,
   itensDoPedido, lerItens, ligarItem, listar, listarAguardando, listarAvulsosSemPreco, preencherPrecos, recusarItem, temEnviado, travar, travarNotasSemPreco, trocarItens,
 };

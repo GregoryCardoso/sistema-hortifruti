@@ -40,7 +40,9 @@ function indisponivel(nomes, oQueFazer) {
 // `cancelado` se o pedido ou a nota foi cancelada. Senão, vale o status da nota.
 function paraTela({ status, notaStatus, itens, ...pedido }) {
   const situacao = status === 'cancelado' || notaStatus === 'cancelada' ? 'cancelado' : notaStatus;
-  return { ...pedido, situacao, ...(itens && { itens: itens.sort(porNomeEUnidade) }) };
+  // Pedido cancelado não tem entrega para mudar.
+  const semEntrega = situacao === 'cancelado' && pedido.dataMudou;
+  return { ...pedido, situacao, ...(semEntrega && { dataMudou: null }), ...(itens && { itens: itens.sort(porNomeEUnidade) }) };
 }
 
 // RN04: enquanto a nota está `aberta` e antes do horário limite do dia dela.
@@ -145,12 +147,16 @@ async function conferirCliente(db, clienteId) {
   return { id: cliente.id, nome: cliente.nome };
 }
 
-// RN01 e RN02. Procurar antes de inserir é obrigatório: o índice `nota_unica_do_dia` não cobre nota em rota nem entregue.
+// RN01 e RN02. Procurar antes de inserir é obrigatório: o índice `nota_unica_do_dia` não cobre nota em rota, entregue ou repetida no dia.
 // RN05, só para a equipe: a confirmada volta para aberta e recebe o pedido. Se as que existem já saíram, nasce outra.
+// RN66: com duas no mesmo status, vale a que já era do dia, e não a que o admin trouxe de outro.
 async function acharOuCriarNota(db, { usuarioId, agora, daEquipe, ...lugarEDia }) {
   const achar = async () => {
     const notas = await notaModel.travarDoDia(db, lugarEDia);
-    const com = (status) => notas.find((nota) => nota.status === status);
+    const com = (status) => {
+      const dessas = notas.filter((nota) => nota.status === status);
+      return dessas.find((nota) => !nota.repetidaNoDia) ?? dessas[0];
+    };
     return com('aberta') ?? com('confirmada') ?? (daEquipe ? undefined : notas[0]);
   };
   let nota = await achar();

@@ -1,22 +1,26 @@
-// A nota para o admin: achar, corrigir item com motivo, mudar a observação de um pedido ou cancelá-lo, confirmar, reabrir e cancelar (RN04, RN07 a RN10, RN16 e seção 4).
+// A nota para o admin: achar, corrigir item com motivo, mudar a observação de um pedido ou cancelá-lo, emitir (que no banco é confirmar), reabrir e cancelar (RN04, RN07 a RN10, RN16 e RN66 e seção 4).
 const { createHash } = require('crypto');
 const { ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
 const { escrever, lerComo } = require('../config/transacao');
-const { diaEmSaoPaulo, ehDia } = require('../lib/datas');
+const { diaEMes, diaEmSaoPaulo, ehDia } = require('../lib/datas');
 const { reais } = require('../lib/dinheiro');
 const { juntarNomes, porNomeEUnidade } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
+const coletaModel = require('../models/coletaModel');
+const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
 const { cancelarTravado } = require('./cancelamentoDoPedido');
+const { conferirDataDaEquipe } = require('./dataDeEntrega');
 const { guardarAntes, itemNaoEncontrado, travarItem, travarPedido } = require('./itemDaNota');
 const { conferirValor } = require('./precoService');
 const { conferirQuantidades } = require('./quantidade');
 const { pedidoMudou } = require('./versaoDoPedido');
 
 const MAXIMO_DE_NOTAS = 100;
-const NOME_DO_STATUS = { aberta: 'aberta', confirmada: 'confirmada', em_rota: 'em rota', entregue: 'entregue', cancelada: 'cancelada' };
+// Como a equipe lê.
+const NOME_DO_STATUS = { aberta: 'aberta', confirmada: 'emitida', em_rota: 'em rota', entregue: 'entregue', cancelada: 'cancelada' };
 const EM_ANDAMENTO = ['aberta', 'confirmada', 'em_rota'];
 // O filtro `status` de cada escolha. Os outros valem por si. `atrasadas` são só as de dia passado.
 const GRUPOS = { andamento: EM_ANDAMENTO, atrasadas: EM_ANDAMENTO, todas: null };
@@ -26,20 +30,25 @@ const naoEncontrada = () => new NotFoundError('NOTA_NAO_ENCONTRADA', 'Nota não 
 const pedidoNaoEncontrado = () => new NotFoundError('PEDIDO_NAO_ENCONTRADO', 'Pedido não encontrado.');
 const invalido = (field) => new ValidationError('CAMPO_INVALIDO', 'Os dados enviados estão com erro.', { field });
 const semItens = () => new ConflictError('NOTA_SEM_ITENS', 'A nota não tem nenhum item para entregar. Se for o caso, cancele a nota.');
+// O ano zero não existe no banco.
+function conferirDia(data, field) {
+  if (!ehDia(data) || data < '0001') throw invalido(field);
+}
 const limparMotivo = (motivo) => limparTexto(motivo, { field: 'motivo', maximo: 200 });
 
 const itensEnviados = ({ pedidos }) => pedidos.filter((pedido) => pedido.status === 'enviado').flatMap((pedido) => pedido.itens);
 // Nada aguardando nem com quantidade.
 const estaSemItens = (nota) => !itensEnviados(nota).some((item) => item.situacao === 'aguardando' || (item.situacao === 'ok' && item.quantidade > 0));
 
-// Resumo do que o admin precisa ver antes de confirmar ou cancelar. Muda também com o preço preenchido em lote, que não muda a versão do pedido.
-function marcaDe({ pedidos }) {
+// Resumo do que o admin precisa ver antes de emitir ou cancelar. Muda também com o preço preenchido em lote, que não muda a versão do pedido,
+// e com a data: uma tela antiga desfaria sem querer a que outro admin mudou.
+function marcaDe({ dataEntrega, pedidos }) {
   const porId = (a, b) => (a.id < b.id ? -1 : 1);
   const visto = pedidos
     .filter((pedido) => pedido.status === 'enviado')
     .sort(porId)
     .map(({ id, versao, itens }) => [id, versao, [...itens].sort(porId).map((item) => [item.id, item.situacao, item.quantidade, item.precoCentavos])]);
-  return createHash('sha256').update(JSON.stringify(visto)).digest('hex');
+  return createHash('sha256').update(JSON.stringify([dataEntrega, visto])).digest('hex');
 }
 
 // O que a equipe inteira vê: sem autores, histórico nem `marca`.
@@ -68,8 +77,7 @@ function limparFiltros(digitados, agora) {
     return { numero: Number(numero), antigasPrimeiro: false };
   }
   if (![...Object.keys(GRUPOS), ...Object.keys(NOME_DO_STATUS)].includes(status)) throw invalido('status');
-  // O ano zero não existe no banco.
-  if (data !== undefined && (!ehDia(data) || data < '0001')) throw invalido('data');
+  if (data !== undefined) conferirDia(data, 'data');
   if (clienteId !== undefined && !ehUuid(clienteId)) throw invalido('clienteId');
   const antesDe = status === 'atrasadas' ? diaEmSaoPaulo(agora) : null;
   return { status: status in GRUPOS ? GRUPOS[status] : [status], data, antesDe, clienteId, antigasPrimeiro: ['andamento', 'atrasadas'].includes(status) };
@@ -88,6 +96,17 @@ async function buscar({ pool }, usuarioId, id) {
   return paraTela(nota);
 }
 
+// Para o admin ver, ao escolher outro dia, as notas que o cliente já tem nele.
+async function listarOutras({ pool }, usuarioId, id, { data }) {
+  conferirDia(data, 'data');
+  if (!ehUuid(id)) throw naoEncontrada();
+  return lerComo(pool, usuarioId, async (db) => {
+    const lugar = await notaModel.buscarLugar(db, id);
+    if (!lugar) throw naoEncontrada();
+    return { notas: await notaModel.listarOutras(db, { id, ...lugar, dataEntrega: data }) };
+  });
+}
+
 function conferirItem(item, { quantidade, quantidadeVista, precoCentavos, precoVisto }) {
   if (item.situacao === 'aguardando') throw new ConflictError('ITEM_AGUARDANDO', 'Resolva este item em Pedidos antes de mudar.');
   if (item.situacao === 'recusado') throw new ConflictError('ITEM_RECUSADO', 'Item não atendido não pode ser mudado.');
@@ -104,7 +123,7 @@ function conferirItem(item, { quantidade, quantidadeVista, precoCentavos, precoV
 // `nota` é a lida depois da mudança: se algo não vale, a transação inteira é desfeita.
 function conferirDepoisDaEdicao(nota) {
   if (nota.status !== 'aberta' && nota.pendencias > 0) {
-    throw new ConflictError('PRECO_OBRIGATORIO', 'Esta nota já foi confirmada. Ponha também o preço.', { field: 'precoCentavos' });
+    throw new ConflictError('PRECO_OBRIGATORIO', 'Esta nota já foi emitida. Ponha também o preço.', { field: 'precoCentavos' });
   }
   if (['confirmada', 'em_rota'].includes(nota.status) && estaSemItens(nota)) throw semItens();
   // RN29.
@@ -147,7 +166,7 @@ async function travarPeloId(db, id) {
 function conferirSePodeMudar(pedido, versao, acao) {
   if (pedido.status === 'cancelado') throw new ConflictError('PEDIDO_FECHADO', 'Este pedido já foi cancelado.');
   if (pedido.notaStatus !== 'aberta') {
-    throw new ConflictError('PEDIDO_FECHADO', 'Só dá para mudar pedido de nota aberta. Se ela estiver confirmada, reabra antes.');
+    throw new ConflictError('PEDIDO_FECHADO', 'Só dá para mudar pedido de nota aberta. Se ela estiver emitida, reabra antes.');
   }
   if (pedido.versao !== versao) throw pedidoMudou(acao);
 }
@@ -180,16 +199,21 @@ async function cancelarPedido({ pool, now }, usuarioId, id, { versao, motivo: di
   });
 }
 
-// Trava a nota e só então lê: quem esperou decide pelo que vale agora. Já no status pedido, devolve a nota sem gravar nada.
-async function mudarStatus({ pool, now }, id, { para, de, gravar }) {
+// Trava a nota e só então lê: quem esperou decide pelo que vale agora. Já no status pedido, devolve a nota sem gravar nada, se `conferirRepetida` deixar.
+// `travarAntes` é para o que vem antes da nota na ordem das travas.
+async function mudarStatus({ pool, now }, id, { para, de, travarAntes, conferirRepetida, gravar }) {
   if (!ehUuid(id)) throw naoEncontrada();
   return escrever(pool, async (db) => {
+    await travarAntes?.(db);
     await notaModel.travar(db, id);
     const nota = await notaModel.buscar(db, id);
     if (!nota) throw naoEncontrada();
-    if (nota.status === para) return paraTela(nota);
+    if (nota.status === para) {
+      conferirRepetida?.(nota);
+      return paraTela(nota);
+    }
     if (!de.includes(nota.status)) {
-      const acao = para === 'aberta' ? 'reaberta' : para;
+      const acao = para === 'aberta' ? 'reaberta' : NOME_DO_STATUS[para];
       throw new ConflictError('STATUS_NAO_PERMITE', `Esta nota está ${NOME_DO_STATUS[nota.status]} e não pode ser ${acao}.`);
     }
     await gravar(db, nota, now());
@@ -214,17 +238,55 @@ function conferirSePodeConfirmar(nota) {
   if (estaSemItens(nota)) throw semItens();
 }
 
-const confirmar = (contexto, usuarioId, id, { marca }) =>
-  mudarStatus(contexto, id, {
+// RN66: com outra nota no dia novo, só se o admin confirmou todas as que há agora. A cancelada desde então não atrapalha. Diz se há alguma.
+async function conferirOutras(db, { nota, lugar, dataEntrega, vistas }) {
+  const outras = await notaModel.listarOutras(db, { id: nota.id, ...lugar, dataEntrega });
+  if (outras.some(({ id }) => !vistas.includes(id))) {
+    throw new ConflictError('OUTRA_NOTA_NO_DIA', `Este cliente já tem outra nota para ${diaEMes(dataEntrega)} neste endereço. Veja antes de emitir.`, { field: 'dataEntrega' });
+  }
+  return outras.length > 0;
+}
+
+// Na tela, "Emitir nota". Com `dataEntrega`, pode mudar o dia da entrega, e só aqui. `outrasVistas` são as notas do dia novo que o admin viu ao confirmar.
+async function confirmar(contexto, usuarioId, id, { marca, dataEntrega, outrasVistas = [] }) {
+  if (dataEntrega !== undefined) conferirDia(dataEntrega, 'dataEntrega');
+  if (!outrasVistas.every(ehUuid)) throw invalido('outrasVistas');
+  const vistas = outrasVistas.map((vista) => vista.toLowerCase());
+  // A hora de chegada: quem emitiu para hoje antes da meia-noite não perde o dia esperando a vez.
+  const chegada = contexto.now();
+  let lugar;
+  return mudarStatus(contexto, id, {
     para: 'confirmada',
     de: ['aberta'],
+    // Ordem das travas: endereço, cliente, nota. Quem cria nota também passa pelo endereço. Desativados não impedem.
+    travarAntes: async (db) => {
+      if (dataEntrega === undefined) return;
+      lugar = await notaModel.buscarLugar(db, id);
+      if (!lugar) throw naoEncontrada();
+      await enderecoModel.travarParaPedido(db, { id: lugar.enderecoId, clienteId: lugar.clienteId });
+    },
+    conferirRepetida: (nota) => {
+      if (dataEntrega === undefined || dataEntrega === nota.dataEntrega) return;
+      throw new ConflictError('NOTA_JA_EMITIDA', `Esta nota já foi emitida para ${diaEMes(nota.dataEntrega)}. Veja como ficou.`);
+    },
     gravar: async (db, nota, agora) => {
       conferirMarca(nota, marca);
       conferirSePodeConfirmar(nota);
-      await notaModel.confirmar(db, { id: nota.id, confirmadaPor: usuarioId, agora });
-      await notaModel.registrarStatus(db, { notaId: nota.id, antes: nota.status, depois: 'confirmada', feitoPor: usuarioId, agora });
+      const mudou = dataEntrega !== undefined && dataEntrega !== nota.dataEntrega;
+      const emissao = { id: nota.id, confirmadaPor: usuarioId, agora };
+      const registro = { notaId: nota.id, antes: nota.status, depois: 'confirmada', feitoPor: usuarioId, agora };
+      if (mudou) {
+        conferirDataDaEquipe(dataEntrega, chegada);
+        const repetidaNoDia = await conferirOutras(db, { nota, lugar, dataEntrega, vistas });
+        Object.assign(emissao, { dataEntrega, repetidaNoDia });
+        Object.assign(registro, { dataAntes: nota.dataEntrega, dataDepois: dataEntrega });
+        await coletaModel.mudarData(db, { notaId: nota.id, data: dataEntrega });
+      }
+      await notaModel.confirmar(db, emissao);
+      await notaModel.registrarStatus(db, registro);
     },
   });
+}
 
 // A parte de dentro da transação, com a nota já travada e `confirmada`. `automatico` quando é consequência de outra ação (RN05).
 async function reabrirTravada(db, { notaId, usuarioId, agora, automatico = false }) {
@@ -253,4 +315,4 @@ async function cancelar(contexto, usuarioId, id, { marca, motivo: digitado }) {
   });
 }
 
-module.exports = { alterarPedido, buscar, cancelar, cancelarPedido, confirmar, editarItem, invalido, listar, naoEncontrada, paraEquipe, reabrir, reabrirTravada };
+module.exports = { alterarPedido, buscar, cancelar, cancelarPedido, confirmar, editarItem, invalido, listar, listarOutras, naoEncontrada, paraEquipe, reabrir, reabrirTravada };

@@ -1,5 +1,5 @@
 const { mapRow, paraNumeric } = require('./modelHelpers');
-const { itensDoPedido, lerItens } = require('./pedidoModel');
+const { FALTA_PRECO, itensDoPedido, lerItens } = require('./pedidoModel');
 
 // O registro novo fica sempre depois dos anteriores, mesmo no mesmo milissegundo ou com o relógio do servidor atrasado.
 const DEPOIS_DO_ULTIMO = "+ interval '1 microsecond'";
@@ -7,7 +7,7 @@ const DEPOIS_DO_ULTIMO = "+ interval '1 microsecond'";
 // Todas as não canceladas daquele lugar e dia, travadas. Quem esperou recebe o status de agora, e não o de antes da espera.
 async function travarDoDia(db, { clienteId, enderecoId, dataEntrega }) {
   const { rows } = await db.query(
-    `select id, status from notas
+    `select id, status, repetida_no_dia from notas
      where cliente_id = $1 and endereco_id = $2 and data_entrega = $3 and status <> 'cancelada'
      order by numero
      for update`,
@@ -32,8 +32,31 @@ async function travar(db, id) {
   await db.query('select 1 from notas where id = $1 for update', [id]);
 }
 
-async function confirmar(db, { id, confirmadaPor, agora }) {
-  await db.query("update notas set status = 'confirmada', confirmada_por = $2, confirmada_em = $3 where id = $1", [id, confirmadaPor, agora]);
+// Onde a nota é entregue. Só traz o que nunca muda: serve para saber o que travar.
+async function buscarLugar(db, id) {
+  const { rows } = await db.query('select cliente_id, endereco_id from notas where id = $1', [id]);
+  return mapRow(rows[0]);
+}
+
+// As outras não canceladas do mesmo lugar, naquele dia. Só lê: quem emite já travou o endereço, e nenhuma aparece no meio.
+async function listarOutras(db, { id, clienteId, enderecoId, dataEntrega }) {
+  const { rows } = await db.query(
+    `select id, numero, status, total from notas_resumo
+     where cliente_id = $2 and endereco_id = $3 and data_entrega = $4 and status <> 'cancelada' and id <> $1
+     order by numero`,
+    [id, clienteId, enderecoId, dataEntrega]
+  );
+  return rows.map((row) => mapRow(row, { dinheiro: ['total'], inteiro: ['numero'] }));
+}
+
+// Sem `dataEntrega`, o dia e a marca de repetida ficam como estão.
+async function confirmar(db, { id, confirmadaPor, agora, dataEntrega = null, repetidaNoDia = null }) {
+  await db.query(
+    `update notas set status = 'confirmada', confirmada_por = $2, confirmada_em = $3,
+            data_entrega = coalesce($4, data_entrega), repetida_no_dia = coalesce($5, repetida_no_dia)
+     where id = $1`,
+    [id, confirmadaPor, agora, dataEntrega, repetidaNoDia]
+  );
 }
 
 // Quem confirmou, e quando, continua em `nota_historico`.
@@ -45,12 +68,12 @@ async function cancelar(db, { id, motivo }) {
   await db.query("update notas set status = 'cancelada', motivo_cancelamento = $2 where id = $1", [id, motivo]);
 }
 
-// `pedidoId` só no cancelamento de um pedido. `automatico` quando a mudança veio de outra ação da pessoa.
-async function registrarStatus(db, { notaId, pedidoId = null, antes = null, depois, motivo = null, automatico = false, feitoPor, agora }) {
+// `pedidoId` só no cancelamento de um pedido. `automatico` quando a mudança veio de outra ação da pessoa. As datas, só quando a emissão mudou o dia.
+async function registrarStatus(db, { notaId, pedidoId = null, antes = null, depois, motivo = null, automatico = false, feitoPor, agora, dataAntes = null, dataDepois = null }) {
   await db.query(
-    `insert into nota_historico (nota_id, pedido_id, status_antes, status_depois, motivo, automatico, feito_por, feito_em)
-     values ($1, $2, $3, $4, $5, $6, $7, greatest($8::timestamptz, (select max(feito_em) ${DEPOIS_DO_ULTIMO} from nota_historico where nota_id = $1)))`,
-    [notaId, pedidoId, antes, depois, motivo, automatico, feitoPor, agora]
+    `insert into nota_historico (nota_id, pedido_id, status_antes, status_depois, motivo, automatico, feito_por, feito_em, data_antes, data_depois)
+     values ($1, $2, $3, $4, $5, $6, $7, greatest($8::timestamptz, (select max(feito_em) ${DEPOIS_DO_ULTIMO} from nota_historico where nota_id = $1)), $9, $10)`,
+    [notaId, pedidoId, antes, depois, motivo, automatico, feitoPor, agora, dataAntes, dataDepois]
   );
 }
 
@@ -63,7 +86,7 @@ async function registrarEdicao(db, { notaId, itemId, qtdAntes, qtdDepois, precoA
   );
 }
 
-// As entregas ainda não feitas do dia mais próximo, também se já passou. Um endereço, uma linha.
+// As entregas ainda não feitas do dia mais próximo, também se já passou. Uma linha por nota: pode haver duas no mesmo endereço (RN66).
 async function listarProximas(db, clienteId) {
   const { rows } = await db.query(
     `select r.data_entrega as data, e.descricao as endereco, r.status as situacao, r.total, r.pendencias::int as itens_sem_preco,
@@ -102,9 +125,11 @@ async function listar(db, { status = null, data = null, antesDe = null, clienteI
 
 // Os pedidos enviados de todas as notas abertas, com os itens, sem preço. Em uma consulta só: nenhuma nota vem pela metade.
 // Aqui `quantidade` é a de agora: zero no item removido e no não atendido. `soDestaVez` é o escrito à mão que foi aceito fora do catálogo (RN22).
+// `sem_preco` é quantos itens impedem a emissão por falta de preço (RN16).
 async function listarPendentes(db) {
   const { rows } = await db.query(
     `select n.id as nota_id, n.numero, n.cliente_id, c.nome as cliente, e.descricao as endereco, n.data_entrega,
+            (select count(*)::int from pedidos p join pedido_itens i on i.pedido_id = p.id where p.nota_id = n.id and ${FALTA_PRECO}) as sem_preco,
             json_agg(json_build_object(
               'id', p.id, 'criadoEm', p.criado_em, 'pelaEquipe', e_da_equipe(p.criado_por), 'observacao', p.observacao,
               'itens', (
@@ -134,7 +159,8 @@ async function listarPendentes(db) {
 // O histórico da nota `r`, em JSON, com quem fez cada passo.
 const HISTORICO = `(
   select json_agg(json_build_object(
-    'antes', h.status_antes, 'depois', h.status_depois, 'pedidoId', h.pedido_id, 'motivo', h.motivo, 'automatico', h.automatico, 'por', a.nome, 'em', h.feito_em
+    'antes', h.status_antes, 'depois', h.status_depois, 'pedidoId', h.pedido_id, 'motivo', h.motivo, 'automatico', h.automatico, 'por', a.nome, 'em', h.feito_em,
+    'dataAntes', h.data_antes, 'dataDepois', h.data_depois
   ) order by h.feito_em, h.id)
   from nota_historico h join perfis a on a.id = h.feito_por where h.nota_id = r.id
 )`;
@@ -167,4 +193,4 @@ async function buscar(db, id, { comAutores = true } = {}) {
   );
 }
 
-module.exports = { buscar, cancelar, confirmar, criar, listar, listarPendentes, listarProximas, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia };
+module.exports = { buscar, buscarLugar, cancelar, confirmar, criar, listar, listarOutras, listarPendentes, listarProximas, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia };

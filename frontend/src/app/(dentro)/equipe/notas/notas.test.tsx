@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Notas do admin: achar, ver, editar item, confirmar, reabrir e cancelar, dentro da moldura e com uma API falsa.
+// Notas do admin: achar, ver, editar item, reabrir e cancelar, dentro da moldura e com uma API falsa.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -25,7 +25,7 @@ const itemDe = (dados: Partial<ItemDoPedido>): ItemDoPedido => ({
 const COUVE = itemDe({ id: 'i2', produtoUnidadeId: 'mo', nome: 'Couve', unidade: 'Molho', conteudo: null, quantidade: 3, precoCentavos: null, subtotalCentavos: null });
 const GILO = itemDe({ id: 'i3', produtoUnidadeId: null, nome: 'gilo', conteudo: null, quantidade: 2, precoCentavos: null, subtotalCentavos: null, situacao: 'aguardando', nomeDigitado: 'gilo' });
 const EM = '2026-12-27T18:00:00.000Z';
-const CRIADA: NotaDoAdmin['historico'][number] = { antes: null, depois: 'aberta', pedidoId: null, motivo: null, automatico: false, por: 'Ana', em: EM };
+const CRIADA: NotaDoAdmin['historico'][number] = { antes: null, depois: 'aberta', pedidoId: null, motivo: null, automatico: false, por: 'Ana', em: EM, dataAntes: null, dataDepois: null };
 // Como no servidor: total, pendências e "sem itens" saem dos itens dos pedidos que valem.
 function notaCom(itens: ItemDoPedido[], dados: Partial<NotaDoAdmin> = {}): NotaDoAdmin {
   const pedidos = dados.pedidos ?? [{ id: 'p1', criadoEm: EM, criadoPor: 'Ana', versao: 1, status: 'enviado' as const, observacao: null, itens }];
@@ -63,7 +63,6 @@ beforeEach(() => {
       const itens = nota.pedidos[0].itens.map((i) => (i.id === 'i1' ? { ...i, quantidade, precoCentavos, subtotalCentavos: quantidade * precoCentavos, editado: true } : i));
       return ok({ nota: (nota = notaCom(itens)) });
     },
-    'POST /api/notas/n1/confirmar': ({ marca }: { marca: string }) => (marca === nota.marca ? responder({ status: 'confirmada' }) : mudou()),
     'POST /api/notas/n1/reabrir': () => responder({ status: 'aberta' }),
     'POST /api/notas/n1/cancelar': ({ marca, motivo }: { marca: string; motivo: string }) =>
       motivo.trim() === '' ? recusa(400, 'CAMPO_OBRIGATORIO', 'Preencha este campo.', 'motivo') : marca === nota.marca ? responder({ status: 'cancelada', motivoCancelamento: motivo }) : mudou(),
@@ -123,7 +122,7 @@ test('notas: os filtros vão para a API, continuam ao voltar, e o número vale s
   const { rerender } = abrirNotas();
   await screen.findByRole('link', { name: /Nota 0152/ });
   expect(filtros()).toBe('/api/notas?status=todas');
-  expect(within(screen.getByLabelText('Situação')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Todas', 'Em andamento', 'Atrasadas', 'Aberta', 'Confirmada', 'Em rota', 'Entregue', 'Cancelada']);
+  expect(within(screen.getByLabelText('Situação')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Todas', 'Em andamento', 'Atrasadas', 'Aberta', 'Emitida', 'Em rota', 'Entregue', 'Cancelada']);
   await screen.findByRole('option', { name: 'Mercado do João' });
   mudar(screen.getByLabelText('Situação'), 'atrasadas');
   mudar(screen.getByLabelText('Data da entrega'), '2026-12-28');
@@ -156,7 +155,7 @@ test('nota: pedidos, itens em cada situação, mudanças com autor, total e hist
   nota = notaCom([], {
     pedidos: [enviado, { ...enviado, id: 'p2', status: 'cancelado', observacao: null, itens: [COUVE] }],
     historico: [
-      CRIADA, { ...CRIADA, antes: 'aberta', pedidoId: 'p2' }, { ...CRIADA, antes: 'aberta', depois: 'confirmada', por: 'Tio', em: '2026-12-27T22:00:00.000Z' }, { ...CRIADA, antes: 'confirmada', por: 'Tio' },
+      CRIADA, { ...CRIADA, antes: 'aberta', pedidoId: 'p2' }, { ...CRIADA, antes: 'aberta', depois: 'confirmada', por: 'Tio', em: '2026-12-27T22:00:00.000Z', dataAntes: '2026-12-28', dataDepois: '2026-12-31' }, { ...CRIADA, antes: 'confirmada', por: 'Tio' },
     ],
   });
   await abrirNota();
@@ -174,13 +173,13 @@ test('nota: pedidos, itens em cada situação, mudanças com autor, total e hist
   expect(segundo).toHaveTextContent('Cancelado');
   expect(screen.getByRole('link', { name: 'Editar item: Tomate, Caixa' })).toHaveAttribute('href', expect.stringMatching(/\/equipe\/notas\/item\/?\?nota=n1&id=i1/));
   expect(screen.getByRole('link', { name: 'Resolver item: gilo, Caixa' })).toHaveAttribute('href', expect.stringContaining('/equipe/hoje/item'));
-  expect(texto()).toContain('Total até agora R$ 375,001 item com preço a confirmarControle interno, sem valor fiscalPara confirmar, falta resolver ou pôr preço em 1 item.Ver preços do diaCancelar nota');
-  expect(screen.queryByRole('button', { name: 'Confirmar nota' })).toBeNull();
-  expect(texto()).toMatch(/HistóricoCriada por Ana em 27\/12, 15:00Pedido cancelado por Ana em 27\/12, 15:00Confirmada por Tio em 27\/12, 19:00Reaberta por Tio em 27\/12, 15:00$/);
+  expect(texto()).toContain('Total até agora R$ 375,001 item com preço a confirmarControle interno, sem valor fiscalPara emitir, falta resolver ou pôr preço em 1 item.Ver preços do diaCancelar nota');
+  expect(screen.queryByRole('link', { name: 'Emitir nota' })).toBeNull();
+  expect(texto()).toMatch(/HistóricoCriada por Ana em 27\/12, 15:00Pedido cancelado por Ana em 27\/12, 15:00Emitida por Tio em 27\/12, 19:00\. Entrega de 28\/12 para 31\/12\.Reaberta por Tio em 27\/12, 15:00$/);
 });
 
 test('histórico: reaberta por um pedido novo da equipe diz de quem foi, e a reaberta pelo admin continua igual', async () => {
-  const passo = { antes: 'confirmada', depois: 'aberta', pedidoId: null, motivo: null, em: '2026-12-27T22:30:00.000Z' } as const;
+  const passo = { antes: 'confirmada', depois: 'aberta', pedidoId: null, motivo: null, em: '2026-12-27T22:30:00.000Z', dataAntes: null, dataDepois: null } as const;
   nota = { ...nota, historico: [CRIADA, { ...passo, automatico: true, por: 'Ana' }, { ...passo, automatico: false, por: 'Tio' }] };
   await abrirNota();
   expect(texto()).toMatch(/Reaberta por um pedido novo, de Ana, em 27\/12, 19:30Reaberta por Tio em 27\/12, 19:30$/);
@@ -192,9 +191,10 @@ test('nota: cada status só tem as suas ações', async () => {
     cleanup();
     nota = notaCom(itens, dados);
     await abrirNota();
-    return ['Confirmar nota', 'Reabrir nota'].filter((name) => screen.queryByRole('button', { name })).concat(['Cancelar nota', EDITAR, MUDAR].filter((name) => screen.queryByRole('link', { name })));
+    return ['Reabrir nota'].filter((name) => screen.queryByRole('button', { name })).concat(['Emitir nota', 'Cancelar nota', EDITAR, MUDAR].filter((name) => screen.queryByRole('link', { name })));
   };
-  expect(await acoes({})).toEqual(['Confirmar nota', 'Cancelar nota', EDITAR, MUDAR]);
+  expect(await acoes({})).toEqual(['Emitir nota', 'Cancelar nota', EDITAR, MUDAR]);
+  expect(screen.getByRole('link', { name: 'Emitir nota' })).toHaveAttribute('href', expect.stringMatching(/\/equipe\/pedidos\/emitir\/?\?id=n1/));
   expect(await acoes({}, [itemDe({ quantidade: 0 })])).toEqual(['Cancelar nota', EDITAR, MUDAR]);
   expect(texto()).toContain('Nenhum item para entregar. Se for o caso, cancele a nota.');
   expect(await acoes({ status: 'confirmada' })).toEqual(['Reabrir nota', 'Cancelar nota', EDITAR]);
@@ -204,43 +204,7 @@ test('nota: cada status só tem as suas ações', async () => {
   expect(texto()).toMatch(/^CanceladaNota 0152Motivo: Faltou mercadoria\./);
 });
 
-test('confirmar: pergunta com o total, recusa na pergunta e nota nova ao fechar; dando certo, volta a Notas', async () => {
-  await abrirNota();
-  fireEvent.click(botao('Confirmar nota'));
-  const pergunta = screen.getByRole('dialog', { name: 'Confirmar a nota 0152?' });
-  expect(pergunta).toHaveAccessibleDescription(/^Total R\$\s750,00\. O cliente não poderá mais mudar o pedido\.$/);
-  // Outra pessoa mudou a nota.
-  nota = { ...notaCom([itemDe({ quantidade: 9, subtotalCentavos: 67500 })]), marca: 'm2' };
-  fireEvent.click(botao('Sim, confirmar'));
-  expect(await within(pergunta).findByText(/^Esta nota mudou depois que você abriu/)).toBeInTheDocument();
-  expect(texto()).toContain('Total R$ 750,00');
-  fireEvent.click(within(pergunta).getByRole('button', { name: 'Voltar' }));
-  await waitFor(() => expect(texto()).toContain('Total R$ 675,00'));
-  fireEvent.click(botao('Confirmar nota'));
-  fireEvent.click(botao('Sim, confirmar'));
-  fireEvent.click(botao('Sim, confirmar'));
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/notas/'));
-  expect(enviados()).toEqual([['/api/notas/n1/confirmar', { marca: 'm1' }], ['/api/notas/n1/confirmar', { marca: 'm2' }]]);
-});
-
-test('confirmar: a nota buscada de novo com a pergunta aberta não troca o que o admin viu', async () => {
-  await abrirNota();
-  fireEvent.click(botao('Confirmar nota'));
-  const pergunta = screen.getByRole('dialog');
-  // Outro pedido entrou, e a pessoa volta para o app.
-  nota = { ...notaCom([itemDe({ quantidade: 20, subtotalCentavos: 150000 })]), marca: 'm2' };
-  fireEvent(window, new Event('visibilitychange'));
-  await waitFor(() => expect(texto()).toContain('Total R$ 1.500,00'));
-  expect(pergunta).toHaveAccessibleDescription(/^Total R\$\s750,00\./);
-  fireEvent.click(botao('Sim, confirmar'));
-  expect(await within(pergunta).findByText(/^Esta nota mudou depois que você abriu/)).toBeInTheDocument();
-  expect(enviados()).toEqual([['/api/notas/n1/confirmar', { marca: 'm1' }]]);
-  fireEvent.click(within(pergunta).getByRole('button', { name: 'Voltar' }));
-  fireEvent.click(botao('Confirmar nota'));
-  await waitFor(() => expect(pergunta).toHaveAccessibleDescription(/^Total R\$\s1\.500,00\./));
-});
-
-test('reabrir fica na nota, avisa, põe o foco no título e já deixa confirmar de novo', async () => {
+test('reabrir fica na nota, avisa, põe o foco no título e já deixa emitir de novo', async () => {
   nota = notaCom([itemDe({})], { status: 'confirmada' });
   await abrirNota();
   fireEvent.click(botao('Reabrir nota'));
@@ -248,9 +212,7 @@ test('reabrir fica na nota, avisa, põe o foco no título e já deixa confirmar 
   fireEvent.click(botao('Sim, reabrir'));
   expect(await screen.findByText('Nota reaberta.')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Nota 0152' })).toHaveFocus());
-  fireEvent.click(await screen.findByRole('button', { name: 'Confirmar nota' }));
-  fireEvent.click(botao('Sim, confirmar'));
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/notas/'));
+  expect(await screen.findByRole('link', { name: 'Emitir nota' })).toBeInTheDocument();
 });
 
 test('nota que não existe mostra a saída nas quatro telas', async () => {
@@ -304,15 +266,15 @@ test('editar: remover pelo botão e pelo −, devolver, e quantidade errada não
   await waitFor(() => expect(enviados('PUT')).toEqual([['/api/notas/itens/i1', { quantidade: 0, quantidadeVista: 10, precoCentavos: 7500, precoVistoCentavos: 7500, motivo: 'Acabou' }]]));
 });
 
-test('editar item sem preço: vazio não vai; com nota confirmada, o erro fica no campo do preço', async () => {
+test('editar item sem preço: vazio não vai; com nota emitida, o erro fica no campo do preço', async () => {
   nota = notaCom([itemDe({}), COUVE]);
-  api['PUT /api/notas/itens/i2'] = () => recusa(409, 'PRECO_OBRIGATORIO', 'Esta nota já foi confirmada. Ponha também o preço.', 'precoCentavos');
+  api['PUT /api/notas/itens/i2'] = () => recusa(409, 'PRECO_OBRIGATORIO', 'Esta nota já foi emitida. Ponha também o preço.', 'precoCentavos');
   await abrirItem('i2');
   expect(texto()).toContain('Total do item: sem preço');
   fireEvent.click(botao('Aumentar Couve, Molho'));
   fireEvent.click(botao('Salvar'));
   const preco = screen.getByLabelText('Preço de 1 Molho, em R$');
-  await waitFor(() => expect(preco).toHaveAccessibleDescription('Esta nota já foi confirmada. Ponha também o preço.'));
+  await waitFor(() => expect(preco).toHaveAccessibleDescription('Esta nota já foi emitida. Ponha também o preço.'));
   await waitFor(() => expect(preco).toHaveFocus());
   expect(enviados('PUT')).toEqual([['/api/notas/itens/i2', { quantidade: 4, quantidadeVista: 3, motivo: '' }]]);
 });

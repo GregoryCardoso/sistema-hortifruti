@@ -3,7 +3,7 @@ const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { TEXTOS, esperarApp } = require('./helpers');
 const { SENHA, abrirConta, botaoSair, entrar, estaFora, voltarParaFrente } = require('./contas');
-const { LONGO, principal, mais, campo, irRevisar, enviar, revisar, conferir, abrirLoja } = require('./loja');
+const { LONGO, principal, mais, campo, irRevisar, enviar, revisar, conferir, abrirLoja, emitirNota } = require('./loja');
 const { estaNaTela, item, titulo, anotarQuadros, PEDIR_PARA } = require('./telas');
 
 const HOJE = ['Hoje', '/equipe/hoje/'];
@@ -175,10 +175,10 @@ test('a rotina: três clientes para dias diferentes, um sem o app; o admin confe
   await de(admin, ana).getByRole('link', { name: /^Ver nota/ }).tap();
   await estaNaTela(admin, 'admin', NOTA);
   await expect(principal(admin)).toContainText(/Total R\$\s323,00/);
-  await botao(admin, 'Confirmar nota').tap();
-  await botao(admin, 'Sim, confirmar').tap();
+  await emitirNota(admin);
+  await item(admin, 'Notas').tap();
   await estaNaTela(admin, 'admin', NOTAS);
-  await expect(cartaoDe(admin, 'Loja de Ana')).toHaveText(/Total R\$\s323,00Confirmada$/);
+  await expect(cartaoDe(admin, 'Loja de Ana')).toHaveText(/Total R\$\s323,00Emitida$/);
   await expect(cartaoDe(admin, 'Loja de Beto')).toHaveText(/Aberta$/);
   await foto(admin, 'r2-notas');
   await item(admin, 'Pedidos').tap();
@@ -357,7 +357,7 @@ test('muda com a tela aberta: pedido novo, cancelado e confirmado por outra pess
   await confirmarPelaApi(outro.context, daFlavia.notaId);
   await de(page, flavia).getByRole('link', { name: /^Ver nota/ }).tap();
   await estaNaTela(page, 'admin', NOTA);
-  await expect(principal(page)).toContainText('Confirmada');
+  await expect(principal(page)).toContainText('Emitida');
   await link(page, 'Voltar').tap();
   await estaNaTela(page, 'admin', PEDIDOS);
   await expect(clientesNaTela(page)).toHaveText(['Loja de Gil']);

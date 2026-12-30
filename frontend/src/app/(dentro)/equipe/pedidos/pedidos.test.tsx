@@ -20,7 +20,7 @@ const item = (dados: Partial<ItemPendente>): ItemPendente => ({
   id: 'i1', nome: 'Tomate', unidade: 'Caixa', conteudo: null, nomeDigitado: null, observacao: null, quantidadePedida: dados.quantidade ?? 10, quantidade: 10, situacao: 'ok', soDestaVez: false, ...dados,
 });
 const pedido = (dados: Partial<PedidoPendente> = {}): PedidoPendente => ({ id: 'p1', criadoEm: '2026-12-29T17:10:00.000Z', pelaEquipe: false, observacao: null, itens: [item({})], ...dados });
-const entrega = (dados: Partial<EntregaPendente> = {}): EntregaPendente => ({ notaId: 'n1', numero: 152, dataEntrega: '2026-12-30', endereco: 'Rua das Flores, 120', pedidos: [pedido()], ...dados });
+const entrega = (dados: Partial<EntregaPendente> = {}): EntregaPendente => ({ notaId: 'n1', numero: 152, dataEntrega: '2026-12-30', endereco: 'Rua das Flores, 120', semPreco: 0, pedidos: [pedido()], ...dados });
 const JOAO: ClienteComPedidos = { id: 'c1', nome: 'Mercado do João', entregas: [entrega()] };
 const ANA: ClienteComPedidos = {
   id: 'c2', nome: 'Restaurante da Ana', entregas: [entrega({ notaId: 'n2', numero: 9, dataEntrega: '2026-12-28', endereco: 'Rua 2' }), entrega({ notaId: 'n3', numero: 160, dataEntrega: '2027-01-08', endereco: 'Rua 2' })],
@@ -114,13 +114,31 @@ test('por cliente, um cartão por nota, com os pedidos separados; cada situaçã
   expect(doJoao.textContent).toBe(
     'Mercado do JoãoAmanhã, quarta, 30/12Rua das Flores, 120' +
       'Pedido de 29/12, 14:108 Caixa (20 kg) Tomate (pediu 10)0 Molho Couve (pediu 5)Removido0 Caixa uva (pediu 2)Não atendidoObs.: entregar cedo' +
-      'Pedido de 29/12, 16:32feito pela equipe2,5 Kg giloObs.: bem verdeAguardandoResolver1 Caixa caquiSó desta vez3 Caixa TomateEscrito no pedido: tomatinhoVer nota 0152'
+      'Pedido de 29/12, 16:32feito pela equipe2,5 Kg giloObs.: bem verdeAguardandoResolver1 Caixa caquiSó desta vez3 Caixa TomateEscrito no pedido: tomatinhoPara emitir, falta: 1 item para resolver.Ver nota 0152'
   );
   expect(caminho(within(doJoao).getByRole('link', { name: 'Resolver item: gilo, Kg' }))).toBe('/equipe/hoje/item/?id=i9');
   expect(caminho(within(doJoao).getByRole('link', { name: 'Ver nota 0152' }))).toBe('/equipe/notas/ver/?id=n1');
   expect(screen.getAllByText('Atrasado')).toHaveLength(1);
   expect(texto()).not.toContain('R$');
   expect(caminho(screen.getByRole('link', { name: 'Criar pedido para o cliente' }))).toBe('/equipe/hoje/pedir/');
+});
+
+test('emitir: só com tudo certo; senão, o que falta e onde resolver', async () => {
+  const doCartao = async (dados: Partial<EntregaPendente>) => {
+    cleanup();
+    clientes = [{ ...JOAO, entregas: [entrega(dados)] }];
+    abrir();
+    await esperarLista();
+    const cartao = screen.getByRole('region', { name: 'Mercado do João' });
+    const links = within(cartao).getAllByRole('link').map((el) => `${el.getAttribute('aria-label') ?? el.textContent} ${caminho(el)}`);
+    return [/Para emitir[^.]*\.|Nenhum item[^.]*\./.exec(cartao.textContent!)?.[0], ...links];
+  };
+  const [ESCRITO, REMOVIDO] = [item({ id: 'i9', nome: 'gilo', situacao: 'aguardando' }), item({ id: 'i2', quantidade: 0, quantidadePedida: 5 })];
+  const [EMITIR, RESOLVER, PRECOS, VER] = ['Emitir nota 0152 /equipe/pedidos/emitir/?id=n1', 'Resolver item: gilo, Caixa /equipe/hoje/item/?id=i9', 'Ver preços do dia /equipe/mais/precos/', 'Ver nota 0152 /equipe/notas/ver/?id=n1'];
+  expect(await doCartao({ pedidos: [pedido({ itens: [item({}), REMOVIDO] })] })).toEqual([undefined, EMITIR, VER]);
+  expect(await doCartao({ semPreco: 2, pedidos: [pedido({ itens: [item({}), item({ id: 'i3' }), ESCRITO] })] })).toEqual(['Para emitir, falta: 1 item para resolver, 2 sem preço.', RESOLVER, PRECOS, VER]);
+  expect(await doCartao({ semPreco: 1 })).toEqual(['Para emitir, falta: 1 item sem preço.', PRECOS, VER]);
+  expect(await doCartao({ pedidos: [pedido({ itens: [REMOVIDO] })] })).toEqual(['Nenhum item para entregar.', VER]);
 });
 
 test('avisos: singular e plural, para onde vão, e nenhum em zero', async () => {

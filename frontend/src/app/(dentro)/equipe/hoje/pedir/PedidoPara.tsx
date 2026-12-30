@@ -23,7 +23,7 @@ function textoDoAviso({ notaNumero, dataEntrega, reabriu }: PedidoDaEquipe, { da
   const nota = numeroDaNota(notaNumero).toLowerCase();
   const longe = !veTudo && dataEntrega > datas[1].data;
   const depois = longe ? ' Ela aparece aqui na véspera.' : '';
-  if (reabriu) return `Pedido criado. A ${nota} estava confirmada e voltou para aberta.${depois}`;
+  if (reabriu) return `Pedido criado. A ${nota} estava emitida e voltou para aberta.${depois}`;
   return `Pedido criado na ${nota}${longe ? `, para ${diaDaSemana(dataEntrega)}` : ''}.${depois}`;
 }
 
@@ -42,7 +42,7 @@ function paraCliente({ id: usuarioId, papel }: Usuario, clienteId: string, nome:
     opcoes,
     sujeito: 'O pedido',
     sujeitoDeFora,
-    dicaDoEscrito: 'O item fica aguardando o admin conferir, antes de confirmar a nota.',
+    dicaDoEscrito: 'O item fica aguardando o admin conferir, antes de emitir a nota.',
     escolherData: false,
     dataAcabou: (dia) => `O dia ${diaEMes(dia)} já passou. Escolha outra data.`,
     semEndereco: {
@@ -62,7 +62,7 @@ function paraCliente({ id: usuarioId, papel }: Usuario, clienteId: string, nome:
         repetido: criado.repetido,
         destino: inicio,
         aviso: textoDoAviso(criado, vistas, admin),
-        avisoDeFora: criado.reabriu ? `${sujeitoDeFora} foi enviado. A ${nota} estava confirmada e voltou para aberta.` : undefined,
+        avisoDeFora: criado.reabriu ? `${sujeitoDeFora} foi enviado. A ${nota} estava emitida e voltou para aberta.` : undefined,
         // O funcionário pode ainda não ver a nota, e não muda o pedido.
         semMudancas: `${sujeitoDeFora} já tinha sido enviado, sem as últimas mudanças. ${admin ? 'Confira' : 'Peça ao admin para conferir'} a ${nota}.`,
       };

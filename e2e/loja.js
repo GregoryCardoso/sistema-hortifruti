@@ -2,11 +2,12 @@
 const { expect } = require('@playwright/test');
 const { abrirServidor, conferirTamanhos, problemasDaMoldura } = require('./helpers');
 const { abrirContas } = require('./contas');
-const { estaNaTela } = require('./telas');
+const { estaNaTela, DE_PEDIDOS } = require('./telas');
 
 const CATALOGO = ['Catálogo', '/cliente/catalogo/'];
 const REVISAR = ['Revisar pedido', '/cliente/catalogo/revisar/'];
 const PEDIDO = ['Pedido', '/cliente/pedidos/ver/'];
+const [, , EMITIR] = DE_PEDIDOS;
 const LONGO = 'Superextraordinariamentecomprido';
 
 // Banco e servidor de um arquivo de teste. Cada teste cria o próprio cliente, com `novaPessoa`.
@@ -110,6 +111,18 @@ async function conferirPergunta(page, onde) {
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));
 }
 
+// Da tela Nota até a de emitir, e a emissão inteira, que acaba em Pedidos.
+async function irEmitir(page) {
+  await page.getByRole('link', { name: 'Emitir nota', exact: true }).tap();
+  await estaNaTela(page, 'admin', EMITIR);
+  await expect(page.getByLabel('Data da entrega')).toBeVisible();
+}
+async function emitirNota(page) {
+  await irEmitir(page);
+  await page.getByRole('button', { name: 'Emitir nota', exact: true }).tap();
+  await estaNaTela(page, 'admin', ['Pedidos', '/equipe/pedidos/']);
+}
+
 module.exports = {
-  CATALOGO, REVISAR, PEDIDO, LONGO, abrirLoja, principal, alerta, mais, campo, irRevisar, enviar, rascunho, esperarItens, montar, revisar, conferir, conferirPergunta,
+  CATALOGO, REVISAR, PEDIDO, EMITIR, LONGO, irEmitir, emitirNota, abrirLoja, principal, alerta, mais, campo, irRevisar, enviar, rascunho, esperarItens, montar, revisar, conferir, conferirPergunta,
 };

@@ -3,7 +3,7 @@ const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { TEXTOS } = require('./helpers');
 const { estaFora, voltarParaFrente } = require('./contas');
-const { CATALOGO, REVISAR, PEDIDO, LONGO, principal, alerta, campo, enviar, revisar, conferir, conferirPergunta, abrirLoja } = require('./loja');
+const { CATALOGO, REVISAR, PEDIDO, LONGO, principal, alerta, campo, enviar, revisar, conferir, conferirPergunta, abrirLoja, emitirNota } = require('./loja');
 const { estaNaTela, item } = require('./telas');
 
 const INICIO = ['Início', '/cliente/inicio/'];
@@ -19,7 +19,7 @@ const PRECOS = ['Preços do dia', '/equipe/mais/precos/'];
 const CAIXA = 'Tomate italiano, Caixa';
 const PEDIDO_MUDOU = 'Este pedido mudou depois que você abriu. Veja como ficou antes de salvar.';
 const MUDOU_AO_CANCELAR = 'Este pedido mudou depois que você abriu. Veja como ficou antes de cancelar.';
-const FECHADA = 'Só dá para mudar pedido de nota aberta. Se ela estiver confirmada, reabra antes.';
+const FECHADA = 'Só dá para mudar pedido de nota aberta. Se ela estiver emitida, reabra antes.';
 const NAO_PODE = 'Este pedido não pode ser mudado.Ver nota';
 
 let loja;
@@ -179,13 +179,11 @@ test('o dia inteiro, só pelas telas: cliente pede para hoje e amanhã; admin re
   await expect(admin.getByRole('link', { name: /sem preço$/ })).toHaveCount(0);
   await daAna.getByRole('link', { name: /^Ver nota/ }).first().tap();
   await estaNaTela(admin, 'admin', NOTA);
-  await botao(admin, 'Confirmar nota').tap();
-  await botao(admin, 'Sim, confirmar').tap();
-  await estaNaTela(admin, 'admin', NOTAS);
+  await emitirNota(admin);
 
   const { page: dele, context: doRui } = await celular(browser, rui);
   await abrirHoje(dele, 'funcionario');
-  await expect(cartaoDe(dele, 'Loja de Ana')).toHaveText(/Total R\$\s395,00Confirmada$/);
+  await expect(cartaoDe(dele, 'Loja de Ana')).toHaveText(/Total R\$\s395,00Emitida$/);
   await cartaoDe(dele, 'Loja de Ana').tap();
   await estaNaTela(dele, 'funcionario', NOTA_DO_DIA);
   await expect(principal(dele)).toContainText('Total R$ 395,00');
@@ -200,12 +198,12 @@ test('o dia inteiro, só pelas telas: cliente pede para hoje e amanhã; admin re
   expect(recebido).not.toContain(ana.telefone);
   expect(recebido).not.toMatch(/telefone|documento|Tio do Teste|criadoPor/);
 
-  // Confirmada, só a de amanhã continua em Pedidos.
+  // Emitida, só a de amanhã continua em Pedidos.
   await item(admin, 'Pedidos').tap();
   await expect(daAna.getByRole('heading', { level: 3 })).toHaveText([/^Amanhã, /]);
   await item(admin, 'Notas').tap();
   await estaNaTela(admin, 'admin', NOTAS);
-  await cartaoDe(admin, 'Loja de Ana').filter({ hasText: 'Confirmada' }).tap();
+  await cartaoDe(admin, 'Loja de Ana').filter({ hasText: 'Emitida' }).tap();
   await expect(admin.getByRole('link', { name: /^Mudar pedido/ })).toHaveCount(0);
   await botao(admin, 'Reabrir nota').tap();
   await botao(admin, 'Sim, reabrir').tap();

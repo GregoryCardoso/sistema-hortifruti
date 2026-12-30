@@ -100,4 +100,14 @@ async function marcar(db, { data, produtoUnidadeId = null, itemId = null, coleta
   return rowCount > 0;
 }
 
-module.exports = { buscarAvulso, buscarProduto, contarAtrasadas, lerHoje, listar, listarMarcados, marcar };
+// O item "só desta vez" já marcado acompanha a nota que mudou de dia. A marca de produto é a soma do dia, de várias notas, e fica onde está.
+async function mudarData(db, { notaId, data }) {
+  await db.query(
+    `update coletas k set data_entrega = $2
+     from pedido_itens i join pedidos p on p.id = i.pedido_id
+     where k.pedido_item_id = i.id and p.nota_id = $1`,
+    [notaId, data]
+  );
+}
+
+module.exports = { buscarAvulso, buscarProduto, contarAtrasadas, lerHoje, listar, listarMarcados, marcar, mudarData };

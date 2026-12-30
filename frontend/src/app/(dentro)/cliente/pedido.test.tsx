@@ -36,7 +36,7 @@ const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, moti
 const PEDIDO: Pedido = {
   id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 1', notaNumero: 152, situacao: 'aberta', pelaEquipe: false, quantosItens: 2, totalCentavos: 1125,
   itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [{ id: 'p0', criadoEm: '2026-12-27T17:00:00.000Z' }],
-  podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null,
+  podeAlterar: false, alterarAte: '2026-12-27T21:00:00.000Z', dataMudou: null, motivoCancelamento: null,
   itens: [
     { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidadePedida: 3, quantidade: 3, precoCentavos: null, subtotalCentavos: null, mudancas: [], ...DO_CATALOGO },
     { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidadePedida: 2.5, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, mudancas: [], ...DO_CATALOGO },
@@ -531,6 +531,11 @@ test('pedido: tudo que ele mostra, e o que não existe', async () => {
       'Vai junto na mesma entrega:Pedido de 27/12, 14:00'
   );
   expect(screen.getByRole('link', { name: 'Pedido de 27/12, 14:00' })).toHaveAttribute('href', expect.stringContaining('id=p0'));
+  cleanup();
+  api['GET /api/pedidos/p1'] = () => ok({ pedido: { ...PEDIDO, situacao: 'confirmada', dataEntrega: '2026-12-31', dataMudou: { de: '2026-12-28', para: '2026-12-31' } } });
+  abrir(<VerPedido />, '/cliente/pedidos/ver/?id=p1');
+  await screen.findByText('Nota 0152');
+  expect(texto()).toMatch(/^ConfirmadoNota 0152Entrega quinta, 31\/12A entrega mudou de 28\/12 para 31\/12\.Rua 1/);
   api['GET /api/pedidos/x'] = () => recusa(404, 'PEDIDO_NAO_ENCONTRADO', 'Pedido não encontrado.');
   for (const endereco of ['/cliente/pedidos/ver/?id=x', '/cliente/pedidos/ver/']) {
     cleanup();

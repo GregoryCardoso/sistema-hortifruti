@@ -3,47 +3,21 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import Confirmacao from '@/components/Confirmacao';
 import Consulta from '@/components/Consulta';
-import { diaEHora } from '@/lib/datas';
-import { reais } from '@/lib/dinheiro';
+import botao from '@/components/ui/Button.module.css';
+import { diaEHora, diaEMes } from '@/lib/datas';
 import { useGravacao } from '@/lib/envio';
 import { useAviso } from '@/lib/memoria';
 import { consultaDaNota } from '@/lib/notas';
 import { MUDA_COM_ITEM_RESOLVIDO, numeroDaNota, quantosItens, textoDoMotivo } from '@/lib/pedidos';
-import { NOTAS, PRECOS, telaDeCancelarNota, telaDeMudarPedido, verNota } from '@/lib/telas';
-import { confirmarNota, reabrirNota } from '@/services/api';
+import { NOTAS, PRECOS, telaDeCancelarNota, telaDeEmitir, telaDeMudarPedido, verNota } from '@/lib/telas';
+import { reabrirNota } from '@/services/api';
 import type { NotaDoAdmin, PassoDaNota } from '@/types/api';
 import { NotaNaoEncontrada, notaSumiu } from '../NotaNaoEncontrada';
 import styles from '../Notas.module.css';
 import { CabecalhoDaNota, Pedido, SECUNDARIA, TotalDaNota } from '../PartesDaNota';
-
-function Confirmar({ nota: { id, numero, marca, totalCentavos } }: { nota: NotaDoAdmin }) {
-  const client = useQueryClient();
-  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: NOTAS, muda: MUDA_COM_ITEM_RESOLVIDO });
-  const daNota = numeroDaNota(numero);
-  // O que estava na tela ao abrir a pergunta. A nota pode ser buscada de novo com ela aberta, e o admin confirmaria um pedido que não viu.
-  const [vista, setVista] = useState({ marca, totalCentavos });
-  return (
-    <Confirmacao
-      gatilho="Confirmar nota"
-      variante="principal"
-      pergunta={`Confirmar a nota ${String(numero).padStart(4, '0')}?`}
-      explicacao={`Total ${reais(vista.totalCentavos)}. O cliente não poderá mais mudar o pedido.`}
-      acao="Sim, confirmar"
-      enviando={enviando}
-      erro={erro?.message}
-      onAbrir={() => {
-        limparErro();
-        setVista({ marca, totalCentavos });
-      }}
-      // Recusada, a nota pode ter mudado. Só ao fechar: antes, a mensagem sumiria junto com a pergunta.
-      onFechar={() => erro && void client.invalidateQueries({ queryKey: consultaDaNota(id).queryKey })}
-      onConfirmar={() => gravar({ acao: () => confirmarNota(id, vista.marca), aviso: `${daNota} confirmada.`, sujeito: `A ${daNota}`, feito: 'confirmada' })}
-    />
-  );
-}
 
 function Reabrir({ nota: { id, numero }, aoReabrir }: { nota: NotaDoAdmin; aoReabrir: () => void }) {
   const client = useQueryClient();
@@ -77,14 +51,18 @@ function Acoes({ nota, aoReabrir }: { nota: NotaDoAdmin; aoReabrir: () => void }
     <div className={styles.secao}>
       {status === 'aberta' && pendencias > 0 && (
         <>
-          <p>{`Para confirmar, falta resolver ou pôr preço em ${quantosItens(pendencias)}.`}</p>
+          <p>{`Para emitir, falta resolver ou pôr preço em ${quantosItens(pendencias)}.`}</p>
           <Link href={PRECOS} prefetch={false} className={SECUNDARIA}>
             Ver preços do dia
           </Link>
         </>
       )}
       {status === 'aberta' && semItens && <p>Nenhum item para entregar. Se for o caso, cancele a nota.</p>}
-      {status === 'aberta' && pendencias === 0 && !semItens && <Confirmar nota={nota} />}
+      {status === 'aberta' && pendencias === 0 && !semItens && (
+        <Link href={telaDeEmitir(id)} prefetch={false} className={`${botao.button} ${botao.principal}`}>
+          Emitir nota
+        </Link>
+      )}
       {status === 'confirmada' && <Reabrir nota={nota} aoReabrir={aoReabrir} />}
       <Link href={telaDeCancelarNota(id)} prefetch={false} className={SECUNDARIA}>
         Cancelar nota
@@ -93,13 +71,13 @@ function Acoes({ nota, aoReabrir }: { nota: NotaDoAdmin; aoReabrir: () => void }
   );
 }
 
-const O_QUE_FOI: Record<PassoDaNota['depois'], string> = { aberta: 'Reaberta', confirmada: 'Confirmada', em_rota: 'Saiu para entrega', entregue: 'Entregue', cancelada: 'Cancelada' };
+const O_QUE_FOI: Record<PassoDaNota['depois'], string> = { aberta: 'Reaberta', confirmada: 'Emitida', em_rota: 'Saiu para entrega', entregue: 'Entregue', cancelada: 'Cancelada' };
 
-function textoDoPasso({ antes, depois, pedidoId, motivo, automatico, por, em }: PassoDaNota): string {
-  // RN05: a equipe fez um pedido, e a nota confirmada voltou para aberta sozinha.
+function textoDoPasso({ antes, depois, pedidoId, motivo, automatico, por, em, dataAntes, dataDepois }: PassoDaNota): string {
+  // RN05: a equipe fez um pedido, e a nota emitida voltou para aberta sozinha.
   if (automatico && depois === 'aberta') return `Reaberta por um pedido novo, de ${por}, em ${diaEHora(em)}`;
   const oQue = pedidoId ? 'Pedido cancelado' : antes === null ? 'Criada' : O_QUE_FOI[depois];
-  return `${oQue} por ${por} em ${diaEHora(em)}${motivo ? `. ${textoDoMotivo(motivo)}` : ''}`;
+  return `${oQue} por ${por} em ${diaEHora(em)}${dataAntes && dataDepois ? `. Entrega de ${diaEMes(dataAntes)} para ${diaEMes(dataDepois)}.` : ''}${motivo ? `. ${textoDoMotivo(motivo)}` : ''}`;
 }
 
 function TelaDaNota({ nota }: { nota: NotaDoAdmin }) {

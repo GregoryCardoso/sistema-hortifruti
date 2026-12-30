@@ -49,6 +49,11 @@ async function pararRelogioDoRls(pool, instante) {
   await pool.query(`alter policy ler on notas using (${rows[0].qual.replace(RELOGIO, `'${new Date(instante).toISOString()}'::timestamptz`)})`);
 }
 
+// Para os testes das migrações anteriores, que voltam o banco à mão: deixa as tabelas como antes da v010.
+const DESFAZER_V010 = `
+  drop index nota_unica_do_dia; alter table notas drop column repetida_no_dia; alter table nota_historico drop column data_antes, drop column data_depois;
+  create unique index nota_unica_do_dia on notas (cliente_id, endereco_id, data_entrega) where status in ('aberta', 'confirmada');`;
+
 // Sobras de execução interrompida. Os recentes podem ser de outra execução em andamento.
 async function apagarEsquecidos() {
   await comoAdmin(async (client) => {
@@ -60,4 +65,4 @@ async function apagarEsquecidos() {
   });
 }
 
-module.exports = { criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };
+module.exports = { DESFAZER_V010, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };

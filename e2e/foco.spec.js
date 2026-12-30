@@ -24,10 +24,10 @@ async function celular(browser, pessoa) {
   await contas.entrarPelaApi(context, servidor.url, pessoa);
   return { context, page: await context.newPage() };
 }
-async function pedir(context) {
+async function pedir(context, { semPreco = true } = {}) {
   const { data: { datas, enderecos } } = await (await context.request.get(`${servidor.url}/api/opcoes-de-entrega`)).json();
   const itens = [{ produtoUnidadeId: await vinculo('Tomate italiano', 'Caixa'), quantidade: 4, precoCentavos: 7500 }];
-  for (let i = 10; i < 16; i += 1) itens.push({ produtoUnidadeId: await vinculo(`Verdura ${i}`, 'Caixa'), quantidade: 2 });
+  for (let i = 10; semPreco && i < 16; i += 1) itens.push({ produtoUnidadeId: await vinculo(`Verdura ${i}`, 'Caixa'), quantidade: 2 });
   const res = await context.request.post(`${servidor.url}/api/pedidos`, { headers: { Origin: servidor.url }, data: { id: randomUUID(), dataEntrega: datas[3].data, enderecoId: enderecos[0].id, itens } });
   expect(res.status()).toBe(201);
   const { id } = (await res.json()).data.pedido;
@@ -113,9 +113,11 @@ test('admin: Pedidos, Itens aguardando, Notas, Nota, Editar item, Mudar pedido, 
   test.setTimeout(120_000);
   const bia = await novaPessoa('Bia');
   const { id, nota, item: umItem } = await pedir((await celular(browser, bia)).context);
+  const { nota: semFalta } = await pedir((await celular(browser, await novaPessoa('Davi'))).context, { semPreco: false });
   const { page } = await celular(browser, contas.admin);
   for (const [onde, caminho, pronto, minimo] of [
-    ['Pedidos', '/equipe/pedidos/', page.getByRole('link', { name: /^Ver nota/ }), 4],
+    ['Pedidos', '/equipe/pedidos/', page.getByRole('link', { name: /^Ver nota/ }), 5],
+    ['Emitir nota', `/equipe/pedidos/emitir/?id=${semFalta}`, page.getByLabel('Data da entrega'), 2],
     ['Notas', '/equipe/notas/', page.getByLabel('Situação'), 4],
     ['Nota', `/equipe/notas/ver/?id=${nota}`, page.getByRole('link', { name: /^Editar item/ }).first(), 8],
     ['Editar item', `/equipe/notas/item/?nota=${nota}&id=${umItem}`, page.getByLabel('Motivo'), 4],

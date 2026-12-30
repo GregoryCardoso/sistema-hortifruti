@@ -3,9 +3,10 @@ const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { TEXTOS, esperarApp } = require('./helpers');
 const { estaFora, voltarParaFrente } = require('./contas');
-const { REVISAR, PEDIDO, LONGO, principal, alerta, campo, enviar, revisar, conferir, abrirLoja } = require('./loja');
+const { REVISAR, PEDIDO, EMITIR, LONGO, principal, alerta, campo, enviar, revisar, conferir, abrirLoja, irEmitir } = require('./loja');
 const { estaNaTela, item, titulo } = require('./telas');
 
+const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
 const NOTAS = ['Notas', '/equipe/notas/'];
 const NOTA = ['Nota', '/equipe/notas/ver/'];
 const EDITAR = ['Editar item', '/equipe/notas/item/'];
@@ -94,6 +95,7 @@ function perderResposta(metodo, trecho) {
 }
 
 const botao = (page, name) => page.getByRole('button', { name, exact: true });
+const linkEmitir = (page) => page.getByRole('link', { name: 'Emitir nota', exact: true });
 const pergunta = (page) => page.getByRole('dialog');
 const motivo = (page) => page.getByLabel('Motivo');
 const precoDoItem = (page) => page.getByLabel(/^Preço de 1 /);
@@ -171,8 +173,8 @@ test('15: cliente pede; admin reduz, remove, põe preço e confirma; cliente vê
   await conferir(admin, 'notas');
   await cartaoDe(admin, 'Loja de Ana').tap();
   await estaNaTela(admin, 'admin', NOTA);
-  await expect(principal(admin)).toContainText('Para confirmar, falta resolver ou pôr preço em 1 item.');
-  await expect(botao(admin, 'Confirmar nota')).toHaveCount(0);
+  await expect(principal(admin)).toContainText('Para emitir, falta resolver ou pôr preço em 1 item.');
+  await expect(linkEmitir(admin)).toHaveCount(0);
   await conferir(admin, 'nota com pendência');
 
   await irEditar(admin, CAIXA);
@@ -209,14 +211,15 @@ test('15: cliente pede; admin reduz, remove, põe preço e confirma; cliente vê
   expect(enviados('PUT', '/api/notas/itens/')).toBe(3);
   expect(await edicoesDe(notaId)).toEqual([[4, 2, 'Faltou na lavoura'], [2.5, 0, 'Estragou no caminho'], [3, 3, 'Preço combinado']]);
 
-  await botao(admin, 'Confirmar nota').tap();
-  await expect(pergunta(admin)).toHaveAccessibleDescription(/^Total R\$\s160,50\. O cliente não poderá mais mudar o pedido\.$/);
-  await expect(botao(admin, 'Voltar')).toBeFocused();
-  await conferirPergunta(admin, 'confirmar');
-  await duasVezes(botao(admin, 'Sim, confirmar'));
+  await irEmitir(admin);
+  await expect(principal(admin)).toContainText(/Total\s*R\$\s160,50\s*Depois de emitir, o cliente não muda mais o pedido\./);
+  await conferir(admin, 'emitir nota');
+  await duasVezes(botao(admin, 'Emitir nota'));
+  await estaNaTela(admin, 'admin', PEDIDOS);
+  await expect(admin.getByText(/^Nota \d{4,} emitida para .+, \d\d\/\d\d\.$/)).toBeVisible();
+  await item(admin, 'Notas').tap();
   await estaNaTela(admin, 'admin', NOTAS);
-  await expect(admin.getByText(/^Nota \d{4,} confirmada\.$/)).toBeVisible();
-  await expect(cartaoDe(admin, 'Loja de Ana')).toHaveText(/Total R\$\s160,50Confirmada$/);
+  await expect(cartaoDe(admin, 'Loja de Ana')).toHaveText(/Total R\$\s160,50Emitida$/);
   expect(enviados('POST', `/api/notas/${notaId}/confirmar`)).toBe(1);
 
   await voltarParaFrente(page);
@@ -241,7 +244,7 @@ test('15: cliente pede; admin reduz, remove, põe preço e confirma; cliente vê
   await voltouParaNota(admin, 'Nota reaberta.');
   await expect(pergunta(admin)).toHaveCount(0);
   await expect(principal(admin).getByRole('heading', { name: /^Nota \d+$/ })).toBeFocused();
-  await expect(botao(admin, 'Confirmar nota')).toBeVisible();
+  await expect(linkEmitir(admin)).toBeVisible();
   expect(enviados('POST', `/api/notas/${notaId}/reabrir`)).toBe(1);
 
   await voltarParaFrente(page);
@@ -255,23 +258,22 @@ test('15: cliente pede; admin reduz, remove, põe preço e confirma; cliente vê
   await expect(alerta(page)).toHaveText('Já ajustado por nós: Tomate italiano. Dá para diminuir, mas não aumentar. Se precisar de mais, faça outro pedido.');
   await expect(campo(page, CAIXA)).toHaveValue('3');
   await conferir(page, 'aumento recusado');
+  await irEmitir(admin);
   await campo(page, CAIXA).fill('1');
   await botao(page, 'Salvar').tap();
   await estaNaTela(page, 'cliente', PEDIDO);
   await expect(linha(page, CAIXA)).toContainText('Você pediu 4. Ficou 1.De 4 para 2. Motivo: Faltou na lavoura.De 2 para 1. Motivo: Diminuído pelo cliente.');
 
-  // O admin ainda vê o total de antes: a recusa mostra que mudou, e fechar traz a nota nova.
-  await botao(admin, 'Confirmar nota').tap();
-  await botao(admin, 'Sim, confirmar').tap();
-  await expect(pergunta(admin).getByRole('alert')).toHaveText(NOTA_MUDOU);
-  await conferirPergunta(admin, 'nota mudou');
-  await botao(admin, 'Voltar').tap();
-  await expect(principal(admin)).toContainText('Total R$ 85,50');
-  await botao(admin, 'Confirmar nota').tap();
-  await expect(pergunta(admin)).toHaveAccessibleDescription(/^Total R\$\s85,50/);
-  await expect(pergunta(admin).getByRole('alert')).toHaveCount(0);
-  await botao(admin, 'Sim, confirmar').tap();
-  await estaNaTela(admin, 'admin', NOTAS);
+  // O admin ainda vê o total de antes: a recusa mostra que mudou, e "Ver como ficou" traz a nota nova.
+  await botao(admin, 'Emitir nota').tap();
+  await expect(alerta(admin)).toHaveText(NOTA_MUDOU);
+  await expect(principal(admin)).toContainText(/Total\s*R\$\s160,50/);
+  await conferir(admin, 'emitir, nota mudou');
+  await botao(admin, 'Ver como ficou').tap();
+  await expect(principal(admin)).toContainText(/Total\s*R\$\s85,50/);
+  await expect(alerta(admin)).toHaveCount(0);
+  await botao(admin, 'Emitir nota').tap();
+  await estaNaTela(admin, 'admin', PEDIDOS);
   expect(await passosDe(notaId)).toEqual(['aberta', 'confirmada', 'aberta', 'confirmada']);
   expect(await sql('select total from notas_resumo where id = $1', [notaId])).toEqual([{ total: '85.50' }]);
 
@@ -359,9 +361,9 @@ test('15: o primeiro toque em "Salvar" e em "Cancelar nota" vale, com o campo er
   await botao(page, 'Salvar').tap();
   await voltouParaNota(page, 'Item salvo.');
   expect((await edicoesDe(notaId)).at(-1)).toEqual([4, 3, 'Faltou']);
-  await expect(principal(page)).toContainText('Confirmada');
+  await expect(principal(page)).toContainText('Emitida');
 
-  // Sem mudança, e sem nenhum item em nota confirmada: a mensagem aparece e nada é gravado.
+  // Sem mudança, e sem nenhum item em nota emitida: a mensagem aparece e nada é gravado.
   await irEditar(page, CAIXA);
   await motivo(page).fill('Nada');
   await botao(page, 'Salvar').tap();
@@ -424,10 +426,12 @@ test('15: nomes longos, valores altos e letra a 200% nas quatro telas, nas pergu
   expect((await mandar(doAdmin, 'post', `/itens-aguardando/${pedido.itens.find((i) => i.nomeDigitado).id}/recusar`, { versao: 3, motivo: 'K'.repeat(200) })).status()).toBe(200);
   await abrirNota(page, notaId);
   await conferir(page, 'nota editada com nome longo');
-  await botao(page, 'Confirmar nota').tap();
-  await expect(pergunta(page)).toHaveAccessibleDescription(/^Total R\$\s7\.901\.154\.765,44/);
-  await conferirPergunta(page, 'confirmar com valor alto');
-  await botao(page, 'Sim, confirmar').tap();
+  await irEmitir(page);
+  await expect(principal(page)).toContainText(/Total\s*R\$\s7\.901\.154\.765,44/);
+  await conferir(page, 'emitir com valor alto');
+  await botao(page, 'Emitir nota').tap();
+  await estaNaTela(page, 'admin', PEDIDOS);
+  await item(page, 'Notas').tap();
   await estaNaTela(page, 'admin', NOTAS);
   await conferir(page, 'notas com o aviso');
   await verPedido(cliente, pedido);
@@ -445,7 +449,7 @@ test('15: nomes longos, valores altos e letra a 200% nas quatro telas, nas pergu
   await conferir(cliente, 'pedido cancelado com motivo longo');
 });
 
-test('sem internet em editar, confirmar, reabrir e cancelar: avisa, o digitado fica, nada muda, e depois grava uma vez', async ({ browser }) => {
+test('sem internet em editar, emitir, reabrir e cancelar: avisa, o digitado fica, nada muda, e depois grava uma vez', async ({ browser }) => {
   const { notaId } = await clienteComPedido(browser, 'Davi');
   const { page, context } = await outroCelular(browser, contas.admin);
   await abrirNota(page, notaId);
@@ -477,8 +481,15 @@ test('sem internet em editar, confirmar, reabrir e cancelar: avisa, o digitado f
     await context.setOffline(false);
     await botao(page, acao).tap();
   };
-  await naPergunta('Confirmar nota', 'Sim, confirmar', 'aberta');
-  await estaNaTela(page, 'admin', NOTAS);
+  await irEmitir(page);
+  await context.setOffline(true);
+  await botao(page, 'Emitir nota').tap();
+  await expect(alerta(page)).toHaveText(TEXTOS.semInternet);
+  await conferir(page, 'emitir sem internet');
+  expect(await statusDe(notaId)).toBe('aberta');
+  await context.setOffline(false);
+  await botao(page, 'Emitir nota').tap();
+  await estaNaTela(page, 'admin', PEDIDOS);
   await abrirNota(page, notaId);
   await naPergunta('Reabrir nota', 'Sim, reabrir', 'confirmada');
   await voltouParaNota(page, 'Nota reaberta.');
@@ -497,16 +508,16 @@ test('sem internet em editar, confirmar, reabrir e cancelar: avisa, o digitado f
   expect(await edicoesDe(notaId)).toEqual([[4, 3, 'Faltou']]);
   expect(await passosDe(notaId)).toEqual(['aberta', 'confirmada', 'aberta', 'cancelada']);
 
-  // Abertas sem internet, as quatro avisam e oferecem tentar de novo.
+  // Abertas sem internet, as cinco avisam e oferecem tentar de novo.
   await context.setOffline(true);
-  for (const caminho of [NOTAS[1], `${NOTA[1]}?id=${notaId}`, `${EDITAR[1]}?nota=${notaId}&id=${randomUUID()}`, `${CANCELAR[1]}?nota=${notaId}`]) {
+  for (const caminho of [NOTAS[1], `${NOTA[1]}?id=${notaId}`, `${EDITAR[1]}?nota=${notaId}&id=${randomUUID()}`, `${CANCELAR[1]}?nota=${notaId}`, `${EMITIR[1]}?id=${notaId}`]) {
     await page.goto(servidor.url + caminho);
     await expect(principal(page)).toContainText(TEXTOS.semInternet);
     await expect(principal(page).getByRole('button', { name: 'Tentar de novo' })).toBeVisible();
   }
 });
 
-test('resposta perdida em editar, confirmar, reabrir e cancelar: repetir não grava de novo e mostra o que vale', async ({ browser }) => {
+test('resposta perdida em editar, emitir, reabrir e cancelar: repetir não grava de novo e mostra o que vale', async ({ browser }) => {
   const { notaId } = await clienteComPedido(browser, 'Edu');
   const { page } = await outroCelular(browser, contas.admin);
   await abrirNota(page, notaId);
@@ -531,14 +542,14 @@ test('resposta perdida em editar, confirmar, reabrir e cancelar: repetir não gr
   await estaNaTela(page, 'admin', NOTA);
   await expect(principal(page)).toContainText('Total R$ 225,00');
 
-  await botao(page, 'Confirmar nota').tap();
+  await irEmitir(page);
   perderResposta('POST', '/api/notas/');
-  await botao(page, 'Sim, confirmar').tap();
-  await expect(pergunta(page).getByRole('alert')).toHaveText(TEXTOS.semInternet);
+  await botao(page, 'Emitir nota').tap();
+  await expect(alerta(page)).toHaveText(TEXTOS.semInternet);
   servidor.antes = null;
-  await botao(page, 'Sim, confirmar').tap();
-  await estaNaTela(page, 'admin', NOTAS);
-  await expect(page.getByText(/^Nota \d+ confirmada\.$/)).toBeVisible();
+  await botao(page, 'Emitir nota').tap();
+  await estaNaTela(page, 'admin', PEDIDOS);
+  await expect(page.getByText(/^Nota \d+ emitida para /)).toBeVisible();
 
   // Desta vez a pessoa fecha a pergunta: a nota mostra que já reabriu.
   await abrirNota(page, notaId);
@@ -548,7 +559,7 @@ test('resposta perdida em editar, confirmar, reabrir e cancelar: repetir não gr
   await expect(pergunta(page).getByRole('alert')).toHaveText(TEXTOS.semInternet);
   servidor.antes = null;
   await botao(page, 'Voltar').tap();
-  await expect(botao(page, 'Confirmar nota')).toBeVisible();
+  await expect(linkEmitir(page)).toBeVisible();
   await expect(botao(page, 'Reabrir nota')).toHaveCount(0);
 
   await irCancelar(page);
@@ -576,9 +587,9 @@ test('sessão encerrada com a tela aberta: vai para Entrar e nada é gravado, na
   await estaFora(page);
   await entrar();
   await abrirNota(page, notaId);
-  await botao(page, 'Confirmar nota').tap();
+  await irEmitir(page);
   await encerrar();
-  await botao(page, 'Sim, confirmar').tap();
+  await botao(page, 'Emitir nota').tap();
   await estaFora(page);
   await entrar();
   await abrirNota(page, notaId);
@@ -651,27 +662,27 @@ test('dois admins: o segundo não sobrescreve, vê como ficou com o motivo guard
   await expect(principal(page)).toContainText('Motivo: O outro cancelou.');
 });
 
-test('nota que muda com a pergunta aberta: o total perguntado não troca, a confirmação é recusada; cancelada pelo outro, a pergunta sai e a tela responde', async ({ browser }) => {
+test('nota que muda com "Emitir nota" aberta: o total visto não troca, e a emissão é recusada; cancelada pelo outro, a pergunta de reabrir sai e a tela responde', async ({ browser }) => {
   const { context: cliente, notaId } = await clienteComPedido(browser, 'Hugo');
   const { page } = await outroCelular(browser, contas.admin);
   const { context: doOutro } = await outroCelular(browser, segundoAdmin);
   await abrirNota(page, notaId);
-  await botao(page, 'Confirmar nota').tap();
+  await irEmitir(page);
   await pedirPelaApi(cliente, { [CAIXA]: 1 });
-  const chegou = page.waitForResponse((res) => res.url().endsWith(`/api/notas/${notaId}`));
   await voltarParaFrente(page);
-  await chegou;
-  await expect(principal(page).getByText('Total R$ 375,00')).toBeAttached();
-  await expect(pergunta(page)).toHaveAccessibleDescription(/^Total R\$\s300,00/);
-  await botao(page, 'Sim, confirmar').tap();
-  await expect(pergunta(page).getByRole('alert')).toHaveText(NOTA_MUDOU);
+  await expect(principal(page)).toContainText(/Total\s*R\$\s300,00/);
+  await botao(page, 'Emitir nota').tap();
+  await expect(alerta(page)).toHaveText(NOTA_MUDOU);
+  await expect(principal(page)).toContainText(/Total\s*R\$\s300,00/);
   expect(await statusDe(notaId)).toBe('aberta');
-  await page.keyboard.press('Escape');
-  await expect(pergunta(page)).toHaveCount(0);
-  await expect(principal(page).getByRole('link', { name: /^Editar item/ })).toHaveCount(2);
+  await botao(page, 'Ver como ficou').tap();
+  await expect(principal(page)).toContainText(/Total\s*R\$\s375,00/);
+  await botao(page, 'Emitir nota').tap();
+  await estaNaTela(page, 'admin', PEDIDOS);
 
-  await botao(page, 'Confirmar nota').tap();
-  await expect(pergunta(page)).toHaveAccessibleDescription(/^Total R\$\s375,00/);
+  await abrirNota(page, notaId);
+  await botao(page, 'Reabrir nota').tap();
+  await expect(pergunta(page)).toBeVisible();
   await agirPelaApi(doOutro, notaId, 'cancelar', { motivo: 'Chuva' });
   await voltarParaFrente(page);
   await expect(principal(page)).toContainText('Motivo: Chuva.');
@@ -679,7 +690,7 @@ test('nota que muda com a pergunta aberta: o total perguntado não troca, a conf
   await expect(principal(page).getByRole('button')).toHaveCount(0);
   await item(page, 'Pedidos').tap();
   await expect(titulo(page)).toHaveText('Pedidos');
-  expect(await passosDe(notaId)).toEqual(['aberta', 'cancelada']);
+  expect(await passosDe(notaId)).toEqual(['aberta', 'confirmada', 'cancelada']);
 });
 
 test('quem sai de "Editar item" antes da resposta não é puxado de volta, e fica sabendo que salvou', async ({ browser }) => {
@@ -744,7 +755,7 @@ test('11: cliente com item editado e removido: o removido não aparece em Altera
   const { page: admin } = await outroCelular(browser, contas.admin);
   await abrirNota(admin, notaId);
   await expect(principal(admin)).toContainText('Nenhum item para entregar. Se for o caso, cancele a nota.');
-  await expect(botao(admin, 'Confirmar nota')).toHaveCount(0);
+  await expect(linkEmitir(admin)).toHaveCount(0);
   await conferir(admin, 'nota sem itens');
 });
 

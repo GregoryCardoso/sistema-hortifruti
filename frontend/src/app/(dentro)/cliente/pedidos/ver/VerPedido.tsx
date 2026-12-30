@@ -8,7 +8,7 @@ import Cartao, { Cartoes } from '@/components/Cartao';
 import Confirmacao from '@/components/Confirmacao';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
-import { diaDaSemana, diaDaSemanaEHora, diaEHora } from '@/lib/datas';
+import { diaDaSemana, diaDaSemanaEHora, diaEHora, diaEMes } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
 import {
@@ -94,7 +94,7 @@ function Mudar({ pedido: { id, alterarAte, itens } }: { pedido: Pedido }) {
 }
 
 function TelaDoPedido({ pedido }: { pedido: Pedido }) {
-  const { criadoEm, pelaEquipe, dataEntrega, endereco, notaNumero, situacao, motivoCancelamento, observacao, itens, outrosPedidos } = pedido;
+  const { criadoEm, pelaEquipe, dataEntrega, dataMudou, endereco, notaNumero, situacao, motivoCancelamento, observacao, itens, outrosPedidos } = pedido;
   const id = useId();
   return (
     <div className={styles.tela}>
@@ -103,6 +103,7 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
         {motivoCancelamento && <p>{textoDoMotivo(motivoCancelamento)}</p>}
         <h2 className={styles.titulo}>{numeroDaNota(notaNumero)}</h2>
         <p>{`Entrega ${diaDaSemana(dataEntrega)}`}</p>
+        {dataMudou && <p>{`A entrega mudou de ${diaEMes(dataMudou.de)} para ${diaEMes(dataMudou.para)}.`}</p>}
         <p>{endereco}</p>
         <p>{`${pelaEquipe ? 'Feito por nossa equipe' : 'Enviado'} em ${diaEHora(criadoEm)}`}</p>
       </div>

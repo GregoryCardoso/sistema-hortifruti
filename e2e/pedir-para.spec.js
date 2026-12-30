@@ -1,13 +1,12 @@
 // Fatia 1.7b: a equipe cria o pedido para o cliente, depois do horário dele. Em 360 px, com banco de verdade.
 const { test, expect } = require('@playwright/test');
 const { estaFora, voltarParaFrente } = require('./contas');
-const { PEDIDO, LONGO, principal, alerta, mais, campo, irRevisar, enviar, conferir, abrirLoja } = require('./loja');
+const { PEDIDO, LONGO, principal, alerta, mais, campo, irRevisar, enviar, conferir, abrirLoja, emitirNota } = require('./loja');
 const { estaNaTela, item, NOTA_DO_DIA, PEDIR_PARA } = require('./telas');
 
 const HOJE = ['Hoje', '/equipe/hoje/'];
 const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
 const AGUARDANDO = ['Itens aguardando', '/equipe/pedidos/aguardando/'];
-const NOTAS = ['Notas', '/equipe/notas/'];
 const NOTA = ['Nota', '/equipe/notas/ver/'];
 const [CRIAR, CATALOGO, ESCREVER, REVISAR] = PEDIR_PARA;
 const CAIXA = 'Tomate italiano, Caixa';
@@ -102,9 +101,7 @@ test('do começo ao fim: funcionário pede em nota confirmada, com catálogo e e
   await verNotaDe(admin, 'Loja de Ana').tap();
   await estaNaTela(admin, 'admin', NOTA);
   await expect(principal(admin)).toContainText(', por Tio do Teste');
-  await botao(admin, 'Confirmar nota').tap();
-  await botao(admin, 'Sim, confirmar').tap();
-  await estaNaTela(admin, 'admin', NOTAS);
+  await emitirNota(admin);
 
   // O funcionário pede mais, na mesma nota.
   const { page: dele } = await celular(browser, rui);
@@ -141,12 +138,12 @@ test('do começo ao fim: funcionário pede em nota confirmada, com catálogo e e
   await expect(dele.getByText(doCliente(ana), { exact: true })).toBeInViewport({ ratio: 0.95 });
   await duasVezes(enviar(dele));
   await estaNaTela(dele, 'funcionario', HOJE);
-  await expect(dele.getByText(`Pedido criado. A nota ${nota} estava confirmada e voltou para aberta.`)).toBeVisible();
+  await expect(dele.getByText(`Pedido criado. A nota ${nota} estava emitida e voltou para aberta.`)).toBeVisible();
   await expect(cartaoDe(dele, 'Loja de Ana')).toHaveText(/Aberta1 pendência$/);
   expect((await pedidosDe(ana)).map((p) => [p.nota_id, p.quem])).toEqual([[notaId, 'Tio do Teste'], [notaId, 'Rui']]);
 
   // O admin vê em Pedidos, resolve e confirma de novo.
-  await item(admin, 'Pedidos').tap();
+  await voltarParaFrente(admin);
   await estaNaTela(admin, 'admin', PEDIDOS);
   await expect(verNotaDe(admin, 'Loja de Ana')).toBeVisible();
   await admin.getByRole('link', { name: '1 item aguardando', exact: true }).tap();
@@ -162,14 +159,12 @@ test('do começo ao fim: funcionário pede em nota confirmada, com catálogo e e
   await estaNaTela(admin, 'admin', NOTA);
   await expect(principal(admin)).toContainText(/Reaberta por um pedido novo, de Rui, em \d\d\/\d\d, \d\d:\d\d/);
   await conferir(admin, 'nota reaberta por um pedido');
-  await botao(admin, 'Confirmar nota').tap();
-  await expect(admin.getByRole('dialog')).toContainText(/Total R\$\s180,00/);
-  await botao(admin, 'Sim, confirmar').tap();
-  await estaNaTela(admin, 'admin', NOTAS);
+  await expect(principal(admin)).toContainText(/Total R\$\s180,00/);
+  await emitirNota(admin);
   await voltarParaFrente(dele);
   await cartaoDe(dele, 'Loja de Ana').tap();
   await estaNaTela(dele, 'funcionario', NOTA_DO_DIA);
-  await expect(principal(dele)).toContainText('Confirmada');
+  await expect(principal(dele)).toContainText('Emitida');
 
   // O cliente vê os dois, sem nome de ninguém.
   const { page: cliente } = await celular(browser, ana);

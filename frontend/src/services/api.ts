@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Endereco,
-  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, Endereco,
+  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -282,8 +282,13 @@ export async function cancelarPedidoDaNota(pedidoId: string, dados: { versao: nu
   return (await request<{ nota: NotaDoAdmin }>(`/notas/pedidos/${encodeURIComponent(pedidoId)}/cancelar`, { method: 'POST', body: dados })).nota;
 }
 
-export async function confirmarNota(id: string, marca: string): Promise<NotaDoAdmin> {
-  return (await request<{ nota: NotaDoAdmin }>(`${daNota(id)}/confirmar`, { method: 'POST', body: { marca } })).nota;
+// No banco e na API, emitir é confirmar.
+export async function emitirNota(id: string, dados: Emissao): Promise<NotaDoAdmin> {
+  return (await request<{ nota: NotaDoAdmin }>(`${daNota(id)}/confirmar`, { method: 'POST', body: dados })).nota;
+}
+
+export async function listarOutrasNotas(id: string, data: string, signal?: AbortSignal): Promise<OutraNota[]> {
+  return (await request<{ notas: OutraNota[] }>(`${daNota(id)}/outras?${new URLSearchParams({ data })}`, { signal })).notas;
 }
 
 export async function reabrirNota(id: string): Promise<NotaDoAdmin> {
