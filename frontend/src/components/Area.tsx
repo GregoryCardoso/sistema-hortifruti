@@ -45,10 +45,12 @@ function Topo({ papel, tela, titulo }: { papel: Papel; tela: Tela; titulo: Ref<H
   const deCima = (tela.caminho === NOTA_ABERTA && origemDaNota) || telaDeCima(papel, tela);
   // Lido só no toque: `useSearchParams` aqui exigiria Suspense em todas as telas.
   const voltar = (event: MouseEvent) => {
-    const id = tela.voltarCom && new URLSearchParams(window.location.search).get(tela.voltarCom);
+    const busca = new URLSearchParams(window.location.search);
+    const id = tela.voltarCom && busca.get(tela.voltarCom);
     if (!id) return;
     event.preventDefault();
-    router.push(`${deCima}?id=${encodeURIComponent(id)}`);
+    const data = busca.get('data');
+    router.push(`${deCima}?id=${encodeURIComponent(id)}${data ? `&data=${encodeURIComponent(data)}` : ''}`);
   };
   return (
     <header className={styles.topo}>

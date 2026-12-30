@@ -231,7 +231,9 @@ describe('corridas sem ordem combinada', () => {
     expect(await impasses()).toBe(0);
   });
 
-  test('marcar na coleta o item "só desta vez" junto com a emissão: a marca acompanha a nota, sem impasse', async () => {
+  test('lançar na coleta o mesmo produto escrito à mão junto com a emissão: os dois valem, sem impasse', async () => {
+    const [{ id: fornecedorId }] = await sql("insert into fornecedores (nome) values ('João') returning id");
+    const [{ id: pessoaId }] = await sql("select id from perfis where papel = 'admin' and nome = 'Tio'");
     for (let volta = 0; volta < 10; volta += 1) {
       await sql('truncate notas, coletas cascade');
       const { id, nota } = await pedir(D28, { itens: [], itensDigitados: [{ nome: 'gilo', unidadeId: caixa, quantidade: 2 }] });
@@ -239,9 +241,10 @@ describe('corridas sem ordem combinada', () => {
       expect(codigo(await pessoas.admin.chamar('post', `/itens-aguardando/${itemId}/aceitar`, { versao: 1 }))).toBe('ok');
       expect(codigo(await pessoas.admin.chamar('post', `/precos/itens/${itemId}`, { valorCentavos: 100 }))).toBe('ok');
       const { marca } = await abrirNota(nota);
-      const [emissao, marcacao] = await Promise.all(embaralhar([0, 1]).map(async (i) => [i, await [() => mandar(nota, { marca, dataEntrega: D30 }), () => pessoas.admin.chamar('put', `/coleta/itens/${itemId}`, { coletado: 2, visto: 0 })][i]()])).then((r) => r.sort(([a], [b]) => a - b).map(([, v]) => v));
+      const [emissao, marcacao] = await Promise.all(embaralhar([0, 1]).map(async (i) => [i, await [() => mandar(nota, { marca, dataEntrega: D30 }), () => pessoas.admin.chamar('post', '/coleta/lancamentos', { id: randomUUID(), pessoaId, fornecedorId, nome: 'gilo', unidadeId: caixa, quantidade: 2, haSegundos: 0 })][i]()])).then((r) => r.sort(([a], [b]) => a - b).map(([, v]) => v));
       expect([codigo(emissao), codigo(marcacao)]).toEqual(['ok', 'ok']);
-      expect(await sql('select data_entrega as dia, qtd_coletada::int as qtd from coletas')).toEqual([{ dia: D30, qtd: 2 }]);
+      expect(await sql('select data_entrega as dia, quantidade::int as qtd from coletas')).toEqual([{ dia: null, qtd: 2 }]);
+      expect(await ativas()).toMatchObject([{ status: 'confirmada', dia: D30 }]);
     }
     expect(await impasses()).toBe(0);
   });
@@ -489,8 +492,8 @@ describe('v010 sobre a v9', () => {
       const client = createClient(config);
       await client.connect();
       try {
-        expect((await migrar(client, MIGRATIONS)).aplicadas[0]).toBe(10);
-        expect((await migrar(client, MIGRATIONS)).aplicadas).toEqual([]);
+        expect((await migrar(client, MIGRATIONS.slice(0, 10))).aplicadas).toEqual([10]);
+        expect((await migrar(client, MIGRATIONS.slice(0, 10))).aplicadas).toEqual([]);
       } finally {
         await client.end();
       }

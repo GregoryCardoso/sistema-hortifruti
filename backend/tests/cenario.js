@@ -123,6 +123,11 @@ function montar(hoje) {
     criar('precos', { produto_unidade_id: produtoUnidade, cliente_id: clientes[dono] ?? null, valor, valido_desde: agora, definido_por: admin }, { dono });
   }
 
+  const coletado = { nome: 'Tomate', unidade: 'Unidade do cenário', quantidade: 1, lancado_em: agora, recebido_em: agora };
+
+  // Antes das coletas, que apontam para eles.
+  const fornecedores = [true, false].map((ativo) => [ativo, criar('fornecedores', { nome: `Fornecedor ${ativo}`, telefone: '1', documento: '1', ativo, versao: 1, criado_em: agora }, { ativo })]);
+
   // Quem recebeu e, junto, quanto: 20 + 30 valendo, e 7 já desfeitos. A nota soma 100, então o saldo é 50.
   const recebimentos = [[f1, '20.00'], [f2, '30.00'], [admin, '7.00', true]];
   const pagamento = (dono, recebidoPor, valor, estornado) =>
@@ -160,7 +165,8 @@ function montar(hoje) {
           );
           criar('pedido_versoes', { pedido_id: pedido, conteudo: { itens: [] }, alterado_por: usuarios[dono], alterado_em: agora }, info);
           criar('nota_edicoes', { nota_id: notaId, pedido_item_id: item, qtd_antes: 3, qtd_depois: 2.5, motivo: 'faltou', editado_por: admin, editado_em: agora }, info);
-          criar('coletas', { data_entrega: data(dia), pedido_item_id: item, qtd_coletada: 1, atualizado_por: f1, atualizado_em: agora }, info);
+          // De antes da 1.10: só estas têm data de entrega e item do pedido.
+          criar('coletas', { ...coletado, data_entrega: data(dia), pedido_item_id: item, lancado_por: f1 }, info);
         }
         criar('nota_historico', { nota_id: notaId, status_depois: status, automatico: false, feito_por: admin, feito_em: agora }, info);
         criar('nota_fotos', { nota_id: notaId, foto_path: 'x.jpg', enviada_por: f1, tirada_em: agora, recebida_em: agora }, info);
@@ -181,11 +187,20 @@ function montar(hoje) {
     for (const recebidoPor of [f1, f2, admin]) pagamento(dono, recebidoPor, '5.00');
   }
   for (const dia of DIAS) {
-    criar('coletas', { data_entrega: data(dia), produto_unidade_id: produtoUnidade, qtd_coletada: 1, atualizado_por: f2, atualizado_em: agora }, { dia });
+    criar('coletas', { ...coletado, data_entrega: data(dia), produto_unidade_id: produtoUnidade, lancado_por: f2 }, { dia });
   }
 
-  for (const ativo of [true, false]) {
-    criar('fornecedores', { nome: `Fornecedor ${ativo}`, telefone: '1', documento: '1', ativo, versao: 1, criado_em: agora }, { ativo });
+  for (const [ativo, fornecedor] of fornecedores) {
+    for (const lancadoPor of [f1, f2, admin]) {
+      for (const produtoLancado of [{ produto_unidade_id: produtoUnidade }, { unidade_digitada_id: unidade }]) {
+        criar('coletas', { ...coletado, ...produtoLancado, fornecedor_id: fornecedor, lancado_por: lancadoPor }, { ativo, lancadoPor });
+      }
+      criar(
+        'coletas',
+        { ...coletado, produto_unidade_id: produtoUnidade, fornecedor_id: fornecedor, lancado_por: lancadoPor, anulado_por: admin, anulado_em: agora, motivo_anulacao: 'erro' },
+        { ativo, lancadoPor, anulado: true }
+      );
+    }
   }
 
   const categoria = {};

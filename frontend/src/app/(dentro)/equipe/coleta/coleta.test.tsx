@@ -1,74 +1,89 @@
 // @vitest-environment jsdom
-// A lista de coleta dentro da moldura, com uma API falsa que soma, marca e recusa como o servidor.
+// Coleta, Lançar e Anular dentro da moldura, com uma API falsa que grava, repete e recusa como o servidor.
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
-import { hojeEmSaoPaulo } from '@/lib/datas';
-import type { Coleta as Lista, LinhaDaColeta } from '@/types/api';
+import { hojeEmSaoPaulo, somarDias } from '@/lib/datas';
+import type { LancamentoDaColeta, LinhaDaColeta, NovoLancamento, OpcoesDaColeta } from '@/types/api';
+import AnularLancamento from './anular/AnularLancamento';
 import Coleta from './Coleta';
+import LancarColeta from './lancar/LancarColeta';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => window.location.pathname }));
+const router = { replace: vi.fn(), push: vi.fn() };
+vi.mock('next/navigation', () => ({
+  useRouter: () => router, usePathname: () => window.location.pathname, useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
-const somar = (dia: string, dias: number) => new Date(Date.parse(`${dia}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
 // Lido em cada teste: a lista guardada é comparada com o relógio do aparelho.
 let hoje: string;
-let amanha: string;
+let ontem: string;
 const diaEMes = (dia: string) => `${dia.slice(8)}/${dia.slice(5, 7)}`;
-
-type Produto = Omit<LinhaDaColeta, 'falta'>;
-const linha = (id: string, nome: string, total: number, coletado = 0, dados: Partial<Produto> = {}): Produto => ({
-  tipo: 'produto', id, nome, unidade: 'Caixa', conteudo: null, cliente: null, observacao: null, total, coletado, ...dados,
+const lancamento = (id: string, quantidade: number, fornecedor: string | null = 'João', dados: Partial<LancamentoDaColeta> = {}): LancamentoDaColeta => ({
+  id, fornecedor, quantidade, lancadoEm: '2026-12-29T11:40:00Z', meu: false, motivoAnulacao: null, ...dados,
+});
+const linha = (id: string, nome: string, lancamentos: LancamentoDaColeta[], dados: Partial<LinhaDaColeta> = {}): LinhaDaColeta => ({
+  tipo: 'produto', id, nome, unidade: 'Caixa', conteudo: null, unidadeId: 'caixa', aceitaFracao: false,
+  coletado: lancamentos.filter((l) => l.motivoAnulacao === null).reduce((soma, l) => soma + l.quantidade, 0), lancamentos, ...dados,
 });
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 const ok = (data: unknown) => resposta({ success: true, data });
 const recusa = (status: number, code: string, message: string, field?: string) => resposta({ success: false, error: { code, message, field } }, status);
 
+const TODAS: OpcoesDaColeta = {
+  produtos: [
+    { id: 'p1', nome: 'Couve', unidades: [{ produtoUnidadeId: 'couve', nome: 'Molho', conteudo: null, aceitaFracao: false }] },
+    { id: 'p2', nome: 'Tomate', unidades: [{ produtoUnidadeId: 'tomate', nome: 'Caixa', conteudo: '20 kg', aceitaFracao: false }, { produtoUnidadeId: 'tomate-kg', nome: 'Kg', conteudo: null, aceitaFracao: true }] },
+  ],
+  unidades: [{ id: 'caixa', nome: 'Caixa', aceitaFracao: false }, { id: 'kg', nome: 'Kg', aceitaFracao: true }],
+  fornecedores: [{ id: 'joao', nome: 'João' }, { id: 'maria', nome: 'Maria' }, { id: 'ze', nome: 'Seu Zé' }],
+};
 let papel: 'admin' | 'funcionario';
-let banco: Produto[];
-let aguardando: Lista['aguardando'];
-let atrasadas: number;
+let dias: Record<string, LinhaDaColeta[]>;
+let opcoes: OpcoesDaColeta;
 let semRede: boolean;
-let antesDeMarcar: (() => void) | null;
 let perderResposta: boolean;
-// Cada chamada de marcar ou de buscar pode esperar aqui.
-let segurar: { marcar?: Promise<void>; buscar?: Promise<void> };
-const enviados: [string, unknown][] = [];
+let recusar: (() => Response) | null;
+let gravados: Map<string, unknown>;
+const enviados: [string, Record<string, unknown>][] = [];
 
 function servidor(url: string, { method, body }: RequestInit) {
   const { pathname, searchParams } = new URL(url, 'http://localhost');
-  if (pathname === '/api/sessao') return ok({ usuario: { id: 'p1', nome: 'Rui', papel } });
-  if (method === 'GET' && pathname === '/api/coleta') {
+  if (pathname === '/api/sessao') return ok({ usuario: { id: 'eu', nome: 'Rui', papel } });
+  if (pathname === '/api/coleta/opcoes') return ok(opcoes);
+  if (pathname === '/api/coleta') {
     const data = searchParams.get('data') ?? hoje;
-    if (papel === 'funcionario' && ![hoje, amanha].includes(data)) return recusa(400, 'DATA_INVALIDA', 'Escolha hoje ou amanhã.', 'data');
-    const linhas = data === hoje ? banco.filter((l) => l.total > 0 || l.coletado > 0).map((l) => ({ ...l, falta: l.total - l.coletado })) : [];
-    return ok({ hoje, amanha, data, linhas, aguardando: data === hoje ? aguardando : [], atrasadas: data === hoje ? atrasadas : 0 });
+    if (papel === 'funcionario' && ![hoje, ontem].includes(data)) return recusa(400, 'DATA_INVALIDA', 'Escolha hoje ou ontem.', 'data');
+    return ok({ hoje, ontem, data, linhas: dias[data] ?? [] });
   }
-  const [, tipo, id] = /^\/api\/coleta\/(produtos|itens)\/(.+)$/.exec(pathname)!;
   const dados = JSON.parse(body as string);
-  enviados.push([`${tipo}/${id}`, dados]);
-  antesDeMarcar?.();
-  const alvo = banco.find((l) => l.id === id);
-  if (!alvo) return recusa(404, 'ITEM_NAO_ENCONTRADO', 'Este item não está mais na coleta.');
-  if (![dados.visto, dados.coletado].includes(alvo.coletado)) return recusa(409, 'COLETA_MUDOU', 'Outra pessoa mudou este item. Veja como ficou.');
-  banco = banco.map((l) => (l === alvo ? { ...l, coletado: dados.coletado } : l));
-  return ok({ coletado: dados.coletado });
+  enviados.push([`${method} ${pathname.replace('/api/coleta', '')}`, dados]);
+  if (recusar) return recusar();
+  if (pathname.endsWith('/anular')) return ok({ lancamento: { ...lancamento('a', 6), nome: 'Tomate', unidade: 'Caixa', conteudo: null, motivoAnulacao: dados.motivo } });
+  const novo = dados as NovoLancamento;
+  const repetido = gravados.has(novo.id);
+  if (!repetido) {
+    const vinculo = 'produtoUnidadeId' in novo ? TODAS.produtos.flatMap((p) => p.unidades.map((u) => ({ nome: p.nome, unidade: u.nome, conteudo: u.conteudo, id: u.produtoUnidadeId }))).find((u) => u.id === novo.produtoUnidadeId) : undefined;
+    const produto = 'nome' in novo ? { nome: novo.nome, unidade: TODAS.unidades.find((u) => u.id === novo.unidadeId)!.nome, conteudo: null } : { nome: vinculo!.nome, unidade: vinculo!.unidade, conteudo: vinculo!.conteudo };
+    gravados.set(novo.id, { ...lancamento(novo.id, novo.quantidade, TODAS.fornecedores.find((f) => f.id === novo.fornecedorId)!.nome, { meu: true }), ...produto });
+  }
+  return ok({ lancamento: gravados.get(novo.id), repetido });
 }
 
 beforeEach(() => {
   hoje = hojeEmSaoPaulo();
-  amanha = somar(hoje, 1);
+  ontem = somarDias(hoje, -1);
   papel = 'funcionario';
-  banco = [linha('couve', 'Couve', 12, 0, { unidade: 'Molho' }), linha('tomate', 'Tomate', 10, 0, { conteudo: '20 kg' })];
-  [aguardando, atrasadas, semRede, antesDeMarcar, perderResposta, segurar] = [[], 0, false, null, false, {}];
+  dias = {
+    [hoje]: [linha('couve', 'Couve', [lancamento('c', 8, 'Maria')], { unidade: 'Molho' }), linha('tomate', 'Tomate', [lancamento('a', 6, 'João', { meu: true }), lancamento('b', 4, 'Maria', { lancadoEm: '2026-12-29T12:05:00Z' })], { conteudo: '20 kg' })],
+  };
+  [opcoes, semRede, perderResposta, recusar, gravados] = [TODAS, false, false, null, new Map()];
   enviados.length = 0;
-  vi.stubGlobal('fetch', vi.fn(async (url: string, opcoes: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, dados: RequestInit) => {
     if (semRede) throw new TypeError('Failed to fetch');
-    if (opcoes.method === 'PUT') await segurar.marcar;
-    else if (url.includes('/coleta')) await segurar.buscar;
-    const res = servidor(url, opcoes);
-    if (perderResposta && opcoes.method === 'PUT') throw new TypeError('Failed to fetch');
+    const res = servidor(url, dados);
+    if (perderResposta && dados.method === 'POST') throw new TypeError('Failed to fetch');
     return res;
   }));
 });
@@ -76,206 +91,80 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
-async function abrir() {
-  window.history.replaceState(null, '', '/equipe/coleta/');
-  const tela = render(<Area><Coleta /></Area>, { wrapper: QueryProvider });
-  await screen.findByRole('heading', { name: /^Coleta de / });
-  return tela;
-}
-const caixa = (nome: RegExp) => screen.getByRole('checkbox', { name: nome });
-const textos = () => screen.getAllByRole('checkbox').map((c) => `${(c as HTMLInputElement).checked ? 'x' : '_'} ${c.closest('label')!.textContent!.replace(/\s+/g, ' ').trim()}`);
-const contagem = () => screen.getByText(/^Coletados: /).textContent;
-const pronta = (nome: RegExp) => waitFor(() => expect(caixa(nome)).not.toHaveAttribute('aria-busy'));
-const voltarParaFrente = () => act(async () => void window.dispatchEvent(new Event('visibilitychange')));
-const main = () => screen.getByRole('main');
-function porta() {
-  let abrirPorta = () => {};
-  const espera = new Promise<void>((resolve) => (abrirPorta = resolve));
-  return { espera, abrirPorta };
-}
-
-test('cada estado tem texto próprio, e o toque grava o total ou zero, com o que foi visto', async () => {
-  banco = [
-    linha('a', 'Alface', 10), linha('b', 'Batata', 10, 10), linha('c', 'Cebola', 12, 10), linha('d', 'Dill', 8, 10), linha('e', 'Ervilha', 0, 10, { conteudo: '5 kg' }),
-    linha('f', 'gilo', 2.5, 0, { tipo: 'item', unidade: 'Kg', cliente: 'Loja da Ana', observacao: 'bem verde' }),
-  ];
-  await abrir();
-  expect(textos()).toEqual([
-    '_ Alface 10 Caixa', 'x Batata 10 Caixa Coletado', '_ Cebola 12 Caixa Já coletado: 10. Falta: 2.', 'x Dill 8 Caixa Coletado: 10. Sobra: 2.',
-    '_ gilo 2,5 Kg Loja da Ana Observação: bem verde', 'x Ervilha Caixa (5 kg) Coletado: 10. Nenhum pedido precisa mais.',
-  ]);
-  expect(contagem()).toBe('Coletados: 2 de 5');
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([expect.stringMatching(`^Coleta de .+, ${diaEMes(hoje)}$`), 'Não precisa mais (1)']);
-  for (const nome of [/^Alface/, /^Batata/, /^Cebola/, /^Dill/, /^gilo/]) {
-    fireEvent.click(caixa(nome));
-    await pronta(nome);
-  }
-  fireEvent.click(caixa(/^Ervilha/));
-  await waitFor(() => expect(screen.queryByRole('checkbox', { name: /^Ervilha/ })).toBeNull());
-  expect(enviados).toEqual([
-    ['produtos/a', { data: hoje, coletado: 10, visto: 0 }], ['produtos/b', { data: hoje, coletado: 0, visto: 10 }], ['produtos/c', { data: hoje, coletado: 12, visto: 10 }],
-    ['produtos/d', { data: hoje, coletado: 0, visto: 10 }], ['itens/f', { coletado: 2.5, visto: 0 }], ['produtos/e', { data: hoje, coletado: 0, visto: 10 }],
-  ]);
-  expect(textos()).toEqual(['x Alface 10 Caixa Coletado', '_ Batata 10 Caixa', 'x Cebola 12 Caixa Coletado', '_ Dill 8 Caixa', 'x gilo 2,5 Kg Coletado Loja da Ana Observação: bem verde']);
-  expect(screen.queryByText(/Não precisa mais/)).toBeNull();
-});
-
-test('avisos e aguardando: fora da soma, sem caixa, no singular e no plural; vazia', async () => {
-  papel = 'admin';
-  const item = { id: 'g', nome: 'gilo', unidade: 'Caixa', quantidade: 2, cliente: 'Loja da Ana', observacao: 'bem verde' };
-  aguardando = [item];
-  atrasadas = 1;
-  await abrir();
-  expect(screen.getByText('1 item aguardando ficou fora da soma. Veja no fim da lista.')).toBeInTheDocument();
-  expect(screen.getByText('1 nota atrasada ainda não saiu e não entra nesta soma. Veja em Notas.')).toBeInTheDocument();
-  const regiao = screen.getByRole('region', { name: 'Itens aguardando (1)' });
-  expect(regiao).toHaveTextContent('Resolva em Pedidos.gilo, 2 CaixaLoja da AnaObservação: bem verde');
-  expect(within(regiao).queryByRole('checkbox')).toBeNull();
-  cleanup();
-
-  papel = 'funcionario';
-  [banco, aguardando, atrasadas] = [[], [item, { ...item, id: 'h' }], 2];
-  await abrir();
-  expect(screen.getByText('2 itens aguardando ficaram fora da soma. Veja no fim da lista.')).toBeInTheDocument();
-  expect(screen.getByText('2 notas atrasadas ainda não saíram e não entram nesta soma. Veja em Hoje.')).toBeInTheDocument();
-  expect(screen.getByText('Nada para coletar neste dia.')).toBeInTheDocument();
-  expect(main()).not.toHaveTextContent(/Resolva em|Coletados/);
-});
-
-test('carrega só a linha tocada, até a lista nova chegar; toque duplo envia uma vez; as outras respondem', async () => {
-  await abrir();
-  const [marcar, buscar] = [porta(), porta()];
-  segurar = { marcar: marcar.espera, buscar: buscar.espera };
-  const tomate = caixa(/^Tomate/);
-  fireEvent.click(tomate);
-  fireEvent.click(tomate);
-  await waitFor(() => expect(tomate).toHaveAttribute('aria-busy', 'true'));
-  expect(tomate).toBeChecked();
-  expect(caixa(/^Couve/)).not.toHaveAttribute('aria-disabled');
-  fireEvent.click(caixa(/^Couve/));
-  await waitFor(() => expect(enviados.length + vi.mocked(fetch).mock.calls.filter(([, o]) => o?.method === 'PUT').length).toBe(2));
-  marcar.abrirPorta();
-  await waitFor(() => expect(enviados).toHaveLength(2));
-  // Já gravado, mas a lista ainda é a de antes.
-  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
-  for (const nome of [/^Tomate/, /^Couve/]) {
-    expect(caixa(nome)).toHaveAttribute('aria-busy', 'true');
-    expect(caixa(nome)).toBeChecked();
-  }
-  buscar.abrirPorta();
-  for (const nome of [/^Tomate/, /^Couve/]) await pronta(nome);
-  expect(contagem()).toBe('Coletados: 2 de 2');
-  expect(enviados.map(([onde]) => onde).sort()).toEqual(['produtos/couve', 'produtos/tomate']);
-});
-
-test('outra pessoa mudou: a caixa volta, diz o que houve e mostra como ficou', async () => {
-  await abrir();
-  antesDeMarcar = () => {
-    antesDeMarcar = null;
-    banco = banco.map((l) => (l.id === 'tomate' ? { ...l, total: 12, coletado: 8 } : l));
+const TELAS = { coleta: ['/equipe/coleta/', Coleta], lancar: ['/equipe/coleta/lancar/', LancarColeta], anular: ['/equipe/coleta/anular/', AnularLancamento] } as const;
+// Devolve como trocar de tela sem perder a memória, como no app.
+function montar(tela: keyof typeof TELAS, busca = '') {
+  const ir = (qual: keyof typeof TELAS, com: string) => {
+    const [caminho, Tela] = TELAS[qual];
+    window.history.replaceState(null, '', `${caminho}${com}`);
+    return <Area><Tela key={`${qual}${com}`} /></Area>;
   };
-  fireEvent.click(caixa(/^Tomate/));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Outra pessoa mudou este item. Veja como ficou.');
-  await waitFor(() => expect(textos()[1]).toBe('_ Tomate 12 Caixa (20 kg) Já coletado: 8. Falta: 4.'));
-  expect(caixa(/^Tomate/)).toHaveAccessibleDescription('Outra pessoa mudou este item. Veja como ficou.');
-  // O toque seguinte parte do que está na tela.
-  fireEvent.click(caixa(/^Tomate/));
-  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-  await pronta(/^Tomate/);
-  expect(enviados.at(-1)).toEqual(['produtos/tomate', { data: hoje, coletado: 12, visto: 8 }]);
+  const { rerender } = render(ir(tela, busca), { wrapper: QueryProvider });
+  return (outra: keyof typeof TELAS, com = '') => rerender(ir(outra, com));
+}
+async function abrir() {
+  const ir = montar('coleta');
+  await screen.findByRole('heading', { name: /^Coleta de / });
+  return ir;
+}
+async function abrirLancar(busca = '?id=a') {
+  const ir = montar('lancar', busca);
+  await screen.findByRole('group', { name: 'De quem' });
+  return ir;
+}
+const main = () => within(screen.getByRole('main'));
+const itens = () => main().queryAllByRole('listitem').map((li) => li.textContent);
+const caminho = (el: HTMLElement) => el.getAttribute('href')!.replace(/\/?(\?|$)/, '/$1');
+const botao = (nome: string) => screen.getByRole('button', { name: nome });
+const digitar = (rotulo: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(rotulo), { target: { value } });
+const escolherNaBusca = (nome: string) => {
+  const abrirBusca = screen.queryByRole('button', { name: 'Buscar outro fornecedor' });
+  if (abrirBusca) fireEvent.click(abrirBusca);
+  fireEvent.click(botao(nome));
+};
+const lancar = () => fireEvent.click(botao('Lançar'));
+const voltarParaFrente = () => act(async () => void window.dispatchEvent(new Event('visibilitychange')));
+
+test('Coleta: o que foi coletado e de quem, os só anulados no fim, e nada de pedido, falta ou data de entrega', async () => {
+  dias[hoje].push(
+    linha('x', 'Alface', [lancamento('x1', 5, 'João', { motivoAnulacao: 'Produto errado' })]),
+    linha('j', 'jiló', [lancamento('j1', 0.1, 'Maria'), lancamento('j2', 0.2, 'Maria')], { tipo: 'escrito', unidade: 'Kg', coletado: 0.3 }),
+    linha('u', 'Uva', [lancamento('u1', 16, null)]),
+    linha('m', 'Milho', [lancamento('m1', 1), lancamento('m2', 2, 'Maria'), lancamento('m3', 3, 'Seu Zé'), lancamento('m4', 9, 'Ana', { motivoAnulacao: 'x' })]),
+  );
+  await abrir();
+  expect(itens()).toEqual([
+    'Couve, Molho8, de Maria', 'Tomate, Caixa (20 kg)10, de João e Maria', 'jiló, Kg0,3, de Maria', 'Uva, Caixa16, sem fornecedor', 'Milho, Caixa6, de João, Maria e Seu Zé', 'Alface, Caixa',
+  ]);
+  expect(within(screen.getByRole('region', { name: 'Anulados (1)' })).getByText('Alface, Caixa')).toBeInTheDocument();
+  expect(screen.getByRole('main')).not.toHaveTextContent(/pedido|falta|sobra|entrega/i);
+  expect(caminho(screen.getByRole('link', { name: /^Tomate/ }))).toBe(`/equipe/coleta/lancar/?id=a&data=${hoje}`);
+  expect(caminho(screen.getByRole('link', { name: 'Lançar coleta' }))).toBe('/equipe/coleta/lancar/');
 });
 
-test('resposta perdida: diz que pode ter sido marcado, busca de novo e mostra o que vale', async () => {
+test('Coleta: a marcação antiga de item avulso não abre Lançar, e só quem pode anula', async () => {
+  dias[hoje] = [linha('g', 'gilo', [lancamento('g1', 4, null)], { tipo: 'escrito', unidadeId: null })];
   await abrir();
-  perderResposta = true;
-  fireEvent.click(caixa(/^Tomate/));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Sem resposta do sistema. Este item pode ter sido marcado.');
-  await waitFor(() => expect(textos()[1]).toBe('x Tomate 10 Caixa (20 kg) Coletado'));
-});
-
-test('a linha tocada sai da lista: o foco vai para o título', async () => {
-  banco = [linha('tomate', 'Tomate', 0, 10)];
-  await abrir();
-  const tomate = caixa(/^Tomate/);
-  tomate.focus();
-  fireEvent.click(tomate);
-  await screen.findByText('Nada para coletar neste dia.');
-  await waitFor(() => expect(screen.getByRole('heading', { name: /^Coleta de / })).toHaveFocus());
-});
-
-test('sem internet ao reabrir: a última lista vista, com a hora, só para ver; com a rede de volta, destrava', async () => {
-  banco[1].coletado = 10;
-  await abrir();
-  await waitFor(() => expect(localStorage.getItem('coleta')).toContain('Tomate'));
+  expect(itens()[0]).toContain('gilo, Caixa4 sem fornecedor, 08:40, Outra pessoa');
+  expect(main().queryByRole('link', { name: /gilo|Anular/ })).toBeNull();
   cleanup();
-  semRede = true;
+  papel = 'admin';
+  dias[hoje] = [linha('g', 'gilo', [lancamento('g1', 4, null, { lancadoPor: 'Ana' })], { tipo: 'escrito', unidadeId: null })];
   await abrir();
-  expect(screen.getByText(/^Sem internet\. Lista vista em \d\d\/\d\d, \d\d:\d\d\. Pode ter mudado\.$/)).toBeInTheDocument();
-  expect(screen.getByText('Para marcar, é preciso internet.')).toBeInTheDocument();
-  expect(textos()).toEqual(['_ Couve 12 Molho', 'x Tomate 10 Caixa (20 kg) Coletado']);
-  fireEvent.click(caixa(/^Couve/));
-  expect(caixa(/^Couve/)).toHaveAttribute('aria-disabled', 'true');
-  expect(caixa(/^Couve/)).not.toBeChecked();
-  expect(enviados).toEqual([]);
-  // Outra data não é a guardada.
-  fireEvent.change(screen.getByLabelText('Data da entrega'), { target: { value: hoje } });
-  semRede = false;
-  fireEvent.click(within(main()).getByRole('button', { name: 'Tentar de novo' }));
-  await waitFor(() => expect(caixa(/^Couve/)).not.toHaveAttribute('aria-disabled'));
-  expect(main()).not.toHaveTextContent(/Sem internet|é preciso internet/);
+  expect(caminho(main().getByRole('link', { name: 'Anular 4 sem fornecedor, 08:40, Ana' }))).toBe(`/equipe/coleta/anular/?lancamento=g1&data=${hoje}`);
 });
 
-test('a guardada de amanhã aparece sem data escolhida, com a data no título; a de ontem, a de outra pessoa e a estragada, não', async () => {
-  const guardar = (dados: object, usuarioId = 'p1') =>
-    localStorage.setItem('coleta', JSON.stringify({ usuarioId, em: Date.now(), valor: { hoje, amanha, data: amanha, linhas: [{ ...linha('uva', 'Uva', 3), falta: 3 }], aguardando: [], atrasadas: 0, ...dados } }));
-  const entrar = () => localStorage.setItem('quem-entrou', JSON.stringify({ usuario: { id: 'p1', nome: 'Rui', papel }, em: Date.now() }));
-  semRede = true;
-  entrar();
-  guardar({});
+test('dia: o funcionário tem hoje e ontem, e o admin, qualquer um até hoje; o que ficou para trás volta para hoje', async () => {
   await abrir();
-  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(new RegExp(`^Coleta de .+, ${diaEMes(amanha)}$`));
-  expect(textos()).toEqual(['_ Uva 3 Caixa']);
-  for (const estragar of [() => guardar({ data: somar(hoje, -1) }), () => guardar({}, 'p2'), () => guardar({ linhas: [{ nome: 'Uva' }] }), () => localStorage.setItem('coleta', '{estragado')]) {
-    cleanup();
-    entrar();
-    estragar();
-    window.history.replaceState(null, '', '/equipe/coleta/');
-    render(<Area><Coleta /></Area>, { wrapper: QueryProvider });
-    await waitFor(() => expect(main()).toHaveTextContent('Sem conexão com o sistema. Confira sua internet.'));
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(main()).not.toHaveTextContent('Uva');
-  }
-});
-
-test('a rede cai no toque: a caixa volta, avisa e trava; o erro do servidor não trava', async () => {
-  await abrir();
-  semRede = true;
-  fireEvent.click(caixa(/^Tomate/));
-  expect(await screen.findByText('Sem resposta do sistema. Este item pode ter sido marcado.')).toBeInTheDocument();
-  await screen.findByText(/^Sem internet\. Lista vista em/);
-  expect(caixa(/^Tomate/)).not.toBeChecked();
-  expect(caixa(/^Tomate/)).toHaveAttribute('aria-disabled', 'true');
-  cleanup();
-
-  semRede = false;
-  await abrir();
-  const certo = vi.mocked(fetch).getMockImplementation()!;
-  vi.mocked(fetch).mockImplementation(async (url, opcoes) => (String(url).startsWith('/api/coleta') && opcoes?.method === 'GET' ? recusa(500, 'ERRO_INTERNO', 'Algo deu errado.') : certo(url, opcoes)));
-  await voltarParaFrente();
-  expect(await screen.findByText('Não foi possível atualizar. A lista pode estar antiga.')).toBeInTheDocument();
-  expect(caixa(/^Tomate/)).not.toHaveAttribute('aria-disabled');
-});
-
-test('data: o funcionário tem hoje e amanhã, e o admin, qualquer uma; a escolhida que ficou para trás volta para hoje', async () => {
-  await abrir();
-  const campo = () => screen.getByLabelText('Data da entrega');
-  expect(within(campo()).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringMatching(/^Hoje, /), expect.stringMatching(/^Amanhã, /)]);
-  fireEvent.change(campo(), { target: { value: amanha } });
-  await screen.findByRole('heading', { name: new RegExp(`${diaEMes(amanha)}$`) });
-  expect(screen.getByText('Nada para coletar neste dia.')).toBeInTheDocument();
-  [hoje, amanha] = [somar(hoje, 2), somar(hoje, 3)];
+  const campo = () => screen.getByLabelText('Dia da coleta');
+  expect(within(campo()).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringMatching(/^Hoje, /), expect.stringMatching(/^Ontem, /)]);
+  fireEvent.change(campo(), { target: { value: ontem } });
+  await screen.findByRole('heading', { name: new RegExp(`${diaEMes(ontem)}$`) });
+  expect(screen.getByText('Nada lançado neste dia.')).toBeInTheDocument();
+  [hoje, ontem] = [somarDias(hoje, 2), somarDias(hoje, 1)];
   await voltarParaFrente();
   await screen.findByRole('heading', { name: new RegExp(`${diaEMes(hoje)}$`) });
   expect(campo()).toHaveValue('');
@@ -283,8 +172,282 @@ test('data: o funcionário tem hoje e amanhã, e o admin, qualquer uma; a escolh
   papel = 'admin';
   await abrir();
   expect(campo()).toHaveValue(hoje);
-  fireEvent.change(campo(), { target: { value: somar(hoje, 9) } });
-  await screen.findByRole('heading', { name: new RegExp(`${diaEMes(somar(hoje, 9))}$`) });
-  fireEvent.click(screen.getByRole('button', { name: 'Voltar para hoje' }));
+  expect(campo()).toHaveAttribute('max', hoje);
+  fireEvent.change(campo(), { target: { value: somarDias(hoje, -9) } });
+  await screen.findByRole('heading', { name: new RegExp(`${diaEMes(somarDias(hoje, -9))}$`) });
+  fireEvent.click(botao('Voltar para hoje'));
   await waitFor(() => expect(campo()).toHaveFocus());
+});
+
+test('sem internet ao reabrir: a última lista vista, com a hora, só para ver; com a rede de volta, destrava', async () => {
+  await abrir();
+  await waitFor(() => expect(localStorage.getItem('coleta')).toContain('Tomate'));
+  cleanup();
+  semRede = true;
+  await abrir();
+  expect(screen.getByText(/^Sem internet\. Lista vista em \d\d\/\d\d, \d\d:\d\d\. Pode ter mudado\.$/)).toBeInTheDocument();
+  expect(screen.getByText('Para lançar, é preciso internet.')).toBeInTheDocument();
+  expect(itens()).toEqual(['Couve, Molho8, de Maria', 'Tomate, Caixa (20 kg)10, de João e Maria']);
+  expect(main().queryByRole('link')).toBeNull();
+  semRede = false;
+  fireEvent.click(main().getByRole('button', { name: 'Tentar de novo' }));
+  expect(await main().findByRole('link', { name: /^Couve/ })).toBeInTheDocument();
+  expect(screen.getByRole('main')).not.toHaveTextContent(/Sem internet|é preciso internet/);
+});
+
+test('sem internet: a guardada de ontem só aparece com ontem escolhido; a de antes, a de outra pessoa e a estragada, nunca', async () => {
+  const guardar = (dados: object, usuarioId = 'eu') =>
+    localStorage.setItem('coleta', JSON.stringify({ usuarioId, em: Date.now(), valor: { hoje, ontem, data: ontem, linhas: [linha('uva', 'Uva', [lancamento('u', 3)])], ...dados } }));
+  semRede = true;
+  const abrirCom = async (estragar: () => void) => {
+    cleanup();
+    localStorage.setItem('quem-entrou', JSON.stringify({ usuario: { id: 'eu', nome: 'Rui', papel }, em: Date.now() }));
+    estragar();
+    montar('coleta');
+    await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Sem conexão com o sistema. Confira sua internet.'));
+    expect(screen.getByRole('main')).not.toHaveTextContent('Uva');
+  };
+  for (const estragar of [() => guardar({}), () => guardar({ data: hoje }, 'p2'), () => guardar({ data: hoje, linhas: [{ nome: 'Uva' }] }), () => localStorage.setItem('coleta', '{estragado')]) await abrirCom(estragar);
+});
+
+test('Lançar pela linha: tudo começa vazio, os lançados do dia aparecem, e só o próprio pode ser anulado', async () => {
+  await abrirLancar();
+  expect(screen.getByRole('heading', { level: 2, name: 'Tomate, Caixa (20 kg)' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Quantidade de Tomate, Caixa (20 kg)')).toHaveValue('');
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(screen.getByText('Não achou? Peça ao dono para cadastrar.')).toBeInTheDocument();
+  const lancados = within(screen.getByRole('region', { name: 'Já lançados' }));
+  expect(lancados.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['6 de João, 08:40, vocêAnular', '4 de Maria, 09:05, Outra pessoa']);
+  expect(caminho(lancados.getByRole('link'))).toBe(`/equipe/coleta/anular/?lancamento=a&data=${hoje}`);
+
+  lancar();
+  expect(screen.getByText('Diga quanto.')).toBeInTheDocument();
+  expect(screen.getByText('Escolha o fornecedor.')).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'Quanto' })).toHaveAccessibleDescription('Diga quanto.');
+  expect(screen.getByLabelText(/^Quantidade de/)).toHaveFocus();
+  digitar(/^Quantidade de/, '2,5');
+  lancar();
+  expect(enviados).toEqual([]);
+  digitar(/^Quantidade de/, '6');
+  lancar();
+  expect(screen.getByRole('group', { name: 'De quem' })).toHaveFocus();
+  escolherNaBusca('João');
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'João' })).toHaveFocus());
+  expect(screen.getByText('Hoje já tem 6 de João neste produto. Se for mais uma viagem, pode lançar.')).toBeInTheDocument();
+  lancar();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/coleta/'));
+  expect(enviados).toEqual([['POST /lancamentos', { id: expect.stringMatching(/^[\da-f-]{36}$/), pessoaId: 'eu', fornecedorId: 'joao', quantidade: 6, haSegundos: 0, produtoUnidadeId: 'tomate' }]]);
+});
+
+test('os fornecedores usados no dia viram botões, do mais novo para o mais antigo, e nenhum vem escolhido', async () => {
+  const guardar = (dia: string, usuarioId = 'eu') => localStorage.setItem('fornecedores-do-dia', JSON.stringify({ usuarioId, em: Date.now(), valor: { dia, ids: ['maria', 'saiu', 'joao'] } }));
+  guardar(hoje);
+  await abrirLancar();
+  expect(screen.getAllByRole('radio').map((r) => [r.closest('label')!.textContent, (r as HTMLInputElement).checked])).toEqual([['Maria', false], ['João', false]]);
+  fireEvent.click(botao('Buscar outro fornecedor'));
+  await waitFor(() => expect(screen.getByLabelText('Buscar fornecedor')).toHaveFocus());
+  digitar('Buscar fornecedor', 'xis');
+  expect(screen.getByText('Nenhum fornecedor encontrado para “xis”.')).toBeInTheDocument();
+  digitar('Buscar fornecedor', 'ze');
+  fireEvent.click(botao('Seu Zé'));
+  expect(screen.getByRole('radio', { name: 'Seu Zé' })).toBeChecked();
+  digitar(/^Quantidade de/, '1');
+  lancar();
+  await waitFor(() => expect(router.replace).toHaveBeenCalled());
+  expect(JSON.parse(localStorage.getItem('fornecedores-do-dia')!).valor).toEqual({ dia: hoje, ids: ['ze', 'maria', 'saiu', 'joao'] });
+  for (const deOutro of [() => guardar(ontem), () => guardar(hoje, 'outra')]) {
+    cleanup();
+    deOutro();
+    await abrirLancar();
+    expect(screen.queryByRole('radio')).toBeNull();
+  }
+});
+
+test('sem fornecedor cadastrado: o funcionário é avisado, e o admin tem o caminho do cadastro', async () => {
+  opcoes = { ...TODAS, fornecedores: [] };
+  await abrirLancar();
+  expect(screen.getByText('Nenhum fornecedor cadastrado. Peça ao dono para cadastrar.')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Cadastrar fornecedor' })).toBeNull();
+  cleanup();
+  papel = 'admin';
+  dias[hoje][1].lancamentos = [lancamento('a', 6, 'João', { lancadoPor: 'Ana' })];
+  await abrirLancar();
+  expect(caminho(screen.getByRole('link', { name: 'Cadastrar fornecedor' }))).toBe('/equipe/mais/fornecedores/novo/');
+  expect(screen.getByRole('main')).not.toHaveTextContent('Peça ao dono');
+  expect(within(screen.getByRole('region', { name: 'Já lançados' })).getByRole('listitem')).toHaveTextContent('6 de João, 08:40, AnaAnular');
+});
+
+test('sem produto escolhido: a busca no catálogo e, sem resultado, o nome escrito à mão, com a unidade', async () => {
+  montar('lancar');
+  await screen.findByLabelText('Buscar produto');
+  expect(itens()).toEqual(['Couve, Molho', 'Tomate, Caixa (20 kg)', 'Tomate, Kg']);
+  digitar('Buscar produto', 'tomate kg');
+  fireEvent.click(botao('Tomate, Kg'));
+  await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Tomate, Kg' })).toHaveFocus());
+  expect(screen.queryByRole('region', { name: 'Já lançados' })).toBeNull();
+  fireEvent.click(botao('Trocar produto'));
+  digitar('Buscar produto', ' Jiló ');
+  expect(screen.getByText('Nenhum produto encontrado para “Jiló”.')).toBeInTheDocument();
+  fireEvent.click(botao('Escrever o nome'));
+  await waitFor(() => expect(screen.getByLabelText('Nome do produto')).toHaveFocus());
+  expect(screen.getByLabelText('Nome do produto')).toHaveValue('Jiló');
+  lancar();
+  expect(screen.getByLabelText('Unidade')).toHaveFocus();
+  digitar('Nome do produto', '--');
+  lancar();
+  expect(screen.getByText('Escreva o nome do produto.')).toBeInTheDocument();
+  digitar('Nome do produto', ' Jiló   roxo');
+  fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: 'kg' } });
+  digitar(/^Quantidade de/, '0,5');
+  escolherNaBusca('Maria');
+  lancar();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/coleta/'));
+  expect(enviados[0][1]).toMatchObject({ nome: 'Jiló roxo', unidadeId: 'kg', quantidade: 0.5, fornecedorId: 'maria' });
+  expect(enviados[0][1]).not.toHaveProperty('produtoUnidadeId');
+});
+
+test('o escrito à mão já lançado é achado pelo nome e pela unidade, sem ligar para acento', async () => {
+  dias[hoje] = [linha('j', 'Jiló', [lancamento('j1', 3, 'João')], { tipo: 'escrito' })];
+  montar('lancar');
+  digitar(await screen.findByLabelText('Buscar produto').then(() => 'Buscar produto'), 'jilo');
+  fireEvent.click(botao('Escrever o nome'));
+  expect(screen.queryByRole('region', { name: 'Já lançados' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: 'caixa' } });
+  expect(screen.getByRole('region', { name: 'Já lançados' })).toHaveTextContent('3 de João');
+});
+
+test('resposta perdida: reenvia com o mesmo id e a hora do primeiro toque; se mudou algo no meio, diz o que ficou gravado', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    await abrirLancar();
+    digitar(/^Quantidade de/, '6');
+    escolherNaBusca('João');
+    perderResposta = true;
+    lancar();
+    await main().findByRole('alert');
+    vi.setSystemTime(Date.now() + 90_000);
+    perderResposta = false;
+    digitar(/^Quantidade de/, '7');
+    lancar();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const [[, primeiro], [, segundo]] = enviados;
+    expect(segundo).toEqual({ ...primeiro, quantidade: 7, haSegundos: 90 });
+    expect(await screen.findByText('O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: 6 Caixa de Tomate, de João. Se estiver errado, anule e lance de novo.')).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('recusas: o fornecedor que sumiu, o id de outra pessoa e a conta trocada', async () => {
+  await abrirLancar();
+  digitar(/^Quantidade de/, '6');
+  escolherNaBusca('João');
+  recusar = () => recusa(404, 'FORNECEDOR_NAO_ENCONTRADO', 'Fornecedor não encontrado. Escolha outro na lista.', 'fornecedorId');
+  lancar();
+  await waitFor(() => expect(screen.getByRole('group', { name: 'De quem' })).toHaveAccessibleDescription('Fornecedor não encontrado. Escolha outro na lista.'));
+  recusar = () => recusa(409, 'ID_JA_USADO', 'Não foi possível enviar. Tente de novo.');
+  lancar();
+  await waitFor(() => expect(main().getByRole('alert')).toHaveTextContent('Não foi possível enviar. Tente de novo.'));
+  recusar = () => recusa(409, 'OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
+  const sessoes = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/sessao')).length;
+  const antes = sessoes();
+  lancar();
+  await waitFor(() => expect(main().getByRole('alert')).toHaveTextContent('A conta mudou neste aparelho. Entre de novo com a sua.'));
+  await waitFor(() => expect(sessoes()).toBeGreaterThan(antes));
+  const ids = enviados.map(([, { id }]) => id);
+  expect([ids[0] === ids[1], ids[1] === ids[2]]).toEqual([true, false]);
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
+test('vendo ontem: os lançados são os de ontem, avisa que o novo entra em hoje, e Coleta volta para hoje', async () => {
+  dias[ontem] = [linha('tomate', 'Tomate', [lancamento('o', 2, 'João', { meu: true })])];
+  const ir = await abrir();
+  fireEvent.change(screen.getByLabelText('Dia da coleta'), { target: { value: ontem } });
+  await waitFor(() => expect(itens()).toEqual(['Tomate, Caixa2, de João']));
+  ir('lancar', '?id=o');
+  await screen.findByRole('group', { name: 'De quem' });
+  expect(screen.getByText(new RegExp(`^O que você lançar agora entra em hoje, .+${diaEMes(hoje)}\\.$`))).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: new RegExp(`^Já lançados em .+${diaEMes(ontem)}$`) })).toHaveTextContent('2 de João');
+  digitar(/^Quantidade de/, '1');
+  escolherNaBusca('João');
+  // O aviso de repetido é o de hoje.
+  expect(screen.getByText('Hoje já tem 6 de João neste produto. Se for mais uma viagem, pode lançar.')).toBeInTheDocument();
+  lancar();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/coleta/'));
+  ir('coleta');
+  await screen.findByRole('heading', { name: new RegExp(`^Coleta de .+${diaEMes(hoje)}$`) });
+  expect(screen.getByText('Lançado: 1 Caixa de Tomate, de João.')).toBeInTheDocument();
+});
+
+test('Anular: motivo em um toque ou escrito, e volta para o produto', async () => {
+  montar('anular', `?lancamento=a&data=${hoje}`);
+  await screen.findByRole('group', { name: 'Motivo' });
+  expect(screen.getByRole('main')).toHaveTextContent('Tomate, Caixa (20 kg)6 de João, 08:40, você');
+  fireEvent.click(botao('Anular lançamento'));
+  expect(screen.getByRole('group', { name: 'Motivo' })).toHaveAccessibleDescription('Escolha o motivo.');
+  expect(enviados).toEqual([]);
+  fireEvent.click(screen.getByRole('radio', { name: 'Outro motivo' }));
+  recusar = () => recusa(400, 'CAMPO_OBRIGATORIO', 'Preencha este campo.', 'motivo');
+  fireEvent.click(botao('Anular lançamento'));
+  await waitFor(() => expect(screen.getByLabelText('Escreva o motivo')).toHaveFocus());
+  recusar = null;
+  fireEvent.click(screen.getByRole('radio', { name: 'Fornecedor errado' }));
+  fireEvent.click(botao('Anular lançamento'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/equipe/coleta/lancar/?id=a&data=${hoje}`));
+  expect(enviados.at(-1)).toEqual(['POST /lancamentos/a/anular', { motivo: 'Fornecedor errado' }]);
+  fireEvent.click(screen.getByRole('link', { name: 'Voltar' }));
+  expect(router.push).toHaveBeenCalledWith(`/equipe/coleta/lancar/?id=a&data=${hoje}`);
+});
+
+test('a meia-noite passa com a lista de hoje aberta: Anular e Lançar continuam no dia em que o lançamento foi visto', async () => {
+  dias[hoje].push(linha('g', 'gilo', [lancamento('g1', 4, null, { meu: true })], { tipo: 'escrito', unidadeId: null }));
+  const ir = await abrir();
+  const daAntiga = main().getByRole('link', { name: /^Anular 4/ }).getAttribute('href')!;
+  const daLinha = main().getByRole('link', { name: /^Tomate/ }).getAttribute('href')!;
+  const antes = hoje;
+  [hoje, ontem] = [somarDias(hoje, 1), hoje];
+  // Coleta > Anular, na marcação antiga.
+  ir('anular', daAntiga.slice(daAntiga.indexOf('?')));
+  expect(await screen.findByRole('group', { name: 'Motivo' })).toBeInTheDocument();
+  // Coleta > Lançar > "Já lançados" > Anular.
+  ir('lancar', daLinha.slice(daLinha.indexOf('?')));
+  const lancados = await screen.findByRole('region', { name: new RegExp(`^Já lançados em .+${diaEMes(antes)}$`) });
+  expect(screen.getByText(new RegExp(`^O que você lançar agora entra em hoje, .+${diaEMes(hoje)}\\.$`))).toBeInTheDocument();
+  const anular = within(lancados).getByRole('link', { name: /^Anular 6/ }).getAttribute('href')!;
+  ir('anular', anular.slice(anular.indexOf('?')));
+  fireEvent.click(await screen.findByRole('radio', { name: 'Quantidade errada' }));
+  fireEvent.click(botao('Anular lançamento'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/equipe/coleta/lancar/?id=a&data=${antes}`));
+  expect(enviados).toEqual([['POST /lancamentos/a/anular', { motivo: 'Quantidade errada' }]]);
+});
+
+test('Lançar: o botão fica fora do conteúdo que rola, junto do menu, envia com Enter e leva até o erro geral', async () => {
+  const rolar = vi.fn();
+  Element.prototype.scrollIntoView = rolar;
+  try {
+    await abrirLancar();
+    expect(screen.getByRole('main')).not.toContainElement(botao('Lançar'));
+    digitar(/^Quantidade de/, '6');
+    escolherNaBusca('João');
+    recusar = () => recusa(500, 'ERRO', 'Não deu certo.');
+    const form = screen.getByLabelText<HTMLInputElement>(/^Quantidade de/).form!;
+    expect((botao('Lançar') as HTMLButtonElement).form).toBe(form);
+    fireEvent.submit(form);
+    const alerta = await main().findByRole('alert');
+    expect(alerta).toHaveTextContent('Não deu certo.');
+    await waitFor(() => expect(rolar.mock.contexts).toContain(alerta));
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
+});
+
+test('Anular: o que não existe, o já anulado e o de outra pessoa não abrem o formulário', async () => {
+  dias[hoje][1].lancamentos[0].motivoAnulacao = 'x';
+  for (const [busca, texto] of [['', 'Lançamento não encontrado.'], ['?lancamento=zzz', 'Lançamento não encontrado.'], ['?lancamento=a', 'Este lançamento já foi anulado.'], ['?lancamento=b', 'Só quem lançou ou o dono pode anular.']]) {
+    montar('anular', busca);
+    expect(await screen.findByText(texto)).toBeInTheDocument();
+    expect(caminho(screen.getByRole('link', { name: 'Ver coleta' }))).toBe('/equipe/coleta/');
+    expect(screen.queryByRole('radio')).toBeNull();
+    cleanup();
+  }
 });

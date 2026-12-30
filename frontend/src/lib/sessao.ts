@@ -86,7 +86,7 @@ export function conferirSessao(client: QueryClient, err: unknown): void {
   if (sessaoPerdida(err)) void client.refetchQueries({ queryKey: CHAVE }, { cancelRefetch: false });
 }
 
-// Usar depois de mudar o próprio cadastro, para a tela Conta não mostrar o nome antigo.
+// Usar depois de mudar o próprio cadastro, para a tela Conta não mostrar o nome antigo, e quando a API diz que a conta mudou.
 export function reverSessao(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: CHAVE });
 }

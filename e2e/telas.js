@@ -29,6 +29,8 @@ const PEDIR_PARA = [
   ['Criar pedido', '/equipe/hoje/pedir/'], ['Catálogo', '/equipe/hoje/pedir/catalogo/'], ['Não encontrei o produto', '/equipe/hoje/pedir/escrever/'],
   ['Revisar pedido', '/equipe/hoje/pedir/revisar/'],
 ];
+// A partir de Coleta, pela equipe.
+const DE_COLETA = [['Lançar coleta', '/equipe/coleta/lancar/'], ['Anular lançamento', '/equipe/coleta/anular/']];
 // A partir de Hoje, só pelo funcionário.
 const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 // A partir de Notas e de Nota.
@@ -40,7 +42,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : PEDIR_PARA)];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [...PEDIR_PARA, ...DE_COLETA])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);

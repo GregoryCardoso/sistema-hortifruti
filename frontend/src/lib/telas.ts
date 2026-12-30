@@ -29,6 +29,9 @@ export const PEDIR_PARA = `${HOJE}pedir/`;
 const CATALOGO_DO_CLIENTE = `${PEDIR_PARA}catalogo/`;
 const ESCREVER_PARA = `${PEDIR_PARA}escrever/`;
 const REVISAR_PARA = `${PEDIR_PARA}revisar/`;
+export const COLETA = '/equipe/coleta/';
+const LANCAR_COLETA = `${COLETA}lancar/`;
+const ANULAR_LANCAMENTO = `${COLETA}anular/`;
 export const NOTAS = '/equipe/notas/';
 export const NOTA_ABERTA = `${NOTAS}ver/`;
 const EDITAR_ITEM = `${NOTAS}item/`;
@@ -45,7 +48,7 @@ export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 
 // `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai: ver `telaDeCima`.
-// `voltarCom` é o nome, no endereço, do id que a tela de `dentroDe` precisa receber de volta.
+// `voltarCom` é o nome, no endereço, do id que a tela de `dentroDe` precisa receber de volta. Se houver `data`, ela vai junto.
 export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; voltarCom?: string };
 
 const CLIENTE: Papel[] = ['cliente'];
@@ -78,7 +81,9 @@ export const TELAS: Tela[] = [
   { caminho: CATALOGO_DO_CLIENTE, titulo: 'Catálogo', papeis: EQUIPE, dentroDe: PEDIR_PARA },
   { caminho: ESCREVER_PARA, titulo: 'Não encontrei o produto', papeis: EQUIPE, dentroDe: CATALOGO_DO_CLIENTE, voltarCom: 'cliente' },
   { caminho: REVISAR_PARA, titulo: 'Revisar pedido', papeis: EQUIPE, dentroDe: CATALOGO_DO_CLIENTE, voltarCom: 'cliente' },
-  { caminho: '/equipe/coleta/', titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
+  { caminho: COLETA, titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
+  { caminho: LANCAR_COLETA, titulo: 'Lançar coleta', papeis: EQUIPE, dentroDe: COLETA },
+  { caminho: ANULAR_LANCAMENTO, titulo: 'Anular lançamento', papeis: EQUIPE, dentroDe: LANCAR_COLETA, voltarCom: 'lancamento' },
   { caminho: '/equipe/entregas/', titulo: 'Entregas', papeis: EQUIPE, Icone: Truck },
   { caminho: NOTAS, titulo: 'Notas', papeis: ADMIN, Icone: ReceiptText },
   { caminho: NOTA_ABERTA, titulo: 'Nota', papeis: ADMIN, dentroDe: NOTAS },
@@ -127,6 +132,10 @@ export const telaDeEmitir = (id: string): string => `${EMITIR_NOTA}?id=${encodeU
 export const telaDeEditarItem = (nota: string, id: string): string => `${EDITAR_ITEM}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
 export const telaDeMudarPedido = (nota: string, id: string): string => `${MUDAR_PEDIDO}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;
 export const telaDeCancelarNota = (nota: string): string => `${CANCELAR_NOTA}?nota=${encodeURIComponent(nota)}`;
+// Com um lançamento, já abre no produto dele. É o que "Voltar" de Anular devolve.
+// `dia` é o da lista em que o lançamento foi visto: depois da meia-noite, "hoje" já é outra lista.
+export const telaDeLancar = (visto?: { lancamento: string; dia: string }): string => (visto ? `${LANCAR_COLETA}?id=${encodeURIComponent(visto.lancamento)}&data=${visto.dia}` : LANCAR_COLETA);
+export const telaDeAnular = (lancamento: string, dia: string): string => `${ANULAR_LANCAMENTO}?lancamento=${encodeURIComponent(lancamento)}&data=${dia}`;
 export const telaDoFornecedor = (id: string): string => `${FORNECEDORES}editar/?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 

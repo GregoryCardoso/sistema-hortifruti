@@ -4,7 +4,6 @@ import Campo from '@/components/ui/Campo';
 import Selecao from '@/components/ui/Selecao';
 import { diaDaSemana } from '@/lib/datas';
 import { useMemoria } from '@/lib/memoria';
-import type { Papel } from '@/types/api';
 import styles from './DataDoDia.module.css';
 
 // A data escolhida em uma tela, com o nome dela na memória. Vazia é hoje.
@@ -18,16 +17,36 @@ export function useDataDoDia(nome: string) {
   return [data, setData] as const;
 }
 
-// `dias` vêm do servidor: o relógio do celular pode estar errado.
-type Props = { data: string; dias?: { hoje: string; amanha: string }; onMudar: (data: string) => void };
+// `hoje` e o `outro` dia vêm do servidor: o relógio do celular pode estar errado.
+type Props = { rotulo: string; data: string; hoje?: string; outro: { nome: string; dia?: string }; onMudar: (data: string) => void };
 
-function DataDoAdmin({ data, dias, onMudar }: Props) {
+// Hoje ou o outro dia, os que o funcionário vê (seção 2).
+export default function DataDoDia({ rotulo, data, hoje, outro, onMudar }: Props) {
+  // Sem resposta ainda, os dias ficam sem a data. A escolha guardada só pode ser a do outro.
+  const dia = outro.dia ?? data;
+  return (
+    <Selecao rotulo={rotulo} name="data" value={data === hoje ? '' : data} onChange={(event) => onMudar(event.target.value)}>
+      <option value="">{hoje ? `Hoje, ${diaDaSemana(hoje)}` : 'Hoje'}</option>
+      {dia && <option value={dia}>{outro.dia ? `${outro.nome}, ${diaDaSemana(outro.dia)}` : outro.nome}</option>}
+    </Selecao>
+  );
+}
+
+// Qualquer dia até hoje, para o admin.
+export function DataAteHoje({ rotulo, data, hoje = '', onMudar }: Omit<Props, 'outro'>) {
   const campo = useRef<HTMLInputElement>(null);
-  const hoje = dias?.hoje ?? '';
   return (
     <div className={styles.data}>
       {/* A data de hoje vira vazia: deixada aberta, a tela passa sozinha para o dia seguinte. */}
-      <Campo ref={campo} rotulo="Data da entrega" name="data" type="date" value={data || hoje} onChange={(event) => onMudar(event.target.value === hoje ? '' : event.target.value)} />
+      <Campo
+        ref={campo}
+        rotulo={rotulo}
+        name="data"
+        type="date"
+        max={hoje || undefined}
+        value={data || hoje}
+        onChange={(event) => onMudar(event.target.value === hoje ? '' : event.target.value)}
+      />
       {data !== '' && data !== hoje && (
         <Button
           variant="secundaria"
@@ -42,20 +61,4 @@ function DataDoAdmin({ data, dias, onMudar }: Props) {
       )}
     </div>
   );
-}
-
-function DataDoFuncionario({ data, dias, onMudar }: Props) {
-  // Sem resposta ainda, os dias ficam sem a data. A escolha guardada só pode ser a de amanhã.
-  const amanha = dias?.amanha ?? data;
-  return (
-    <Selecao rotulo="Data da entrega" name="data" value={data === dias?.hoje ? '' : data} onChange={(event) => onMudar(event.target.value)}>
-      <option value="">{dias ? `Hoje, ${diaDaSemana(dias.hoje)}` : 'Hoje'}</option>
-      {amanha && <option value={amanha}>{dias ? `Amanhã, ${diaDaSemana(dias.amanha)}` : 'Amanhã'}</option>}
-    </Selecao>
-  );
-}
-
-// O admin escolhe qualquer data. O funcionário, hoje ou amanhã (seção 2).
-export default function DataDoDia({ papel, ...props }: Props & { papel: Papel }) {
-  return papel === 'admin' ? <DataDoAdmin {...props} /> : <DataDoFuncionario {...props} />;
 }

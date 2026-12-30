@@ -29,16 +29,16 @@ function conferirDia(data) {
 }
 
 // Sem `data`, vale hoje.
-function limparData(data, papel, { hoje, amanha }) {
+function limparData(data, { hoje, amanha }) {
   if (data === undefined) return hoje;
   conferirDia(data);
-  if (papel === 'funcionario' && ![hoje, amanha].includes(data)) throw dataInvalida();
+  if (![hoje, amanha].includes(data)) throw dataInvalida();
   return data;
 }
 
 async function ver({ pool, now }, usuarioId, digitados) {
   const dias = diasDe(now());
-  const data = limparData(digitados.data, 'funcionario', dias);
+  const data = limparData(digitados.data, dias);
   // Sem limite: a tela não pode esconder nota do dia.
   return lerComo(pool, usuarioId, async (db) => {
     const notas = await notaModel.listar(db, { data, antigasPrimeiro: true });
@@ -95,4 +95,4 @@ async function buscarNota({ pool, now }, usuarioId, id) {
   return paraEquipe(nota);
 }
 
-module.exports = { buscarNota, dataInvalida, diasDe, limparData, somarPorProduto, ver, verPedidos };
+module.exports = { buscarNota, conferirDia, somarPorProduto, ver, verPedidos };

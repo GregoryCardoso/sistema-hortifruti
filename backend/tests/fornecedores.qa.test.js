@@ -26,7 +26,9 @@ async function criar(dados) {
 }
 
 // Só aparecem se alguém entregar o que não podia. O do cliente também é só do admin.
-const DO_FORNECEDOR = /SEGREDO-F|10955554444|Sítio Escondido/;
+const DO_FORNECEDOR = /SEGREDO-F|10955554444/;
+// O nome, o funcionário recebe só para lançar a coleta (RN58).
+const NOME = /Sítio Escondido/;
 const DOCUMENTOS = /SEGREDO-[FC]|"documento"/;
 
 beforeAll(async () => {
@@ -52,7 +54,7 @@ test('3: as rotas de fornecedores são só estas cinco, e nenhuma apaga', () => 
   expect(rotasDe(router).map((r) => r.join(' ')).sort()).toEqual(['get /', 'get /:id', 'patch /:id', 'post /', 'put /:id']);
 });
 
-test('3 e 6: nenhuma leitura da API entrega fornecedor ou documento ao funcionário e ao cliente', async () => {
+test('3 e 6: nenhuma leitura da API entrega contato ou documento ao funcionário e ao cliente; o nome, só nas opções da coleta', async () => {
   const leituras = ROTAS.flatMap(([base, router]) => rotasDe(router).filter(([metodo]) => metodo === 'get').map(([, caminho]) => base + caminho));
   expect(leituras.length).toBeGreaterThan(20);
   for (const quem of ['funcionario', 'cliente']) {
@@ -62,7 +64,9 @@ test('3 e 6: nenhuma leitura da API entrega fornecedor ou documento ao funcioná
         const url = rota.replace(/:\w+/g, id).replace(/(.)\/$/, '$1');
         const res = await pessoas[quem].chamar('get', url);
         const corpo = res.text ?? '';
-        expect([quem, url, res.status < 500, DO_FORNECEDOR.test(corpo), DOCUMENTOS.test(corpo)]).toEqual([quem, url, true, false, false]);
+        expect([quem, url, res.status < 500, DO_FORNECEDOR.test(corpo), DOCUMENTOS.test(corpo), NOME.test(corpo)]).toEqual([
+          quem, url, true, false, false, quem === 'funcionario' && rota === '/coleta/opcoes',
+        ]);
         if (res.status === 200) abertas.push(rota);
       }
     }

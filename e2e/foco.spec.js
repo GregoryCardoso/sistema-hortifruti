@@ -136,6 +136,32 @@ test('admin: Pedidos, Itens aguardando, Somar por produto, Notas, Nota, Editar i
   }
 });
 
+test('funcionário: Coleta, Lançar e Anular', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const rui = await contas.convidar('Rui', 'funcionario');
+  await contas.criarPelaApi(servidor.url, rui);
+  for (let i = 10; i < 18; i += 1) await sql('insert into fornecedores (nome) values ($1)', [`Lavoura ${i}`]);
+  for (let i = 10; i < 22; i += 1) {
+    await sql(
+      `insert into coletas (produto_unidade_id, nome, unidade, fornecedor_id, quantidade, lancado_por, lancado_em)
+       select $1, $2, 'Caixa', (select id from fornecedores where nome = 'Lavoura 10'), 3, id, now() from perfis where telefone = $3`,
+      [await vinculo(`Verdura ${i}`, 'Caixa'), `Verdura ${i}`, rui.telefone]
+    );
+  }
+  const [{ id }] = await sql("select id from coletas where nome = 'Verdura 10'");
+  const { page } = await celular(browser, rui);
+  for (const [onde, caminho, pronto, minimo] of [
+    ['Coleta', '/equipe/coleta/', page.getByRole('link', { name: /^Verdura 21/ }), 13],
+    ['Lançar, com os produtos', '/equipe/coleta/lancar/', page.getByRole('button', { name: 'Verdura 21, Caixa' }), 14],
+    ['Lançar', `/equipe/coleta/lancar/?id=${id}`, page.getByRole('button', { name: 'Lavoura 17' }), 13],
+    ['Anular', `/equipe/coleta/anular/?lancamento=${id}`, page.getByRole('group', { name: 'Motivo' }), 2],
+  ]) {
+    await page.goto(servidor.url + caminho);
+    await expect(pronto).toBeVisible();
+    await conferirFoco(page, onde, minimo);
+  }
+});
+
 test('a folga de cima vale só enquanto "Pedido para" está na tela, e a de baixo acompanha a ação e o menu', async ({ browser }) => {
   const caio = await novaPessoa('Caio');
   const { page } = await celular(browser, contas.admin);

@@ -46,7 +46,7 @@ export default function Hoje() {
 
   return (
     <div className={styles.tela}>
-      <DataDoDia papel="funcionario" data={data} dias={consulta.data} onMudar={setData} />
+      <DataDoDia rotulo="Data da entrega" data={data} hoje={consulta.data?.hoje} outro={{ nome: 'Amanhã', dia: consulta.data?.amanha }} onMudar={setData} />
       <Consulta consulta={consulta} textoAtualizando="Procurando...">
         {({ data: doDia, notas, atrasadas }) => (
           <>

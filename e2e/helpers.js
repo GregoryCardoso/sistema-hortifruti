@@ -4,7 +4,6 @@ const os = require('os');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { createApp } = require('../backend/src/app');
-const { diaEmSaoPaulo } = require('../backend/src/lib/datas');
 const { criarFotosLocais } = require('../backend/src/lib/fotosLocais');
 const { estaNoInicio } = require('./telas');
 
@@ -18,15 +17,11 @@ const TEXTOS = {
   semInternet: 'Sem conexão com o sistema. Confira sua internet.',
 };
 
-// Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta, e as leituras com RLS vêm vazias, menos as duas da coleta que em banco de verdade sempre trazem uma linha.
+// Pessoa que já está dentro nos testes que não usam banco. O pool falso a encontra em qualquer consulta, e as leituras com RLS vêm vazias.
 const ANA = { id: '00000000-0000-4000-8000-000000000001', nome: 'Ana de Teste', papel: 'funcionario' };
-const comRls = (texto) => {
-  if (/ as hoje$/.test(texto)) return [{ hoje: diaEmSaoPaulo(Date.now()) }];
-  return / as quantas /.test(texto) ? [{ quantas: 0 }] : [];
-};
 const bancoNoAr = {
   query: async () => ({ rows: [{ ...ANA, cliente_id: null, sessao_id: ANA.id, expira_em: new Date('2999-01-01') }] }),
-  connect: async () => ({ query: async (texto) => ({ rows: comRls(texto) }), on() {}, off() {}, release() {} }),
+  connect: async () => ({ query: async () => ({ rows: [] }), on() {}, off() {}, release() {} }),
 };
 const entrarComoAna = (context, url) => context.addCookies([{ name: 'sessao', value: 'de-teste', url, httpOnly: true, sameSite: 'Lax' }]);
 
@@ -34,12 +29,13 @@ const anaDentro = (page) => estaNoInicio(page, ANA.papel);
 
 // Servidor só deste teste, em porta livre, com uma cópia do build que pode ser alterada.
 // `antes` recebe cada requisição e devolve true quando já respondeu. `pedidos` guarda o endereço e os cabeçalhos de todas.
-async function abrirServidor({ pool = bancoNoAr } = {}) {
+// `now` é o relógio do servidor.
+async function abrirServidor({ pool = bancoNoAr, now } = {}) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'pedidos e2e '));
   fs.cpSync(OUT, pasta, { recursive: true });
   // Pasta de fotos só deste servidor. `fotos` guarda os arquivos em `produtos/`, dentro dela.
   const pastaDeFotos = fs.mkdtempSync(path.join(os.tmpdir(), 'pedidos e2e fotos '));
-  const app = createApp({ pool, staticDir: pasta, fotos: criarFotosLocais(pastaDeFotos) });
+  const app = createApp({ now, pool, staticDir: pasta, fotos: criarFotosLocais(pastaDeFotos) });
   // `responder` atende uma requisição que `antes` segurou.
   const local = { antes: null, responder: app, pasta, pastaDeFotos, pedidos: [] };
 

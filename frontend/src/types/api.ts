@@ -174,29 +174,40 @@ export type PedidosPendentes = { hoje: string; amanha: string; avisos: { aguarda
 // O que está em Pedidos, somado. Em `escrito`, os aceitos "só desta vez" com o mesmo nome e unidade. `aguardando` é quantos itens ficaram fora da soma.
 export type LinhaPorProduto = { tipo: 'produto' | 'escrito'; id: string; nome: string; unidade: string; conteudo: string | null; total: number; clientes: number };
 export type PedidosPorProduto = { hoje: string; amanha: string; aguardando: number; linhas: LinhaPorProduto[] };
-// Um produto em uma unidade ou, em `item`, um aceito "só desta vez", com o cliente. `falta` negativa é sobra.
+// `lancadoPor` só vem para o admin. Sem `fornecedor`, só a marcação de antes da 1.10. Anulado, não conta na soma.
+export type LancamentoDaColeta = {
+  id: string;
+  fornecedor: string | null;
+  quantidade: number;
+  lancadoEm: string;
+  meu: boolean;
+  lancadoPor?: string;
+  motivoAnulacao: string | null;
+};
+// O que foi pego de um produto em uma unidade. Em `escrito`, os de mesmo nome e unidade que não são do catálogo.
 export type LinhaDaColeta = {
-  tipo: 'produto' | 'item';
+  tipo: 'produto' | 'escrito';
   // Em `produto`, é o `produtoUnidadeId`.
   id: string;
   nome: string;
   unidade: string;
   conteudo: string | null;
-  cliente: string | null;
-  observacao: string | null;
-  total: number;
+  // `null` só na marcação antiga de item avulso: não dá para lançar mais dela.
+  unidadeId: string | null;
+  aceitaFracao: boolean;
   coletado: number;
-  falta: number;
+  lancamentos: LancamentoDaColeta[];
 };
-// As datas são do servidor. `aguardando` fica fora da soma, e `atrasadas` só vem com a coleta de hoje.
-export type Coleta = {
-  hoje: string;
-  amanha: string;
-  data: string;
-  linhas: LinhaDaColeta[];
-  aguardando: { id: string; nome: string; unidade: string; quantidade: number; cliente: string; observacao: string | null }[];
-  atrasadas: number;
-};
+// As datas são do servidor.
+export type Coleta = { hoje: string; ontem: string; data: string; linhas: LinhaDaColeta[] };
+export type ProdutoDaColeta = { id: string; nome: string; unidades: Omit<UnidadeDoCatalogo, 'precoCentavos'>[] };
+export type OpcoesDaColeta = { produtos: ProdutoDaColeta[]; unidades: UnidadeParaPedir[]; fornecedores: { id: string; nome: string }[] };
+// O produto do catálogo ou o escrito à mão. `id` é criado no aparelho, para o reenvio não duplicar. `pessoaId` só é comparado com a sessão.
+export type NovoLancamento = { id: string; pessoaId: string; fornecedorId: string; quantidade: number; haSegundos: number } & (
+  | { produtoUnidadeId: string }
+  | { nome: string; unidadeId: string }
+);
+export type LancamentoGravado = LancamentoDaColeta & Pick<LinhaDaColeta, 'nome' | 'unidade' | 'conteudo'>;
 // `versao` volta para a API ao mudar o pedido.
 export type PedidoDaNota = PedidoDoDia & { criadoPor: string; versao: number };
 // `marca` muda com qualquer item, preço ou data: volta para a API ao emitir e ao cancelar.

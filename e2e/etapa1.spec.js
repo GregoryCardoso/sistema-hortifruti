@@ -1,10 +1,10 @@
-// "Pronto quando" da Etapa 1, do primeiro pedido até a coleta marcada, só pelas telas, em 360 px, com os três perfis. O banco só é lido, para conferir a soma à parte.
+// "Pronto quando" da Etapa 1, do primeiro pedido até a coleta lançada, só pelas telas, em 360 px, com os três perfis. O banco só é lido, para conferir a soma à parte.
 const { test, expect } = require('@playwright/test');
 const { voltarParaFrente } = require('./contas');
 const { CATALOGO, REVISAR, PEDIDO, principal, campo, irRevisar, enviar, conferir, abrirLoja, emitirNota } = require('./loja');
-const { estaNaTela, item, PEDIR_PARA } = require('./telas');
+const { estaNaTela, item, PEDIR_PARA, DE_PEDIDOS } = require('./telas');
+const { COLETA, linhas, irLancar, escolherProduto, escreverProduto, lancarTudo } = require('./coletas');
 
-const COLETA = ['Coleta', '/equipe/coleta/'];
 const HOJE = ['Hoje', '/equipe/hoje/'];
 const PEDIDOS = ['Pedidos', '/equipe/pedidos/'];
 const AGUARDANDO = ['Itens aguardando', '/equipe/pedidos/aguardando/'];
@@ -16,6 +16,7 @@ const PRECOS = ['Preços do dia', '/equipe/mais/precos/'];
 const DO_ITEM = ['Preço do item', '/equipe/mais/precos/item/'];
 const ALTERAR = ['Alterar pedido', '/cliente/pedidos/alterar/'];
 const [CRIAR, DO_CLIENTE, , REVISAR_PARA] = PEDIR_PARA;
+const SOMAR = DE_PEDIDOS.find(([nome]) => nome === 'Somar por produto');
 const [CAIXA, KG, MOLHO] = ['Tomate italiano, Caixa', 'Tomate italiano, Kg', 'Rúcula, Molho'];
 
 let loja;
@@ -53,7 +54,6 @@ async function celular(browser, pessoa) {
 }
 const botao = (page, name) => page.getByRole('button', { name, exact: true });
 const cartaoDe = (page, texto) => principal(page).getByRole('link').filter({ hasText: texto });
-const linhas = (page) => page.getByRole('checkbox').evaluateAll((els) => els.map((el) => `${el.checked ? 'x' : '_'} ${el.closest('label').textContent.replace(/\s+/g, ' ').trim()}`));
 async function escrever(page, { nome, unidade, quantidade, observacao }) {
   await page.getByRole('link', { name: 'Não encontrei o produto' }).tap();
   await page.getByLabel('Nome do produto').fill(nome);
@@ -78,13 +78,14 @@ async function somaAParte(dia) {
   }
   return Object.fromEntries(Object.entries(soma).map(([chave, total]) => [chave, Math.round(total * 1000) / 1000]));
 }
+// "Tomate italiano, Caixa (20 kg) 9, de 1 cliente"
 const daTela = async (page) =>
-  Object.fromEntries((await linhas(page)).filter((l) => !l.includes('Nenhum pedido')).map((l) => {
-    const [, nome, quantidade, unidade] = /^[x_] (.+?) ([\d.,]+) (\S+)/.exec(l);
+  Object.fromEntries((await linhas(page)).map((l) => {
+    const [, nome, unidade, quantidade] = /^(.+?), (\S+)(?: \(.+?\))? ([\d.,]+), de \d+ cliente/.exec(l);
     return [`${nome} ${unidade}`, Number(quantidade.replace('.', '').replace(',', '.'))];
   }));
 
-test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confirma; a coleta mostra a soma certa, é marcada, e mostra falta e sobra quando o cliente muda', async ({ browser }) => {
+test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confirma; a soma por produto confere; a equipe lança a coleta por fornecedor, e o cliente mudar o pedido não a altera', async ({ browser }) => {
   test.setTimeout(150_000);
   const ana = await novaPessoa('Ana');
   const amanha = (await sql("select ((now() at time zone 'America/Sao_Paulo')::date + 1)::text as dia"))[0].dia;
@@ -126,16 +127,6 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
   const contagem = () => sql("select (select count(*)::int from notas) as notas, (select count(*)::int from pedidos where status = 'enviado') as pedidos");
   expect(await contagem()).toEqual([{ notas: 1, pedidos: 5 }]);
 
-  // Antes de resolver: os dois escritos à mão ficam fora da soma.
-  await item(dele, 'Coleta').tap();
-  await estaNaTela(dele, 'funcionario', COLETA);
-  await dele.getByLabel('Data da entrega').selectOption(amanha);
-  await expect.poll(() => linhas(dele)).toEqual(['_ Rúcula 12 Molho', '_ Tomate italiano 10 Caixa (20 kg)', '_ Tomate italiano 1,13 Kg']);
-  await expect(principal(dele)).toContainText('2 itens aguardando ficaram fora da soma. Veja no fim da lista.');
-  await expect(dele.getByRole('region', { name: 'Itens aguardando (2)' })).toContainText('gilo, 2 CaixaLoja de AnaObservação: bem verdemaxixe, 1,5 KgLoja de Ana');
-  await conferir(dele, 'coleta antes de resolver');
-  await dele.screenshot({ path: test.info().outputPath('1-aguardando.png'), fullPage: true });
-
   // Admin: aceita um só desta vez e cadastra o outro.
   const admin = await celular(browser, contas.admin);
   await estaNaTela(admin, 'admin', PEDIDOS);
@@ -162,7 +153,7 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
   await admin.getByLabel(/^Preço de 1 /).fill('40');
   await botao(admin, 'Salvar').tap();
   await estaNaTela(admin, 'admin', PRECOS);
-  // Edita um item e confirma.
+  // Edita um item, confere a soma à parte e confirma.
   await item(admin, 'Notas').tap();
   await estaNaTela(admin, 'admin', NOTAS);
   await cartaoDe(admin, 'Loja de Ana').tap();
@@ -174,38 +165,47 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
   await admin.getByLabel('Motivo').fill('Faltou na lavoura');
   await botao(admin, 'Salvar').tap();
   await estaNaTela(admin, 'admin', NOTA);
-  await emitirNota(admin);
-
-  // A soma, igual para os dois, conferida à parte.
-  const SOMA = ['_ gilo 2 Caixa Loja de Ana Observação: bem verde', '_ maxixe 1,5 Kg', '_ Rúcula 12 Molho', '_ Tomate italiano 9 Caixa (20 kg)', '_ Tomate italiano 1,13 Kg'];
-  await voltarParaFrente(dele);
-  await item(admin, 'Coleta').tap();
-  await estaNaTela(admin, 'admin', COLETA);
-  await admin.getByLabel('Data da entrega').fill(amanha);
+  await item(admin, 'Pedidos').tap();
+  await admin.getByRole('link', { name: 'Somar por produto' }).tap();
+  await estaNaTela(admin, 'admin', SOMAR);
   const aParte = await somaAParte(amanha);
   expect(aParte).toEqual({ 'gilo Caixa': 2, 'maxixe Kg': 1.5, 'Rúcula Molho': 12, 'Tomate italiano Caixa': 9, 'Tomate italiano Kg': 1.13 });
-  for (const page of [dele, admin]) {
-    await expect.poll(() => linhas(page)).toEqual(SOMA);
-    expect(await daTela(page)).toEqual(aParte);
-    await expect(principal(page)).toContainText('Coletados: 0 de 5');
-    await expect(principal(page)).not.toContainText('aguardando');
-  }
-  await conferir(admin, 'coleta do admin');
+  await expect(principal(admin).getByRole('listitem')).toHaveCount(5);
+  expect(await daTela(admin)).toEqual(aParte);
+  await conferir(admin, 'soma por produto');
+  await item(admin, 'Notas').tap();
+  await cartaoDe(admin, 'Loja de Ana').tap();
+  await estaNaTela(admin, 'admin', NOTA);
+  await emitirNota(admin);
 
-  // A equipe marca: o funcionário, quatro; o admin, o que falta.
-  for (const nome of [/^gilo/, /^maxixe/, /^Rúcula/, /^Tomate italiano 9 Caixa/]) {
-    const caixa = dele.getByRole('checkbox', { name: nome });
-    await caixa.tap();
-    await expect(caixa).toBeChecked();
-    await expect(caixa).not.toHaveAttribute('aria-busy');
-  }
-  await voltarParaFrente(admin);
-  await expect(principal(admin)).toContainText('Coletados: 4 de 5');
-  await admin.getByRole('checkbox', { name: /^Tomate italiano 1,13 Kg/ }).tap();
-  await expect(principal(admin)).toContainText('Coletados: 5 de 5');
+  // Sem fornecedor não há de quem lançar. O admin cadastra, e a equipe lança.
+  await item(dele, 'Coleta').tap();
+  await estaNaTela(dele, 'funcionario', COLETA);
+  await irLancar(dele).tap();
+  await escolherProduto(dele, 'Tomate italiano, Caixa (20 kg)');
+  await expect(principal(dele)).toContainText('Nenhum fornecedor cadastrado. Peça ao dono para cadastrar.');
+  await item(admin, 'Coleta').tap();
+  await irLancar(admin).tap();
+  await escolherProduto(admin, 'Tomate italiano, Kg');
+  await admin.getByRole('link', { name: 'Cadastrar fornecedor' }).tap();
+  await estaNaTela(admin, 'admin', ['Novo fornecedor', '/equipe/mais/fornecedores/novo/']);
+  await admin.getByLabel('Nome').fill('João da Serra');
+  await botao(admin, 'Salvar').tap();
+  await estaNaTela(admin, 'admin', ['Fornecedores', '/equipe/mais/fornecedores/']);
   await voltarParaFrente(dele);
-  await expect(principal(dele)).toContainText('Coletados: 5 de 5');
-  await dele.screenshot({ path: test.info().outputPath('2-tudo-coletado.png'), fullPage: true });
+  await expect(dele.getByRole('button', { name: 'João da Serra', exact: true })).toBeVisible();
+  await lancarTudo(dele, 'funcionario', { nome: 'Tomate italiano, Caixa (20 kg)', quantidade: '6', fornecedor: 'João da Serra' });
+  await irLancar(dele).tap();
+  await escreverProduto(dele, 'gilo', 'Caixa');
+  await lancarTudo(dele, 'funcionario', { nome: 'gilo, Caixa', quantidade: '2', fornecedor: 'João da Serra' });
+  await item(admin, 'Coleta').tap();
+  await admin.getByRole('link', { name: /^Tomate italiano, Caixa/ }).tap();
+  await lancarTudo(admin, 'admin', { nome: 'Tomate italiano, Caixa (20 kg)', quantidade: '3', fornecedor: 'João da Serra' });
+  const COLETADO = ['gilo, Caixa 2, de João da Serra', 'Tomate italiano, Caixa (20 kg) 9, de João da Serra'];
+  await voltarParaFrente(dele);
+  for (const page of [dele, admin]) await expect.poll(() => linhas(page)).toEqual(COLETADO);
+  await conferir(dele, 'coleta da Etapa 1');
+  await dele.screenshot({ path: test.info().outputPath('2-coletado.png'), fullPage: true });
 
   // Com a nota confirmada, o cliente só vê. Reaberta, ele tira o "só desta vez", cancela um pedido e faz outro.
   const verPedido = async (id) => {
@@ -228,7 +228,11 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
   await botao(dela, 'Tirar gilo, Caixa').tap();
   await botao(dela, 'Salvar').tap();
   await estaNaTela(dela, 'cliente', PEDIDO);
-  await expect(principal(dela).getByRole('listitem').filter({ hasText: 'gilo' })).toContainText(/Removido.*Você pediu 2\..*Motivo: Tirado pelo cliente\./);
+  // O lançamento não prende o item ao pedido: ele sai, e a versão de antes fica guardada.
+  await expect(principal(dela)).toContainText('Tomate italiano');
+  await expect(principal(dela)).not.toContainText('gilo');
+  const [{ conteudo }] = await sql('select conteudo::text from pedido_versoes where pedido_id = $1 order by alterado_em desc limit 1', [pedidos[0]]);
+  expect(conteudo).toContain('gilo');
   await expect(principal(dela)).not.toContainText(/colet/i);
   await conferir(dela, 'pedido com item tirado');
   await dela.screenshot({ path: test.info().outputPath('3-cliente-tirou.png'), fullPage: true });
@@ -239,22 +243,9 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
   await pedir([[MOLHO, '4']]);
   expect(await contagem()).toEqual([{ notas: 1, pedidos: 5 }]);
 
+  // O que foi coletado não muda com o pedido.
   await voltarParaFrente(dele);
-  await expect.poll(() => linhas(dele)).toEqual([
-    'x maxixe 1,5 Kg Coletado', '_ Rúcula 16 Molho Já coletado: 12. Falta: 4.', 'x Tomate italiano 6 Caixa (20 kg) Coletado: 9. Sobra: 3.', 'x Tomate italiano 1,13 Kg Coletado',
-    'x gilo Caixa Coletado: 2. Nenhum pedido precisa mais. Loja de Ana Observação: bem verde',
-  ]);
-  expect(await daTela(dele)).toEqual(await somaAParte(amanha));
-  await expect(principal(dele)).toContainText('Coletados: 3 de 4');
-  await expect(dele.getByRole('region', { name: 'Não precisa mais (1)' })).toBeVisible();
-  await conferir(dele, 'coleta com falta e sobra');
-  await dele.screenshot({ path: test.info().outputPath('4-falta-e-sobra.png'), fullPage: true });
-
-  // Busca o que falta e larga o que sobrou inteiro.
-  const rucula = dele.getByRole('checkbox', { name: /^Rúcula/ });
-  await rucula.tap();
-  await expect(principal(dele)).toContainText('Coletados: 4 de 4');
-  await dele.getByRole('checkbox', { name: /^gilo/ }).tap();
-  await expect(dele.getByRole('region', { name: /^Não precisa mais/ })).toHaveCount(0);
-  expect((await sql('select qtd_coletada::float as qtd from coletas order by 1')).map((k) => k.qtd)).toEqual([0, 1.13, 1.5, 9, 16]);
+  await dele.waitForLoadState('networkidle');
+  expect(await linhas(dele)).toEqual(COLETADO);
+  expect((await sql('select quantidade::float as qtd from coletas order by 1')).map((k) => k.qtd)).toEqual([2, 3, 6]);
 });

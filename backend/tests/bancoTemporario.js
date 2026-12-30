@@ -50,7 +50,19 @@ async function pararRelogioDoRls(pool, instante) {
 }
 
 // Para os testes das migrações anteriores, que voltam o banco à mão. Cada um desfaz também as migrações de depois dele.
-const DESFAZER_V011 = 'drop function fornecedores_da_coleta(); drop table fornecedores;';
+// O lançamento feito depois da v012 não cabe na tabela de antes e sai.
+const DESFAZER_V012 = `
+  delete from coletas where data_entrega is null or unidade_digitada_id is not null;
+  drop index coletas_por_dia, coletas_por_item, coletas_por_fornecedor;
+  alter table coletas drop column unidade_digitada_id, drop column nome, drop column unidade, drop column conteudo, drop column fornecedor_id,
+    drop column recebido_em, drop column anulado_por, drop column anulado_em, drop column motivo_anulacao, alter column data_entrega set not null;
+  alter table coletas rename column quantidade to qtd_coletada;
+  alter table coletas rename column lancado_por to atualizado_por;
+  alter table coletas rename column lancado_em to atualizado_em;
+  alter table coletas add constraint coletas_data_entrega_produto_unidade_id_key unique (data_entrega, produto_unidade_id),
+    add constraint coletas_pedido_item_id_key unique (pedido_item_id),
+    add constraint coletas_check check (num_nonnulls(produto_unidade_id, pedido_item_id) = 1);`;
+const DESFAZER_V011 = `${DESFAZER_V012} drop function fornecedores_da_coleta(); drop table fornecedores;`;
 const DESFAZER_V010 = `${DESFAZER_V011}
   drop index nota_unica_do_dia; alter table notas drop column repetida_no_dia; alter table nota_historico drop column data_antes, drop column data_depois;
   create unique index nota_unica_do_dia on notas (cliente_id, endereco_id, data_entrega) where status in ('aberta', 'confirmada');`;
@@ -66,4 +78,4 @@ async function apagarEsquecidos() {
   });
 }
 
-module.exports = { DESFAZER_V010, DESFAZER_V011, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };
+module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };

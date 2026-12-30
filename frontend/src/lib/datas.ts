@@ -18,6 +18,9 @@ const DO_DIA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'lon
 const DO_INSTANTE = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long' });
 const semFeira = (nome: string) => nome.replace('-feira', '');
 
+// O dia antes ou depois de um dia sem hora.
+export const somarDias = (dia: string, dias: number): string => new Date(Date.parse(`${dia}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+
 // "2026-12-28" vira "28/12".
 export const diaEMes = (dia: string): string => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
@@ -26,6 +29,9 @@ export const diaDaSemana = (dia: string): string => `${semFeira(DO_DIA.format(ne
 
 // "domingo, 27/12, 18:00"
 export const diaDaSemanaEHora = (iso: string): string => `${semFeira(DO_INSTANTE.format(new Date(iso)))}, ${diaEHora(iso)}`;
+
+// "15:00"
+export const hora = (iso: string): string => partes(iso).hora;
 
 // "02/01, 15:00"
 export function diaEHora(iso: string): string {

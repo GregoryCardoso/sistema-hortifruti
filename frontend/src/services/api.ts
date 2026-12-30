@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, Endereco,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovoLancamento, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -323,12 +323,16 @@ export function verColeta(data: string, signal?: AbortSignal): Promise<Coleta> {
   return request<Coleta>(data ? `/coleta?${new URLSearchParams({ data })}` : '/coleta', { signal });
 }
 
-// `linha` é a que estava na tela: se alguém marcou ou desmarcou depois, a API recusa. O dia do item avulso é o da nota dele.
-export function marcarColeta({ tipo, id, coletado: visto }: LinhaDaColeta, data: string, coletado: number): Promise<{ coletado: number }> {
-  const doItem = tipo === 'item';
-  return request<{ coletado: number }>(`/coleta/${doItem ? 'itens' : 'produtos'}/${encodeURIComponent(id)}`, {
-    method: 'PUT', body: { ...(!doItem && { data }), coletado, visto },
-  });
+export function verOpcoesDaColeta(signal?: AbortSignal): Promise<OpcoesDaColeta> {
+  return request<OpcoesDaColeta>('/coleta/opcoes', { signal });
+}
+
+export function lancarColeta(dados: NovoLancamento): Promise<{ lancamento: LancamentoGravado; repetido: boolean }> {
+  return request<{ lancamento: LancamentoGravado; repetido: boolean }>('/coleta/lancamentos', { method: 'POST', body: dados });
+}
+
+export async function anularLancamento(id: string, motivo: string): Promise<LancamentoGravado> {
+  return (await request<{ lancamento: LancamentoGravado }>(`/coleta/lancamentos/${encodeURIComponent(id)}/anular`, { method: 'POST', body: { motivo } })).lancamento;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

@@ -54,12 +54,17 @@ const DADOS = `
     from (select *, row_number() over (order by id) as n from pedido_itens where situacao = 'ok') i join pedidos p on p.id = i.pedido_id
     cross join (select id from perfis where papel = 'admin') a where i.n % 5 = 0;
   update pedido_itens i set qtd_entregue = 1 where exists (select 1 from nota_edicoes x where x.pedido_item_id = i.id);
-  -- metade dos produtos já coletada em todos os dias, e metade dos avulsos
-  insert into coletas (data_entrega, produto_unidade_id, qtd_coletada, atualizado_por)
-    select ${HOJE} - d, v.id, 3, a.id from generate_series(-1, 298) d cross join vinculo v cross join (select id from perfis where papel = 'admin') a where v.n % 2 = 0;
-  insert into coletas (data_entrega, pedido_item_id, qtd_coletada, atualizado_por)
-    select n.data_entrega, i.id, 2, a.id from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id cross join (select id from perfis where papel = 'admin') a
-    where i.situacao = 'ok' and i.produto_unidade_id is null and n.numero % 2 = 0;
+  -- três lançamentos por produto e unidade em cada dia, de três fornecedores, um em cada dez anulado, e vinte produtos escritos à mão
+  insert into fornecedores (nome) select 'Fornecedor ' || g from generate_series(1, 50) g;
+  create temp table quem on commit preserve rows as select id, row_number() over (order by nome) - 1 as n from fornecedores;
+  insert into coletas (produto_unidade_id, unidade_digitada_id, nome, unidade, quantidade, fornecedor_id, lancado_por, lancado_em, anulado_por, anulado_em, motivo_anulacao)
+    select x.id, x.unidade_id, x.nome, x.unidade, 1 + (x.n + d + g) % 7, f.id, p.id, ((${HOJE} - d)::timestamp + g * interval '1 minute') at time zone 'America/Sao_Paulo',
+           case when (x.n + d + g) % 10 = 0 then p.id end, case when (x.n + d + g) % 10 = 0 then now() end, case when (x.n + d + g) % 10 = 0 then 'Quantidade errada' end
+    from generate_series(0, 298) d cross join generate_series(0, 2) g
+    cross join (select id, null::uuid as unidade_id, nome, unidade, n from vinculo union all
+                select null, u.id, 'escrito ' || s, u.nome, 400 + s from generate_series(1, 20) s cross join unidades u where u.nome = 'Caixa') x
+    join quem f on f.n = (x.n * 7 + g + d) % 50
+    join perfis p on p.papel = case when g = 0 then 'admin' else 'funcionario' end::papel;
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 100, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 100, recebido_por from pagamentos;
@@ -101,12 +106,13 @@ async function main() {
     }
     // A soma da lista contra uma conta à parte: quantas linhas vêm depende do sorteio dos itens.
     const dia = async (dias) => (await db.query(`select (${HOJE} + $1::int)::text as dia`, [dias])).rows[0].dia;
-    const [hoje, amanha] = [await dia(0), await dia(1)];
-    const somaDoDia = async (data) =>
-      (await db.query("select sum(i.qtd_entregue)::float as soma from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.data_entrega = $1 and i.situacao = 'ok'", [data])).rows[0].soma;
+    const [ontem, hoje, amanha] = [await dia(-1), await dia(0), await dia(1)];
+    const coletadoNoDia = async (data) =>
+      (await db.query("select sum(quantidade)::float as soma from coletas where (lancado_em at time zone 'America/Sao_Paulo')::date = $1 and anulado_em is null", [data])).rows[0].soma;
     const coleta = (id, papel, data) => async () => {
       const { linhas } = await coletaService.ver(contexto, { id, papel }, { data });
-      return { length: linhas.reduce((soma, linha) => soma + linha.total, 0) };
+      if (linhas.length !== 420 || linhas.some(({ lancamentos }) => lancamentos.length !== 3)) return { length: `${linhas.length} linhas` };
+      return { length: linhas.reduce((soma, linha) => soma + linha.coletado, 0) };
     };
     const { rows: [{ atrasadas }] } = await db.query(`select count(*)::int as atrasadas from notas where status = 'em_rota' and data_entrega < ${HOJE}`);
     const pendentes = (data) => async () => (await painelService.verPedidos(contexto, admin, { data })).clientes.flatMap(({ entregas }) => entregas).flatMap(({ pedidos }) => pedidos);
@@ -135,10 +141,11 @@ async function main() {
       ['somar por produto de amanhã, admin (soma)', admin, somados(amanha), pendente],
       ['painel de hoje, funcionário', funcionario, async () => (await painelService.ver(contexto, funcionario, {})).notas, 100],
       ['uma nota do dia, funcionário', funcionario, async () => [await painelService.buscarNota(contexto, funcionario, notaDeHoje)], 1],
-      ['coleta de hoje, admin (soma)', admin, coleta(admin, 'admin', hoje), await somaDoDia(hoje)],
-      ['coleta de hoje, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', hoje), await somaDoDia(hoje)],
-      ['coleta de amanhã, admin (soma)', admin, coleta(admin, 'admin', amanha), await somaDoDia(amanha)],
-      ['coleta de amanhã, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', amanha), await somaDoDia(amanha)],
+      ['coleta de hoje, admin (soma)', admin, coleta(admin, 'admin', hoje), await coletadoNoDia(hoje)],
+      ['coleta de hoje, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', hoje), await coletadoNoDia(hoje)],
+      ['coleta de ontem, admin (soma)', admin, coleta(admin, 'admin', ontem), await coletadoNoDia(ontem)],
+      ['coleta de ontem, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', ontem), await coletadoNoDia(ontem)],
+      ['opções da coleta, funcionário', funcionario, async () => (await coletaService.opcoes(contexto, { id: funcionario })).produtos, 200],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
     const informativas = [

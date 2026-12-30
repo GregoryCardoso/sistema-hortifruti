@@ -50,11 +50,11 @@ test('apaga o de outra pessoa e o estragado, mantém o da mesma, e "tudo" apaga 
   expect({ ...localStorage }).toEqual({ 'quem-entrou': 'y' });
 });
 
-test('a coleta segue o catálogo: some no toque em sair e quando outra pessoa entra', () => {
+test.each(['coleta', 'fornecedores-do-dia'] as const)('%s segue o catálogo: some no toque em sair e quando outra pessoa entra', (chave) => {
   for (const apagar of [comecarSaida, () => apagarDeOutros('b'), apagarTudo]) {
-    salvar('coleta', 'a', 'x');
+    salvar(chave, 'a', 'x');
     apagarDeOutros('a');
-    expect(ler('coleta', 'a', ehTexto)?.valor).toBe('x');
+    expect(ler(chave, 'a', ehTexto)?.valor).toBe('x');
     apagar();
     expect(localStorage.length).toBe(0);
   }

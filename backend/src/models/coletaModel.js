@@ -1,11 +1,5 @@
 const { mapRow } = require('./modelHelpers');
 
-// O dia do relógio do banco, que é o do RLS. Na mesma transação, é o mesmo instante das políticas.
-async function lerHoje(db) {
-  const { rows } = await db.query("select (now() at time zone 'America/Sao_Paulo')::date as hoje");
-  return rows[0].hoje;
-}
-
 // Os itens com a nota, o cliente e o pedido deles. Quem usa escolhe quais notas.
 const ITENS = `
   select i.id, i.produto_unidade_id, i.unidade_digitada_id, i.nome, i.unidade, i.observacao, i.situacao, i.qtd_entregue, n.cliente_id, c.nome as cliente,
@@ -15,49 +9,11 @@ const ITENS = `
   join pedidos p on p.nota_id = n.id
   join pedido_itens i on i.pedido_id = p.id`;
 
-// A soma do dia por produto e unidade, os avulsos um a um e os aguardando, com o que já foi coletado. Soma e diferença em numeric.
-// Em uma consulta só: um item resolvido no meio não pode sumir dos dois blocos. O já coletado vem mesmo sem ninguém pedir mais.
-async function listar(db, data) {
-  const { rows } = await db.query(
-    `with itens as (
-       ${ITENS}
-       where n.data_entrega = $1
-     ), marcados as (
-       select produto_unidade_id, pedido_item_id, qtd_coletada from coletas where data_entrega = $1
-     ), por_produto as (
-       select id, sum(total) as total, sum(coletado) as coletado
-       from (
-         select produto_unidade_id as id, qtd_entregue as total, 0 as coletado from itens where vale and situacao = 'ok'
-         union all
-         select produto_unidade_id, 0, qtd_coletada from marcados
-       ) parcelas
-       where id is not null
-       group by id
-     ), avulsos as (
-       select i.*, case when i.vale then i.qtd_entregue else 0 end as total, coalesce(m.qtd_coletada, 0) as coletado
-       from itens i left join marcados m on m.pedido_item_id = i.id
-       where i.situacao = 'ok' and i.produto_unidade_id is null
-     )
-     select 'produto' as tipo, x.id, d.nome, u.nome as unidade, v.conteudo, null as cliente, null as observacao, x.total, x.coletado, x.total - x.coletado as falta
-     from por_produto x
-     join produto_unidades v on v.id = x.id
-     join produtos d on d.id = v.produto_id
-     join unidades u on u.id = v.unidade_id
-     where x.total > 0 or x.coletado > 0
-     union all
-     select 'item', id, nome, unidade, null, cliente, observacao, total, coletado, total - coletado from avulsos where total > 0 or coletado > 0
-     union all
-     select 'aguardando', id, nome, unidade, null, cliente, observacao, qtd_entregue, 0, qtd_entregue from itens where vale and situacao = 'aguardando'`,
-    [data]
-  );
-  return rows.map((row) => mapRow(row, { quantidade: ['total', 'coletado', 'falta'] }));
-}
-
 // A mesma conta de `chave_do_nome` (v006), que só as escritas podem executar. `porProduto.test.js` confere que as duas dão igual.
 const CHAVE_DO_NOME = String.raw`trim(lower(regexp_replace(regexp_replace(normalize(nome, NFD), '[\u0300-\u036f]', '', 'g'), '\s+', ' ', 'g')))`;
 
 // A soma do que está em Pedidos: só nota aberta, sem `data` de todos os dias. Os "só desta vez" somam por nome e unidade.
-// A linha `aguardando` traz em `total` quantos itens ficaram de fora. Em uma consulta só, pelo mesmo motivo de `listar`.
+// A linha `aguardando` traz em `total` quantos itens ficaram de fora. Em uma consulta só: um item resolvido no meio não pode sumir dos dois lugares.
 async function somarPendentes(db, data = null) {
   const { rows } = await db.query(
     `with itens as (
@@ -86,15 +42,53 @@ async function somarPendentes(db, data = null) {
   return rows.map((row) => mapRow(row, { quantidade: ['total'] }));
 }
 
-async function contarAtrasadas(db, { antesDe, status }) {
-  const { rows } = await db.query('select count(*)::int as quantas from notas where data_entrega < $1 and status = any($2::status_nota[])', [antesDe, status]);
-  return rows[0].quantas;
+// O que foi lançado no dia, em São Paulo, por produto e unidade. O escrito à mão soma por nome e unidade. Soma em numeric.
+// O nome é o do lançamento, e o da linha é o do último. A marcação antiga zerada não aparece.
+// Quem lançou só vai com `comAutores`, para o admin.
+async function listar(db, { data, usuarioId, comAutores }) {
+  const { rows } = await db.query(
+    `with do_dia as (
+       select *, case when produto_unidade_id is null then ${CHAVE_DO_NOME} end as chave, case when pedido_item_id is not null then unidade end as unidade_antiga
+       from coletas
+       where lancado_em >= $1::date::timestamp at time zone 'America/Sao_Paulo' and lancado_em < ($1::date + 1)::timestamp at time zone 'America/Sao_Paulo'
+         and quantidade > 0
+     ), por_linha as (
+       select k.produto_unidade_id, k.unidade_digitada_id, (array_agg(k.id order by k.lancado_em, k.id))[1] as primeiro,
+              (array_agg(k.nome order by k.lancado_em desc, k.id))[1] as nome, (array_agg(k.unidade order by k.lancado_em desc, k.id))[1] as unidade,
+              (array_agg(k.conteudo order by k.lancado_em desc, k.id))[1] as conteudo,
+              coalesce(sum(k.quantidade) filter (where k.anulado_em is null), 0) as coletado,
+              json_agg(json_build_object(
+                'id', k.id, 'fornecedor', f.nome, 'quantidade', k.quantidade::text, 'lancadoEm', k.lancado_em, 'meu', k.lancado_por = $2,
+                'motivoAnulacao', k.motivo_anulacao${comAutores ? ", 'lancadoPor', autor.nome" : ''}
+              ) order by k.lancado_em, k.id) as lancamentos
+       from do_dia k
+       left join fornecedores_da_coleta() f on f.id = k.fornecedor_id
+       ${comAutores ? 'join perfis autor on autor.id = k.lancado_por' : ''}
+       group by k.produto_unidade_id, k.unidade_digitada_id, k.chave, k.unidade_antiga
+     )
+     select case when x.produto_unidade_id is null then 'escrito' else 'produto' end as tipo, coalesce(x.produto_unidade_id, x.primeiro) as id,
+            x.nome, x.unidade, x.conteudo, u.id as unidade_id, coalesce(u.aceita_fracao, false) as aceita_fracao, x.coletado, x.lancamentos
+     from por_linha x
+     left join produto_unidades v on v.id = x.produto_unidade_id
+     left join unidades u on u.id = coalesce(v.unidade_id, x.unidade_digitada_id)`,
+    [data, usuarioId]
+  );
+  return rows.map((row) => {
+    const linha = mapRow(row, { quantidade: ['coletado'] });
+    return { ...linha, lancamentos: linha.lancamentos.map((l) => ({ ...l, quantidade: Number(l.quantidade), lancadoEm: new Date(l.lancadoEm) })) };
+  });
+}
+
+// O que a equipe pode saber dos fornecedores: a tabela é só do admin. Só funciona em leitura com usuário.
+async function listarFornecedores(db) {
+  const { rows } = await db.query('select id, nome from fornecedores_da_coleta() where ativo');
+  return rows.map((row) => mapRow(row));
 }
 
 // Também o que está em falta, desativado ou retirado do produto.
 async function buscarProduto(db, produtoUnidadeId) {
   const { rows } = await db.query(
-    `select d.nome, u.nome as unidade, u.aceita_fracao
+    `select d.nome, u.nome as unidade, v.conteudo, u.aceita_fracao
      from produto_unidades v join produtos d on d.id = v.produto_id join unidades u on u.id = v.unidade_id
      where v.id = $1`,
     [produtoUnidadeId]
@@ -102,49 +96,39 @@ async function buscarProduto(db, produtoUnidadeId) {
   return mapRow(rows[0]);
 }
 
-// Só o aceito "só desta vez", com o dia da nota dele. Vale também com o pedido cancelado.
-async function buscarAvulso(db, itemId) {
+// Um lançamento, para as escritas. A marcação antiga zerada é como se não existisse.
+async function buscar(db, id) {
   const { rows } = await db.query(
-    `select i.nome, i.unidade, u.aceita_fracao, n.data_entrega
-     from pedido_itens i
-     join unidades u on u.id = i.unidade_digitada_id
-     join pedidos p on p.id = i.pedido_id
-     join notas n on n.id = p.nota_id
-     where i.id = $1 and i.situacao = 'ok' and i.produto_unidade_id is null`,
-    [itemId]
+    `select k.id, k.nome, k.unidade, k.conteudo, f.nome as fornecedor, k.quantidade, k.lancado_em, k.lancado_por as autor_id, autor.nome as autor, k.motivo_anulacao
+     from coletas k
+     join perfis autor on autor.id = k.lancado_por
+     left join fornecedores f on f.id = k.fornecedor_id
+     where k.id = $1 and k.quantidade > 0`,
+    [id]
   );
-  return mapRow(rows[0]);
+  return mapRow(rows[0], { quantidade: ['quantidade'] });
 }
 
-// Os itens do pedido que já foram marcados, mesmo se desmarcados depois: `coletas` aponta para eles, e o banco não os deixa sair.
+// Diz se gravou. Com o mesmo `id` ao mesmo tempo, só o primeiro grava, e os outros esperam por ele.
+async function lancar(db, { id, produtoUnidadeId = null, unidadeDigitadaId = null, nome, unidade, conteudo = null, fornecedorId, quantidade, usuarioId, lancadoEm, agora }) {
+  const { rowCount } = await db.query(
+    `insert into coletas (id, produto_unidade_id, unidade_digitada_id, nome, unidade, conteudo, fornecedor_id, quantidade, lancado_por, lancado_em, recebido_em)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     on conflict (id) do nothing`,
+    [id, produtoUnidadeId, unidadeDigitadaId, nome, unidade, conteudo, fornecedorId, quantidade, usuarioId, lancadoEm, agora]
+  );
+  return rowCount > 0;
+}
+
+// Só a primeira anulação vale. A segunda espera por ela e não muda nada.
+async function anular(db, { id, motivo, usuarioId, agora }) {
+  await db.query('update coletas set anulado_por = $2, anulado_em = $3, motivo_anulacao = $4 where id = $1 and anulado_em is null', [id, usuarioId, agora, motivo]);
+}
+
+// Os itens do pedido marcados antes da v012, mesmo se desmarcados ou anulados depois: `coletas` aponta para eles, e o banco não os deixa sair.
 async function listarMarcados(db, pedidoId) {
   const { rows } = await db.query('select k.pedido_item_id as id from coletas k join pedido_itens i on i.id = k.pedido_item_id where i.pedido_id = $1', [pedidoId]);
   return rows.map(({ id }) => id);
 }
 
-// Grava se no banco estiver o `visto` ou já o valor novo. Sem linha, está zero. Diz se gravou.
-async function marcar(db, { data, produtoUnidadeId = null, itemId = null, coletado, visto, usuarioId, agora }) {
-  const { rowCount } = await db.query(
-    `insert into coletas as k (data_entrega, produto_unidade_id, pedido_item_id, qtd_coletada, atualizado_por, atualizado_em)
-     select $1::date, $2::uuid, $3::uuid, $4::numeric, $6::uuid, $7::timestamptz
-     where 0 in ($4::numeric, $5::numeric)
-        or exists (select 1 from coletas where (data_entrega = $1 and produto_unidade_id = $2) or pedido_item_id = $3)
-     on conflict ${itemId ? '(pedido_item_id)' : '(data_entrega, produto_unidade_id)'}
-     do update set qtd_coletada = excluded.qtd_coletada, atualizado_por = excluded.atualizado_por, atualizado_em = excluded.atualizado_em
-     where k.qtd_coletada in ($5, excluded.qtd_coletada)`,
-    [data, produtoUnidadeId, itemId, coletado, visto, usuarioId, agora]
-  );
-  return rowCount > 0;
-}
-
-// O item "só desta vez" já marcado acompanha a nota que mudou de dia. A marca de produto é a soma do dia, de várias notas, e fica onde está.
-async function mudarData(db, { notaId, data }) {
-  await db.query(
-    `update coletas k set data_entrega = $2
-     from pedido_itens i join pedidos p on p.id = i.pedido_id
-     where k.pedido_item_id = i.id and p.nota_id = $1`,
-    [notaId, data]
-  );
-}
-
-module.exports = { buscarAvulso, buscarProduto, contarAtrasadas, lerHoje, listar, listarMarcados, marcar, mudarData, somarPendentes };
+module.exports = { anular, buscar, buscarProduto, lancar, listar, listarFornecedores, listarMarcados, somarPendentes };

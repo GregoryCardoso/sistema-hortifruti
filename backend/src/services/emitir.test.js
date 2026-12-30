@@ -246,15 +246,15 @@ describe('mudar a data', () => {
     expect((await pessoas.funcionario.chamar('get', `/painel/notas/${nota}`)).status).toBe(404);
   });
 
-  test('o "só desta vez" já coletado acompanha a nota', async () => {
+  test('a coleta não muda com a data da nota, nem a marcação antiga do "só desta vez"', async () => {
     const { id, nota } = await pedir(D28, { itens: [], itensDigitados: [{ nome: 'gilo', unidadeId: unidades.Caixa, quantidade: 2 }] });
     const [{ id: itemId }] = (await verPedido(id)).itens;
     await pessoas.admin.chamar('post', `/itens-aguardando/${itemId}/aceitar`, { versao: 1 });
     await pessoas.admin.chamar('post', `/precos/itens/${itemId}`, { valorCentavos: 100 });
-    const [gravada] = await sql('insert into coletas (data_entrega, pedido_item_id, qtd_coletada, atualizado_por) values ($1, $2, 2, $3) returning id', [D28, itemId, ids.admin]);
+    await sql("insert into coletas (data_entrega, pedido_item_id, nome, unidade, quantidade, lancado_por) values ($1, $2, 'gilo', 'Caixa', 2, $3)", [D28, itemId, ids.admin]);
+    const antes = await sql('select * from coletas');
     expect(codigo(await emitir(nota, D30))).toBe('ok');
-    expect(await sql('select id, data_entrega from coletas')).toEqual([{ id: gravada.id, data_entrega: D30 }]);
-    expect((await pessoas.admin.chamar('get', `/coleta?data=${D30}`)).body.data.linhas).toMatchObject([{ id: itemId, total: 2, coletado: 2 }]);
+    expect(await sql('select * from coletas')).toEqual(antes);
   });
 
   test('só o admin emite e vê as outras; cliente e endereço desativados não impedem', async () => {

@@ -7,7 +7,6 @@ const { reais } = require('../lib/dinheiro');
 const { juntarNomes, porNomeEUnidade } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
-const coletaModel = require('../models/coletaModel');
 const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
@@ -280,7 +279,6 @@ async function confirmar(contexto, usuarioId, id, { marca, dataEntrega, outrasVi
         const repetidaNoDia = await conferirOutras(db, { nota, lugar, dataEntrega, vistas });
         Object.assign(emissao, { dataEntrega, repetidaNoDia });
         Object.assign(registro, { dataAntes: nota.dataEntrega, dataDepois: dataEntrega });
-        await coletaModel.mudarData(db, { notaId: nota.id, data: dataEntrega });
       }
       await notaModel.confirmar(db, emissao);
       await notaModel.registrarStatus(db, registro);

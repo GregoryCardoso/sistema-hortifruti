@@ -21,12 +21,13 @@ async function lerProdutos(db, { clienteId, agora }) {
 const listar = ({ pool, now }, { id, clienteId }) => lerComo(pool, id, (db) => lerProdutos(db, { clienteId, agora: now() }));
 
 // Para o item escrito à mão (RN21): as ativas.
-async function listarUnidades({ pool }, usuarioId) {
-  const unidades = await lerComo(pool, usuarioId, (db) => unidadeModel.listar(db));
-  return unidades
+async function lerUnidades(db) {
+  return (await unidadeModel.listar(db))
     .filter((unidade) => unidade.ativo)
     .map(({ id, nome, aceitaFracao }) => ({ id, nome, aceitaFracao }))
     .sort(porNome);
 }
 
-module.exports = { lerProdutos, listar, listarUnidades };
+const listarUnidades = ({ pool }, usuarioId) => lerComo(pool, usuarioId, lerUnidades);
+
+module.exports = { lerProdutos, lerUnidades, listar, listarUnidades };

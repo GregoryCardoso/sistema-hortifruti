@@ -3,12 +3,19 @@ const controller = require('../controllers/coletaController');
 const { exigirPapel } = require('../middlewares/sessao');
 const { validarConsulta, validarCorpo } = require('../middlewares/validarCorpo');
 
-const MARCACAO = { tipos: { coletado: 'quantidadeOuZero', visto: 'quantidadeOuZero' } };
-
 const router = Router();
 
 router.get('/', exigirPapel('admin', 'funcionario'), validarConsulta(['data']), controller.ver);
-router.put('/produtos/:id', exigirPapel('admin', 'funcionario'), validarCorpo(['data', 'coletado', 'visto'], MARCACAO), controller.marcarProduto);
-router.put('/itens/:id', exigirPapel('admin', 'funcionario'), validarCorpo(['coletado', 'visto'], MARCACAO), controller.marcarItem);
+router.get('/opcoes', exigirPapel('admin', 'funcionario'), controller.opcoes);
+router.post(
+  '/lancamentos',
+  exigirPapel('admin', 'funcionario'),
+  validarCorpo(['id', 'pessoaId', 'fornecedorId', 'quantidade', 'haSegundos'], {
+    opcionais: ['produtoUnidadeId', 'nome', 'unidadeId'],
+    tipos: { quantidade: 'quantidade', haSegundos: 'inteiro' },
+  }),
+  controller.lancar
+);
+router.post('/lancamentos/:id/anular', exigirPapel('admin', 'funcionario'), validarCorpo(['motivo']), controller.anular);
 
 module.exports = router;

@@ -11,10 +11,10 @@ const [, , EMITIR] = DE_PEDIDOS;
 const LONGO = 'Superextraordinariamentecomprido';
 
 // Banco e servidor de um arquivo de teste. Cada teste cria o próprio cliente, com `novaPessoa`.
-async function abrirLoja() {
+async function abrirLoja({ now } = {}) {
   const contas = await abrirContas();
   const { pool } = contas.banco;
-  const servidor = await abrirServidor({ pool });
+  const servidor = await abrirServidor({ pool, now });
   const sql = async (texto, valores) => (await pool.query(texto, valores)).rows;
   const adminId = (await sql("select id from perfis where papel = 'admin'"))[0].id;
 
