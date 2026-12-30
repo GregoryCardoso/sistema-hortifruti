@@ -2,11 +2,13 @@
 // `rascunho` é o pedido do próprio cliente. A equipe tem um por cliente que escolheu.
 // Coisa nova entra aqui e em `chaves`, para também ser apagada ao sair e quando outra pessoa entra.
 export type ChaveDoRascunho = 'rascunho' | `rascunho:${string}`;
-type Chave = 'catalogo' | 'coleta' | 'fornecedores-do-dia' | ChaveDoRascunho;
+type Chave = 'catalogo' | 'coleta' | 'opcoes-da-coleta' | 'fornecedores-do-dia' | ChaveDoRascunho;
 type Guardado<T> = { valor: T; em: number };
 
 // As listas vistas por último, que têm original no servidor: o catálogo, do cliente, e a coleta, da equipe. E os fornecedores que ela usou no dia, só um atalho.
 const COPIAS: Chave[] = ['catalogo', 'coleta', 'fornecedores-do-dia'];
+// Também tem original no servidor, mas sem ela não se lança sem internet, que é quando a saída falha.
+const OPCOES: Chave = 'opcoes-da-coleta';
 
 // A mesma validade da sessão.
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -26,7 +28,9 @@ export const noPrazo = (em: unknown): em is number => typeof em === 'number' && 
 export const ehChaveDoRascunho = (chave: unknown): chave is ChaveDoRascunho => typeof chave === 'string' && (chave === 'rascunho' || chave.startsWith('rascunho:'));
 // Os que estão no aparelho agora, de quem forem. Outra aba pode ter criado mais algum.
 export const rascunhos = (): ChaveDoRascunho[] => tentar(() => Object.keys(localStorage).filter(ehChaveDoRascunho)) ?? [];
-const chaves = (): Chave[] => [...COPIAS, ...rascunhos()];
+// Só saem do aparelho quando se sabe que a saída valeu.
+const esperamASaida = (): Chave[] => [OPCOES, ...rascunhos()];
+const chaves = (): Chave[] => [...COPIAS, ...esperamASaida()];
 
 const abrir = (chave: Chave) => JSON.parse(localStorage.getItem(chave) ?? 'null') ?? {};
 
@@ -60,10 +64,10 @@ export function apagarDeOutros(usuarioId: string): void {
   for (const chave of chaves()) if (tentar(() => abrir(chave).usuarioId) !== usuarioId) apagar(chave);
 }
 
-// No toque em "Sair", antes de saber se deu certo. As listas têm original no servidor e já saem. Os rascunhos só existem aqui: ficam marcados.
+// No toque em "Sair", antes de saber se deu certo. As listas já saem. Os rascunhos, que só existem aqui, e as opções da coleta ficam marcados.
 export function comecarSaida(): void {
   COPIAS.forEach(apagar);
-  for (const chave of rascunhos()) {
+  for (const chave of esperamASaida()) {
     tentar(() => {
       const guardado = abrir(chave);
       if (guardado.usuarioId) localStorage.setItem(chave, JSON.stringify({ ...guardado, saindo: true }));
@@ -73,7 +77,7 @@ export function comecarSaida(): void {
 
 // A pessoa continua dentro: a saída não valeu.
 export function desistirDaSaida(): void {
-  for (const chave of rascunhos()) {
+  for (const chave of esperamASaida()) {
     tentar(() => {
       const { saindo, ...guardado } = abrir(chave);
       if (saindo) localStorage.setItem(chave, JSON.stringify(guardado));
@@ -83,7 +87,7 @@ export function desistirDaSaida(): void {
 
 // Não há sessão: se a pessoa tinha tocado em "Sair", a saída valeu.
 export function terminarSaida(): void {
-  for (const chave of rascunhos()) if (tentar(() => abrir(chave).saindo) === true) apagar(chave);
+  for (const chave of esperamASaida()) if (tentar(() => abrir(chave).saindo) === true) apagar(chave);
 }
 
 export function apagarTudo(): void {

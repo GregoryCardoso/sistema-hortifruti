@@ -1,0 +1,197 @@
+'use client';
+
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import AcaoDaTela from '@/components/AcaoDaTela';
+import AvisoReservado from '@/components/AvisoReservado';
+import Confirmacao from '@/components/Confirmacao';
+import Button from '@/components/ui/Button';
+import { diaEHora } from '@/lib/datas';
+import { desfazer, tentarDeNovo, tirar, useAndamentoDaFila, useFila, type Envio } from '@/lib/fila';
+import { useQuemEntrou, useSessao } from '@/lib/sessao';
+import { useMandarFila } from '@/lib/tiposDeEnvio';
+import { ApiRequestError, semResposta, sessaoPerdida } from '@/services/api';
+import styles from './Envios.module.css';
+
+const AGUARDANDO = 'Aguardando envio';
+const RECUSADOS = 'Não foram aceitos';
+const secaoDe = ({ situacao }: Envio) => (situacao === 'recusado' ? RECUSADOS : AGUARDANDO);
+const NAO_ENTROU = 'Você desfez este lançamento, e ele não foi gravado. Pode tirar da lista.';
+const SEM_CONEXAO = 'Sem conexão. Está tudo guardado neste aparelho.';
+const FORA_DO_AR = 'O sistema está fora do ar. Está tudo guardado neste aparelho.';
+const NAO_DEU = 'Algo deu errado. Tente de novo.';
+
+function explicacaoDeTirar({ gravado, desfeito }: Envio): string {
+  if (gravado) return 'Ele está gravado e ainda conta. Só sai desta lista.';
+  return desfeito ? NAO_ENTROU : 'O sistema não aceitou este lançamento. Se ainda vale, lance de novo.';
+}
+
+// Sem sessão ou com a conta trocada, a moldura já está encaminhando.
+function avisoDe(falha: Error | null): string | null {
+  if (!falha || sessaoPerdida(falha) || (falha instanceof ApiRequestError && falha.code === 'OUTRA_PESSOA')) return null;
+  return semResposta(falha) ? SEM_CONEXAO : FORA_DO_AR;
+}
+
+type PropsDoCartao = { envio: Envio; pessoaId: string; enviando: boolean; aoAbrir: (envio: Envio | null) => void; mandar: () => Promise<void> };
+
+function CartaoDoEnvio({ envio, pessoaId, enviando, aoAbrir, mandar }: PropsDoCartao) {
+  const { id, texto, em, desfeito, situacao, erro, gravado } = envio;
+  const naoEntrou = desfeito && !gravado;
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const [mudando, setMudando] = useState(false);
+  const [falha, setFalha] = useState<string>();
+
+  // `acao` devolve o aviso, quando não deu.
+  async function confirmar(acao: () => Promise<string | void>) {
+    if (mudando) return;
+    setMudando(true);
+    const aviso = await acao().catch(() => NAO_DEU);
+    setMudando(false);
+    setFalha(aviso ?? undefined);
+    if (aviso) return;
+    dialogo.current?.close();
+    // A pergunta pode já ter saído da página junto com o botão.
+    aoAbrir(null);
+  }
+  const aoDesfazer = () =>
+    confirmar(async () => {
+      if (!(await desfazer(id, pessoaId))) return 'Este lançamento já chegou. Para tirar, anule em Coleta.';
+      void mandar();
+    });
+
+  const pergunta = {
+    dialogo, enviando: mudando, erro: falha,
+    onAbrir: () => {
+      setFalha(undefined);
+      aoAbrir(envio);
+    },
+    onFechar: () => aoAbrir(null),
+  };
+  return (
+    <li className={styles.cartao}>
+      <p className={styles.texto}>{texto}</p>
+      <p className={styles.hora}>{diaEHora(new Date(em).toISOString())}</p>
+      {situacao === 'recusado' && <p className={styles.erro}>{naoEntrou ? NAO_ENTROU : erro}</p>}
+      {desfeito && situacao !== 'recusado' && <p className={styles.situacao}>Desfeito. Vai entrar como anulado.</p>}
+      {enviando && <p className={styles.situacao}>Enviando</p>}
+      {situacao === 'recusado' && (
+        <Confirmacao
+          {...pergunta}
+          gatilho="Tirar da lista"
+          nomeDoGatilho={`Tirar da lista: ${texto}`}
+          pergunta="Tirar da lista?"
+          explicacao={explicacaoDeTirar(envio)}
+          acao="Tirar da lista"
+          onConfirmar={() => void confirmar(() => tirar(id, pessoaId))}
+        />
+      )}
+      {situacao !== 'recusado' && !desfeito && (
+        <Confirmacao
+          {...pergunta}
+          gatilho="Desfazer"
+          nomeDoGatilho={`Desfazer: ${texto}`}
+          pergunta="Desfazer este lançamento?"
+          explicacao={`${texto}. Ele vai entrar como anulado e não conta.`}
+          acao="Desfazer"
+          onConfirmar={() => void aoDesfazer()}
+        />
+      )}
+    </li>
+  );
+}
+
+// O que foi tocado some quando é enviado, desfeito ou tirado, e o foco ficaria perdido no começo da página.
+// Vai para o título da seção `preferida` ou, sem ela, para o que houver.
+function useFocoNoQueFicou(tela: RefObject<HTMLElement | null>, preferida: string) {
+  const tocou = useRef(false);
+  useEffect(() => {
+    const { activeElement } = document;
+    if (!tocou.current || (activeElement && activeElement !== document.body)) return;
+    const titulo = tela.current?.querySelector<HTMLElement>(`[data-foco="${preferida}"]`) ?? tela.current?.querySelector<HTMLElement>('[data-foco]');
+    titulo?.focus();
+  });
+  return () => {
+    tocou.current = true;
+  };
+}
+
+function EnviosDe({ pessoaId }: { pessoaId: string }) {
+  const lida = useFila(pessoaId);
+  const { enviando, falha: doEnvio } = useAndamentoDaFila();
+  const { falha: daSessao } = useQuemEntrou();
+  const { data: confirmada, refetch } = useSessao();
+  const mandar = useMandarFila();
+  const [tentando, setTentando] = useState(false);
+  // O da pergunta aberta continua na tela, mesmo se chegar no meio: é nela que a pessoa fica sabendo.
+  const [aberto, setAberto] = useState<Envio | null>(null);
+  const [ultimo, setUltimo] = useState<string>(AGUARDANDO);
+  const tela = useRef<HTMLDivElement>(null);
+  const marcarToque = useFocoNoQueFicou(tela, ultimo);
+  const id = useId();
+
+  function aoAbrir(envio: Envio | null) {
+    marcarToque();
+    setAberto(envio);
+    if (envio) setUltimo(secaoDe(envio));
+  }
+
+  async function aoTentar() {
+    if (tentando) return;
+    marcarToque();
+    setTentando(true);
+    // Se o aparelho não deixar mudar, ainda dá para enviar os que esperam.
+    await tentarDeNovo(pessoaId).catch(() => {});
+    // Ainda não confirmada: a resposta da sessão já envia (EnviarFila).
+    if (confirmada) await mandar();
+    else await refetch({ cancelRefetch: false });
+    setTentando(false);
+  }
+
+  // Ainda não foi lida, ou o aparelho não deixou ler. Dizer "Tudo enviado." seria afirmar o que não se sabe.
+  if (!lida) return null;
+  // Mudou por outro caminho e a pergunta saiu da página: o guardado não vale mais.
+  const agora = aberto && lida.find((envio) => envio.id === aberto.id);
+  if (agora && agora.situacao !== 'enviado' && (agora.situacao !== aberto.situacao || agora.desfeito !== aberto.desfeito)) setAberto(null);
+  const mostrados = lida.filter(({ situacao }) => situacao !== 'enviado');
+  if (aberto && !mostrados.some((envio) => envio.id === aberto.id)) {
+    mostrados.push(aberto);
+    mostrados.sort((a, b) => a.ordem! - b.ordem!);
+  }
+  const secoes = [RECUSADOS, AGUARDANDO].map((nome) => ({ nome, envios: mostrados.filter((envio) => secaoDe(envio) === nome) })).filter(({ envios }) => envios.length > 0);
+  const falha = daSessao ?? doEnvio;
+
+  return (
+    <div ref={tela} className={styles.tela}>
+      {secoes.length > 0 && <AvisoReservado className={styles.situacao} normal="Está tudo guardado neste aparelho." textos={[SEM_CONEXAO, FORA_DO_AR]} aviso={avisoDe(falha)} />}
+      {secoes.length === 0 && (
+        <p data-foco="vazia" tabIndex={-1} className={styles.vazia}>
+          Tudo enviado.
+        </p>
+      )}
+      {secoes.map(({ nome, envios }, i) => (
+        <section key={nome} aria-labelledby={`${id}-${i}`} className={styles.secao}>
+          <h2 data-foco={nome} id={`${id}-${i}`} tabIndex={-1} className={styles.titulo}>
+            {`${nome} (${envios.length})`}
+          </h2>
+          <ul className={styles.lista}>
+            {envios.map((envio) => (
+              <CartaoDoEnvio key={envio.id} envio={envio} pessoaId={pessoaId} enviando={enviando === envio.id} aoAbrir={aoAbrir} mandar={mandar} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {secoes.length > 0 && (
+        <AcaoDaTela>
+          <Button loading={tentando} onClick={() => void aoTentar()}>
+            Tentar de novo
+          </Button>
+        </AcaoDaTela>
+      )}
+    </div>
+  );
+}
+
+// O que ainda não saiu deste aparelho, só de quem entrou.
+export default function Envios() {
+  const { usuario } = useQuemEntrou();
+  return usuario ? <EnviosDe key={usuario.id} pessoaId={usuario.id} /> : null;
+}

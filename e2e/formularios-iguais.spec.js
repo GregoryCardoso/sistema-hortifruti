@@ -3,7 +3,7 @@ const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { campo, conferir } = require('./loja');
 const { estaNaTela, titulo } = require('./telas');
-const { COLETA, LANCAR, CAIXA, abrirColetas } = require('./coletas');
+const { COLETA, LANCAR, CAIXA, abrirColetas, esperarFila } = require('./coletas');
 
 let tudo;
 let contas, servidor, sql, rui, celular, vinculo, novaPessoa, gravadas;
@@ -140,5 +140,6 @@ test('só com o teclado: escolher o produto, dizer quanto, escolher de quem e la
   await irAte(page.getByRole('button', { name: 'Lançar', exact: true }));
   await page.keyboard.press('Enter');
   await estaNaTela(page, 'funcionario', COLETA);
+  await esperarFila(page);
   expect((await gravadas()).map(({ de, qtd }) => [de, qtd])).toEqual([['João', 6]]);
 });

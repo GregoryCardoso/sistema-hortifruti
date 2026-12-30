@@ -60,6 +60,27 @@ test.each(['coleta', 'fornecedores-do-dia'] as const)('%s segue o catálogo: som
   }
 });
 
+test('as opções da coleta esperam a saída, como o rascunho: ficam se ela não valeu, e nunca aparecem para outra pessoa', () => {
+  const lerOpcoes = (id: string) => ler('opcoes-da-coleta', id, ehTexto)?.valor;
+  const tocar = () => {
+    salvar('opcoes-da-coleta', 'a', 'x');
+    comecarSaida();
+  };
+  // O app fechou no meio da saída: ainda servem para a mesma pessoa, e só para ela.
+  tocar();
+  expect(JSON.parse(localStorage.getItem('opcoes-da-coleta')!)).toEqual({ usuarioId: 'a', em: expect.any(Number), saindo: true, valor: 'x' });
+  expect([lerOpcoes('a'), lerOpcoes('b')]).toEqual(['x', undefined]);
+  // Não valeu: a marca sai, e a sessão que acaba depois, sozinha, não as apaga.
+  desistirDaSaida();
+  terminarSaida();
+  expect(JSON.parse(localStorage.getItem('opcoes-da-coleta')!)).toEqual({ usuarioId: 'a', em: expect.any(Number), valor: 'x' });
+  for (const apagar of [terminarSaida, apagarTudo, () => apagarDeOutros('b')]) {
+    tocar();
+    apagar();
+    expect(localStorage.length).toBe(0);
+  }
+});
+
 test('sair: no toque o catálogo some e o rascunho fica marcado; a resposta decide', () => {
   const rascunho = () => JSON.parse(localStorage.getItem('rascunho') ?? 'null');
   const tocar = () => {

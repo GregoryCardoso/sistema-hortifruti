@@ -1,0 +1,17 @@
+.lugar {
+  display: grid;
+}
+
+.lugar > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+/* Só ocupa o lugar: não aparece, não é lido nem encontrado na busca. */
+.medida {
+  visibility: hidden;
+}
+
+.medida::before {
+  content: attr(data-texto);
+}

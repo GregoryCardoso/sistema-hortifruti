@@ -140,7 +140,7 @@ for (const papel of PAPEIS) {
         .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
         .replace(/Nenhuma entrega marcada\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 46, funcionario: 43, admin: 11 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 47, funcionario: 43, admin: 11 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

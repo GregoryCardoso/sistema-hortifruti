@@ -150,7 +150,7 @@ test('dia: o funcionário vê e anula o de ontem, e anteontem só o admin; o nov
   await expect(tituloDo(doAdmin, hoje)).toBeVisible();
 });
 
-test('sem internet: a última lista abre, só para ver; com a rede de volta, destrava; sair e trocar de pessoa a apagam', async ({ browser }) => {
+test('sem internet: a última lista abre, e a linha leva a Lançar, sem Anular; com a rede de volta, Anular volta; sair e trocar de pessoa a apagam', async ({ browser }) => {
   const caio = await novaPessoa('Caio');
   await gravar(rui, { quantidade: 10 });
   const { page, context } = await celular(browser, rui);
@@ -164,11 +164,15 @@ test('sem internet: a última lista abre, só para ver; com a rede de volta, des
   await page.goto(servidor.url + COLETA[1]);
   await estaNaTela(page, 'funcionario', COLETA);
   await expect(principal(page)).toContainText(/Sem internet\. Lista vista em \d\d\/\d\d, \d\d:\d\d\. Pode ter mudado\./);
-  await expect(principal(page)).toContainText('Para lançar, é preciso internet.');
+  await expect(principal(page)).not.toContainText('é preciso internet');
   await expect.poll(() => linhas(page)).toEqual([`${CAIXA} 10, de João`]);
-  await expect(principal(page).getByRole('link')).toHaveCount(0);
   await expect(faixa(page)).toContainText(TEXTOS.semInternet);
   await conferir(page, 'coleta sem internet');
+  await page.getByRole('link', { name: /^Tomate italiano/ }).tap();
+  await estaNaTela(page, 'funcionario', LANCAR);
+  await expect(principal(page)).toContainText('Sem internet. Pode lançar: fica guardado no aparelho e vai depois.');
+  await expect(lancados(page)).toHaveText(/^10 de João, \d\d:\d\d, você$/);
+  await conferir(page, 'lançar sem internet');
   // A de ontem não aparece como se fosse a de hoje.
   const boa = await guardada();
   await page.evaluate(([texto, ontem]) => localStorage.setItem('coleta', JSON.stringify({ ...JSON.parse(texto), valor: { ...JSON.parse(texto).valor, data: ontem } })), [boa, await diaDaqui(-1)]);
@@ -177,7 +181,9 @@ test('sem internet: a última lista abre, só para ver; com a rede de volta, des
   await expect(principal(page).getByRole('listitem')).toHaveCount(0);
   await context.setOffline(false);
   await expect(page.getByRole('link', { name: /^Tomate italiano/ })).toBeVisible();
-  await expect(principal(page)).not.toContainText(/Sem internet|é preciso internet/);
+  await expect(principal(page)).not.toContainText('Sem internet');
+  await page.getByRole('link', { name: /^Tomate italiano/ }).tap();
+  await expect(lancados(page)).toContainText('Anular');
 
   await sair(page, rui);
   expect(await guardada()).toBeNull();

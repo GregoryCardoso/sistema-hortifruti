@@ -3,6 +3,7 @@ const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { CATALOGO, principal, mais, campo, irRevisar, enviar, abrirLoja } = require('./loja');
 const { estaNaTela, item } = require('./telas');
+const { COLETA, LANCAR, ENVIOS, lancar, escolherProduto, escolherFornecedor } = require('./coletas');
 
 let loja;
 let contas, servidor, sql, criarProduto, vinculo, novaPessoa;
@@ -136,7 +137,7 @@ test('admin: Pedidos, Itens aguardando, Somar por produto, Notas, Nota, Editar i
   }
 });
 
-test('funcionário: Coleta, Lançar e Anular', async ({ browser }) => {
+test('funcionário: Coleta, Lançar, Anular e Envios', async ({ browser }) => {
   test.setTimeout(90_000);
   const rui = await contas.convidar('Rui', 'funcionario');
   await contas.criarPelaApi(servidor.url, rui);
@@ -159,6 +160,27 @@ test('funcionário: Coleta, Lançar e Anular', async ({ browser }) => {
     await page.goto(servidor.url + caminho);
     await expect(pronto).toBeVisible();
     await conferirFoco(page, onde, minimo);
+  }
+  // Com itens esperando: o servidor não responde.
+  servidor.antes = (req, res) => {
+    if (req.method !== 'POST') return false;
+    res.writeHead(503).end();
+    return true;
+  };
+  try {
+    for (const [produto, fornecedor] of [['Verdura 10', 'Lavoura 11'], ['Verdura 11', 'Lavoura 12']]) {
+      await page.goto(servidor.url + LANCAR[1]);
+      await escolherProduto(page, `${produto}, Caixa`);
+      await campo(page, `${produto}, Caixa`).fill('5');
+      await escolherFornecedor(page, fornecedor);
+      await lancar(page).tap();
+      await estaNaTela(page, 'funcionario', COLETA);
+    }
+    await page.goto(servidor.url + ENVIOS[1]);
+    await expect(page.getByRole('button', { name: /^Desfazer/ })).toHaveCount(2);
+    await conferirFoco(page, 'Envios', 2);
+  } finally {
+    servidor.antes = null;
   }
 });
 

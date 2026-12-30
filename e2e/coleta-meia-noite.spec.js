@@ -1,8 +1,9 @@
 // 1.10b, critério 7: a meia-noite passa com o celular na mão. O servidor é de verdade, e o relógio dele e o do celular andam juntos.
 const { test, expect } = require('@playwright/test');
+const { esperarApp } = require('./helpers');
 const { principal, campo, conferir } = require('./loja');
 const { estaNaTela, item } = require('./telas');
-const { COLETA, LANCAR, ANULAR, CAIXA, abrirColetas, diaEMes, tituloDo, linhas, lancados, lancar, irLancar, escolherProduto, escolherFornecedor } = require('./coletas');
+const { COLETA, LANCAR, ANULAR, CAIXA, abrirColetas, diaEMes, tituloDo, linhas, lancados, lancar, irLancar, escolherProduto, escolherFornecedor, esperarFila } = require('./coletas');
 
 const MINUTO = 60_000;
 const DIA = 24 * 60 * MINUTO;
@@ -137,9 +138,12 @@ test('o de ontem, aberto às 23:50, já não é do funcionário às 00:10: nada 
 });
 
 for (const [caso, chegou] of [['a resposta se perde', true], ['não há internet', false]]) {
-  test(`lançado às 23:50, ${caso}, e o toque de novo às 00:10: uma linha só, no dia em que foi pego`, async ({ browser }) => {
+  test(`lançado às 23:50, ${caso}, e às 00:10 vai sozinho: uma linha só, no dia em que foi pego`, async ({ browser }) => {
+    test.setTimeout(60_000);
     const { page, context } = await noCelular(browser, rui);
     await abrirColeta(page, 'funcionario');
+    // Na primeira visita ao app.
+    await esperarApp(page);
     await irLancar(page).tap();
     await escolherProduto(page, CAIXA);
     await campo(page, CAIXA).fill('6');
@@ -151,14 +155,15 @@ for (const [caso, chegou] of [['a resposta se perde', true], ['não há internet
       };
     } else await context.setOffline(true);
     await lancar(page).tap();
-    await expect(principal(page).getByRole('alert')).toBeVisible();
+    await estaNaTela(page, 'funcionario', COLETA);
+    await expect(page.getByText('Lançado: 6 Caixa de Tomate italiano, de João.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Aguardando envio (1)' })).toContainText(`${diaEMes(HOJE)}, 23:5`);
     await expect.poll(async () => (await sql('select 1 from coletas')).length).toBe(chegou ? 1 : 0);
     await passarMeiaNoite(page);
     servidor.antes = null;
     await context.setOffline(false);
-    await lancar(page).tap();
-    await estaNaTela(page, 'funcionario', COLETA);
-    await expect(page.getByText('Lançado: 6 Caixa de Tomate italiano, de João.')).toBeVisible();
+    // O envio que falhou não é repetido na hora: vai na próxima tentativa, em até 20 segundos.
+    await esperarFila(page, 0, 30_000);
     await expect(page.getByText(/primeiro envio/)).toHaveCount(0);
     const [k, ...mais] = await sql('select quantidade::int as qtd, lancado_em, recebido_em from coletas');
     expect([k.qtd, mais.length]).toEqual([6, 0]);

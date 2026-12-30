@@ -65,10 +65,15 @@ const botaoSair = (page) => page.getByRole('button', { name: 'Sair' });
 const estaDentro = (page, { papel }) => estaNoInicio(page, papel);
 // Quem é aparece só em Conta, e o aviso do pedido que está sendo montado, só para quem tem um.
 const AVISO_DO_RASCUNHO = 'Ao sair, o pedido que você está montando será apagado.';
-async function abrirConta(page, { nome, papel }, { comRascunho = false } = {}) {
+// Da equipe, o que ainda não saiu do aparelho.
+const avisoDaFila = (n) =>
+  n === 1
+    ? '1 lançamento ainda não foi enviado. Ele fica neste aparelho e só vai quando você entrar de novo aqui.'
+    : `${n} lançamentos ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.`;
+async function abrirConta(page, { nome, papel }, { comRascunho = false, naoEnviados = 0 } = {}) {
   await page.getByRole('link', { name: 'Conta', exact: true }).tap();
   await expect(titulo(page)).toHaveText('Conta');
-  await expect(page.getByRole('main')).toHaveText(`${nome}${PAPEIS[papel]}${comRascunho ? AVISO_DO_RASCUNHO : ''}Sair`);
+  await expect(page.getByRole('main')).toHaveText(`${nome}${PAPEIS[papel]}${naoEnviados ? avisoDaFila(naoEnviados) : ''}${comRascunho ? AVISO_DO_RASCUNHO : ''}Sair`);
 }
 async function sair(page, pessoa, opcoes) {
   await abrirConta(page, pessoa, opcoes);

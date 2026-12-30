@@ -49,13 +49,15 @@ export function useSessao() {
 // Quem mostrar na tela. `usuario` é `undefined` enquanto não se sabe e `null` quando não há sessão.
 // `guardado` diz que a pessoa veio do aparelho, e não do servidor.
 export function useQuemEntrou() {
-  const { data, refetch } = useSessao();
+  const { data, dataUpdatedAt, refetch } = useSessao();
   const [tentando, setTentando] = useState(false);
   const { data: espera } = useQuery<Espera>({ queryKey: CHAVE_DA_ESPERA, queryFn: skipToken });
   const guardado = data === undefined && espera ? lerGuardado() : null;
   return {
     usuario: data === undefined ? (guardado ?? undefined) : data,
     guardado: guardado !== null,
+    // A hora da última resposta do servidor que confirmou a pessoa. Muda a cada uma.
+    confirmadaEm: data ? dataUpdatedAt : null,
     falha: espera?.falha ?? null,
     // Só a tentativa pedida pela pessoa aparece no botão. As que saem sozinhas não podem fazer o aviso piscar.
     tentando,

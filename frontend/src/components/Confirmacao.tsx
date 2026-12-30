@@ -6,6 +6,8 @@ import styles from './Confirmacao.module.css';
 
 type Props = {
   gatilho: string;
+  // Para o leitor de tela, quando há mais de um igual na tela. Começa pelo texto do gatilho.
+  nomeDoGatilho?: string;
   variante?: 'principal' | 'secundaria';
   pergunta: string;
   explicacao: string;
@@ -24,7 +26,7 @@ type Props = {
 
 // O botão que abre e a pergunta. O `<dialog>` do navegador prende o foco e fecha com Esc e com o voltar do Android.
 // Se a ação falhar, a pergunta continua aberta com o erro. Se der certo, quem chama troca de tela.
-export default function Confirmacao({ gatilho, variante = 'secundaria', pergunta, explicacao, acao, desistir = 'Voltar', dialogo: deFora, enviando, erro, onAbrir, onFechar, onConfirmar }: Props) {
+export default function Confirmacao({ gatilho, nomeDoGatilho, variante = 'secundaria', pergunta, explicacao, acao, desistir = 'Voltar', dialogo: deFora, enviando, erro, onAbrir, onFechar, onConfirmar }: Props) {
   const id = useId();
   const daqui = useRef<HTMLDialogElement>(null);
   const dialogo = deFora ?? daqui;
@@ -40,7 +42,7 @@ export default function Confirmacao({ gatilho, variante = 'secundaria', pergunta
 
   return (
     <>
-      <Button ref={abridor} variant={variante} loading={enviando} onClick={abrir}>
+      <Button ref={abridor} variant={variante} aria-label={nomeDoGatilho} loading={enviando} onClick={abrir}>
         {gatilho}
       </Button>
       <dialog

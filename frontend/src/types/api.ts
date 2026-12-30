@@ -203,10 +203,9 @@ export type Coleta = { hoje: string; ontem: string; data: string; linhas: LinhaD
 export type ProdutoDaColeta = { id: string; nome: string; unidades: Omit<UnidadeDoCatalogo, 'precoCentavos'>[] };
 export type OpcoesDaColeta = { produtos: ProdutoDaColeta[]; unidades: UnidadeParaPedir[]; fornecedores: { id: string; nome: string }[] };
 // O produto do catálogo ou o escrito à mão. `id` é criado no aparelho, para o reenvio não duplicar. `pessoaId` só é comparado com a sessão.
-export type NovoLancamento = { id: string; pessoaId: string; fornecedorId: string; quantidade: number; haSegundos: number } & (
-  | { produtoUnidadeId: string }
-  | { nome: string; unidadeId: string }
-);
+export type NovoLancamento = { id: string; pessoaId: string; haSegundos: number } & CorpoDoLancamento;
+// A parte que não muda entre as tentativas. É o que fica na fila do aparelho.
+export type CorpoDoLancamento = { fornecedorId: string; quantidade: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
 export type LancamentoGravado = LancamentoDaColeta & Pick<LinhaDaColeta, 'nome' | 'unidade' | 'conteudo'>;
 // `versao` volta para a API ao mudar o pedido.
 export type PedidoDaNota = PedidoDoDia & { criadoPor: string; versao: number };

@@ -21,7 +21,7 @@ import styles from './VerCliente.module.css';
 const GRAVACAO = { lista: CLIENTES, muda: MUDA_COM_CLIENTE };
 
 // Consulta própria: se só ela falhar, o resto do cliente continua na tela.
-function Pessoas({ clienteId, doCliente }: { clienteId: string; doCliente: string }) {
+function Pessoas({ clienteId, doCliente, jaAvisou }: { clienteId: string; doCliente: string; jaAvisou: boolean }) {
   const consulta = usePessoasDoCliente(clienteId);
   const id = useId();
   return (
@@ -29,7 +29,7 @@ function Pessoas({ clienteId, doCliente }: { clienteId: string; doCliente: strin
       <h2 id={id} className={styles.titulo}>
         Pessoas
       </h2>
-      <Consulta consulta={consulta}>
+      <Consulta consulta={consulta} avisarAntiga={!jaAvisou}>
         {(pessoas) => (
           <>
             {pessoas.length === 0 && <p>Nenhuma pessoa cadastrada.</p>}
@@ -48,7 +48,7 @@ function Pessoas({ clienteId, doCliente }: { clienteId: string; doCliente: strin
   );
 }
 
-function TelaDoCliente({ cliente }: { cliente: Cliente }) {
+function TelaDoCliente({ cliente, antiga }: { cliente: Cliente; antiga: boolean }) {
   const { id, nome, telefone, documento, ativo, enderecos } = cliente;
   const ligar = useGravacao(GRAVACAO);
   const idDosEnderecos = useId();
@@ -89,7 +89,7 @@ function TelaDoCliente({ cliente }: { cliente: Cliente }) {
             Adicionar endereço
           </Link>
         </section>
-        <Pessoas clienteId={id} doCliente={doCliente} />
+        <Pessoas clienteId={id} doCliente={doCliente} jaAvisou={antiga} />
       </div>
       <LigarDesligar
         ativo={ativo}
@@ -108,7 +108,7 @@ function TelaDoCliente({ cliente }: { cliente: Cliente }) {
 function Aberto({ id }: { id: string }) {
   const consulta = useCliente(id);
   if (clienteSumiu(consulta.error)) return <ClienteNaoEncontrado />;
-  return <Consulta consulta={consulta}>{(cliente) => <TelaDoCliente cliente={cliente} />}</Consulta>;
+  return <Consulta consulta={consulta}>{(cliente, antiga) => <TelaDoCliente cliente={cliente} antiga={antiga} />}</Consulta>;
 }
 
 export default function VerCliente() {

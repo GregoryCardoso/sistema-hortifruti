@@ -199,7 +199,11 @@ test('cinco pedidos viram uma nota; o admin resolve, põe preços, edita e confi
   await escreverProduto(dele, 'gilo', 'Caixa');
   await lancarTudo(dele, 'funcionario', { nome: 'gilo, Caixa', quantidade: '2', fornecedor: 'João da Serra' });
   await item(admin, 'Coleta').tap();
-  await admin.getByRole('link', { name: /^Tomate italiano, Caixa/ }).tap();
+  // A lista estava aberta e vazia. Com as linhas mudando, Coleta ignora o toque por meio segundo.
+  const tomate = admin.getByRole('link', { name: /^Tomate italiano, Caixa/ });
+  await expect(tomate).toBeVisible();
+  await admin.waitForTimeout(600);
+  await tomate.tap();
   await lancarTudo(admin, 'admin', { nome: 'Tomate italiano, Caixa (20 kg)', quantidade: '3', fornecedor: 'João da Serra' });
   const COLETADO = ['gilo, Caixa 2, de João da Serra', 'Tomate italiano, Caixa (20 kg) 9, de João da Serra'];
   await voltarParaFrente(dele);

@@ -1,61 +1,81 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
-import Consulta from '@/components/Consulta';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import AvisoReservado from '@/components/AvisoReservado';
+import Consulta, { Carregando } from '@/components/Consulta';
 import Quantidade, { irParaQuantidadeErrada } from '@/components/Quantidade';
 import Campo from '@/components/ui/Campo';
 import { ErroDoCampo } from '@/components/ui/CampoBase';
 import Formulario from '@/components/ui/Formulario';
 import Selecao from '@/components/ui/Selecao';
-import { fornecedoresDoDia, lembrarFornecedor, linhaDoLancamento, mesmaLinha, MUDA_COM_LANCAMENTO, nomeDoProduto, OPCOES_DA_COLETA, useColeta, useOpcoesDaColeta } from '@/lib/coleta';
-import { diaDaSemana } from '@/lib/datas';
-import { useGravacao } from '@/lib/envio';
+import {
+  coletaDoAparelho, enviarLancamento, esperandoFora, fornecedoresDoDia, lembrarFornecedor, linhaDoLancamento, mesmaLinha, MUDA_COM_LANCAMENTO, nomeDoProduto, OPCOES_DA_COLETA, quantidadesEsperando, TIPO_COLETA, useColeta,
+  useOpcoesDaColeta,
+} from '@/lib/coleta';
+import { diaDaSemana, hojeEmSaoPaulo } from '@/lib/datas';
+import { esquecerListas, useGravacao } from '@/lib/envio';
+import { colocar, segundosDesde, useFila } from '@/lib/fila';
 import { useFalhas } from '@/lib/memoria';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { reverSessao, useQuemEntrou } from '@/lib/sessao';
 import { COLETA } from '@/lib/telas';
-import { ApiRequestError, lancarColeta, semResposta } from '@/services/api';
-import type { Coleta, LancamentoGravado, OpcoesDaColeta, Usuario } from '@/types/api';
+import { useMandarFila } from '@/lib/tiposDeEnvio';
+import { ApiRequestError, semResposta } from '@/services/api';
+import type { Coleta, CorpoDoLancamento, LancamentoGravado, OpcoesDaColeta, Usuario } from '@/types/api';
 import styles from '../Coleta.module.css';
 import Lancados from '../Lancados';
 import { useColetaAberta } from '../useColetaAberta';
+import { useVistaDaColeta } from '../useVistaDaColeta';
 import DeQuem, { type FornecedorEscolhido } from './DeQuem';
 import EscolherProduto from './EscolherProduto';
 import { daLinha, paraEnviar, type Escolhido } from './produto';
 
 const MAXIMO_DO_NOME = 80;
-const TRINTA_DIAS = 30 * 24 * 60 * 60;
+const SEM_LUGAR = 'Este aparelho não conseguiu guardar o lançamento, e não há internet. Não feche esta tela e tente de novo.';
+const SEM_REDE = 'Sem internet. Pode lançar: fica guardado no aparelho e vai depois.';
+const COM_REDE = 'Se faltar internet, pode lançar: fica guardado no aparelho e vai depois.';
+const SEM_LISTAS: QueryKey[] = [];
+const SEM_OPCOES = 'Sem internet. Abra a Coleta uma vez com internet para poder lançar sem ela.';
 // O que a API recusaria.
 const temLetra = (texto: string) => /[\p{L}\p{N}]/u.test(texto);
 const emUmaLinha = (texto: string) => texto.trim().replace(/\s+/g, ' ');
 // "6 Caixa de Tomate italiano, de João"
-const emTexto = ({ quantidade, unidade, nome, fornecedor }: LancamentoGravado) => `${mostrarQuantidade(quantidade)} ${unidade} de ${nome}, de ${fornecedor}`;
+const emTexto = ({ quantidade, unidade, nome, fornecedor }: Pick<LancamentoGravado, 'quantidade' | 'unidade' | 'nome' | 'fornecedor'>) => `${mostrarQuantidade(quantidade)} ${unidade} de ${nome}, de ${fornecedor}`;
 
 type Props = {
   usuario: Usuario;
   opcoes: OpcoesDaColeta;
-  hoje: Coleta;
+  // O dia de hoje, do servidor ou, sem ele, do aparelho.
+  hoje: string;
+  deHoje: Coleta | undefined;
   // O dia aberto em Coleta: só o "Já lançados" é dele. O lançamento é sempre de agora.
-  doDia: Coleta;
+  dia: string;
+  doDia: Coleta | undefined;
+  semRede: boolean;
   inicial: Escolhido | null;
   aoLancar: () => void;
 };
 
-function FormularioDeLancar({ usuario, opcoes, hoje, doDia, inicial, aoLancar }: Props) {
+function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede, inicial, aoLancar }: Props) {
   const client = useQueryClient();
   const { avisarFalha } = useFalhas();
-  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: COLETA, muda: MUDA_COM_LANCAMENTO });
+  const mandar = useMandarFila();
+  const fila = useFila(usuario.id);
+  // A lista só muda quando o lançamento chega: quem cuida dela é a fila ou o envio direto.
+  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: COLETA, muda: SEM_LISTAS });
   const [doCatalogo, setDoCatalogo] = useState(inicial);
   // Escrito nesta tela. `null` enquanto não se toca em "Escrever o nome".
   const [aMao, setAMao] = useState<{ nome: string; unidadeId: string } | null>(null);
   const [quantidade, setQuantidade] = useState<number>();
   const [fornecedor, setFornecedor] = useState<FornecedorEscolhido | null>(null);
-  const [ultimos] = useState(() => fornecedoresDoDia(usuario.id, hoje.hoje));
+  const ultimos = useMemo(() => fornecedoresDoDia(usuario.id, hoje), [usuario.id, hoje]);
   const [conferiu, setConferiu] = useState(false);
   // O mesmo `id` até ser gravado: reenviar depois de uma resposta perdida não lança duas vezes. `desde` é a hora do lançamento.
   const envio = useRef<{ id: string; desde: number | null } | null>(null);
+  // O aparelho não guardou. Daqui em diante, só o envio direto: ele confere o que ficou gravado, se um anterior tiver chegado sem resposta.
+  const direto = useRef(false);
   const id = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const campoNome = useRef<HTMLInputElement>(null);
@@ -90,27 +110,45 @@ function FormularioDeLancar({ usuario, opcoes, hoje, doDia, inicial, aoLancar }:
     limparErro();
   }
 
-  async function lancar(certo: Escolhido, quanto: number, deQuem: FornecedorEscolhido): Promise<LancamentoGravado | null> {
+  // Devolve o que foi lançado, em texto. `null` quando já há outro aviso.
+  async function lancar(certo: Escolhido, quanto: number, deQuem: FornecedorEscolhido): Promise<string | null> {
     const { id: idDoEnvio, desde } = (envio.current = { id: envio.current?.id ?? crypto.randomUUID(), desde: envio.current?.desde ?? Date.now() });
-    const haSegundos = Math.min(TRINTA_DIAS, Math.max(0, Math.round((Date.now() - desde) / 1000)));
-    try {
-      const { lancamento, repetido } = await lancarColeta({ id: idDoEnvio, pessoaId: usuario.id, fornecedorId: deQuem.id, quantidade: quanto, haSegundos, ...paraEnviar(certo) });
-      // O dia do servidor. Quem estava vendo ontem volta para hoje, onde está o que acabou de lançar.
-      lembrarFornecedor(usuario.id, hoje.hoje, deQuem.id);
+    const corpo: CorpoDoLancamento = { fornecedorId: deQuem.id, quantidade: quanto, ...paraEnviar(certo) };
+    const texto = emTexto({ quantidade: quanto, unidade: certo.unidade, nome: certo.nome, fornecedor: deQuem.nome });
+    const terminar = () => {
+      lembrarFornecedor(usuario.id, hoje, deQuem.id);
+      // Quem estava vendo ontem volta para hoje, onde está o que acabou de lançar.
       aoLancar();
+    };
+    if (!direto.current) {
+      if (await colocar({ id: idDoEnvio, pessoaId: usuario.id, tipo: TIPO_COLETA, texto, corpo, em: desde })) {
+        terminar();
+        void mandar();
+        return texto;
+      }
+      direto.current = true;
+    }
+    try {
+      const { lancamento, repetido } = await enviarLancamento({ id: idDoEnvio, pessoaId: usuario.id, corpo, haSegundos: segundosDesde(desde), desfeito: false });
+      esquecerListas(client, MUDA_COM_LANCAMENTO);
+      terminar();
       // O primeiro envio tinha chegado sem a resposta, e a pessoa mudou algo antes de reenviar: vale o primeiro.
       const igual = lancamento.quantidade === quanto && lancamento.fornecedor === deQuem.nome && lancamento.nome === certo.nome && lancamento.unidade === certo.unidade;
-      if (!repetido || igual) return lancamento;
+      if (!repetido || igual) return emTexto(lancamento);
       avisarFalha(`O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: ${emTexto(lancamento)}. Se estiver errado, anule e lance de novo.`);
       return null;
     } catch (err) {
-      if (err instanceof ApiRequestError) {
-        // Recusado: a hora do lançamento passa a ser a do próximo toque.
-        if (!semResposta(err)) envio.current = { id: idDoEnvio, desde: null };
-        if (err.code === 'ID_JA_USADO') envio.current = null;
-        if (err.code === 'OUTRA_PESSOA') reverSessao(client);
-        if (err.code === 'FORNECEDOR_NAO_ENCONTRADO') void client.invalidateQueries({ queryKey: OPCOES_DA_COLETA });
+      if (!(err instanceof ApiRequestError)) throw err;
+      if (semResposta(err)) {
+        // Pode ter gravado sem a resposta chegar.
+        for (const queryKey of MUDA_COM_LANCAMENTO) void client.invalidateQueries({ queryKey });
+        throw new ApiRequestError({ code: err.code, message: SEM_LUGAR });
       }
+      // Passou do prazo: lançar de novo é com a hora do próximo toque. Nas outras recusas, vale a do primeiro.
+      if (err.field === 'haSegundos') envio.current = { id: idDoEnvio, desde: null };
+      if (err.code === 'ID_JA_USADO') envio.current = null;
+      if (err.code === 'OUTRA_PESSOA') reverSessao(client);
+      if (err.code === 'FORNECEDOR_NAO_ENCONTRADO') void client.invalidateQueries({ queryKey: OPCOES_DA_COLETA });
       throw err;
     }
   }
@@ -125,7 +163,8 @@ function FormularioDeLancar({ usuario, opcoes, hoje, doDia, inicial, aoLancar }:
     if (!produto) return;
     void gravar({
       acao: () => lancar(produto, quantidade, fornecedor),
-      aviso: (gravado) => gravado && `Lançado: ${emTexto(gravado)}.`,
+      aviso: (lancado) => lancado && `Lançado: ${lancado}.`,
+      avisoDeFora: (lancado) => (lancado ? `Lançado: ${lancado}.` : undefined),
       sujeito: `O lançamento de ${nomeDoProduto(produto)}`,
       feito: 'gravado',
     });
@@ -133,10 +172,14 @@ function FormularioDeLancar({ usuario, opcoes, hoje, doDia, inicial, aoLancar }:
 
   if (escolhendo) return <EscolherProduto produtos={opcoes.produtos} onEscolher={(novo) => mudarProduto(novo)} onEscrever={(nome) => mudarProduto(null, nome)} />;
 
-  const jaLancados = produto && mesmaLinha(doDia.linhas, paraEnviar(produto))?.lancamentos;
-  const deHoje = (produto && mesmaLinha(hoje.linhas, paraEnviar(produto))?.lancamentos) ?? [];
-  const repetidos = deHoje.filter((l) => fornecedor && l.motivoAnulacao === null && l.fornecedor === fornecedor.nome);
-  const deOutroDia = doDia.data !== hoje.hoje;
+  const jaLancados = produto && doDia && mesmaLinha(doDia.linhas, paraEnviar(produto))?.lancamentos;
+  const jaDeHoje = (produto && deHoje?.data === hoje && mesmaLinha(deHoje.linhas, paraEnviar(produto))?.lancamentos) || [];
+  // Também o que ainda espera no aparelho: sem sinal é quando mais se lança duas vezes.
+  const repetidos = [
+    ...jaDeHoje.filter((l) => fornecedor && l.motivoAnulacao === null && l.fornecedor === fornecedor.nome).map((l) => l.quantidade),
+    ...(produto && fornecedor ? quantidadesEsperando(esperandoFora(fila, deHoje), paraEnviar(produto), fornecedor.id) : []),
+  ];
+  const deOutroDia = dia !== hoje;
   const semQuantidade = conferiu && quantidade === undefined;
   const erroDoFornecedor = erro?.field === 'fornecedorId' ? erro.message : undefined;
   return (
@@ -181,7 +224,7 @@ function FormularioDeLancar({ usuario, opcoes, hoje, doDia, inicial, aoLancar }:
       <button type="button" className={styles.atalho} onClick={() => mudarProduto(null)}>
         Trocar produto
       </button>
-      {deOutroDia && <p className={styles.aviso}>{`O que você lançar agora entra em hoje, ${diaDaSemana(hoje.hoje)}.`}</p>}
+      {deOutroDia && <p className={styles.aviso}>{`O que você lançar agora entra em hoje, ${diaDaSemana(hoje)}.`}</p>}
       <div ref={campoQuantidade} role="group" aria-labelledby={`${id}-quanto`} aria-describedby={semQuantidade ? `${id}-sem` : undefined}>
         <p id={`${id}-quanto`} className={styles.rotulo}>
           Quanto
@@ -211,15 +254,15 @@ function FormularioDeLancar({ usuario, opcoes, hoje, doDia, inicial, aoLancar }:
       {/* Sempre na página: o leitor de tela só anuncia o texto que entra em uma região que já existia. */}
       <div role="status">
         {repetidos.length > 0 && (
-          <p className={styles.aviso}>{`Hoje já tem ${repetidos.map((l) => mostrarQuantidade(l.quantidade)).join(' e ')} de ${fornecedor?.nome} neste produto. Se for mais uma viagem, pode lançar.`}</p>
+          <p className={styles.aviso}>{`Hoje já tem ${repetidos.map(mostrarQuantidade).join(' e ')} de ${fornecedor?.nome} neste produto. Se for mais uma viagem, pode lançar.`}</p>
         )}
       </div>
-      {jaLancados && (
+      {doDia && jaLancados && (
         <section aria-labelledby={`${id}-lancados`}>
           <h2 id={`${id}-lancados`} className={styles.subtitulo}>
             {deOutroDia ? `Já lançados em ${diaDaSemana(doDia.data)}` : 'Já lançados'}
           </h2>
-          <Lancados lancamentos={jaLancados} dia={doDia.data} usuario={usuario} />
+          <Lancados lancamentos={jaLancados} dia={doDia.data} usuario={usuario} travada={semRede} />
         </section>
       )}
     </Formulario>
@@ -227,16 +270,44 @@ function FormularioDeLancar({ usuario, opcoes, hoje, doDia, inicial, aoLancar }:
 }
 
 function Tela({ usuario, id }: { usuario: Usuario; id: string | null }) {
-  const { consulta, voltarParaHoje } = useColetaAberta(usuario.id);
-  const deHoje = useColeta(usuario.id, '');
-  const opcoes = useOpcoesDaColeta();
-  if (!opcoes.data) return <Consulta consulta={opcoes}>{() => null}</Consulta>;
-  if (!deHoje.data) return <Consulta consulta={deHoje}>{() => null}</Consulta>;
-  const [quais, hoje] = [opcoes.data, deHoje.data];
+  const { data, consulta, voltarParaHoje } = useColetaAberta(usuario.id);
+  const consultaDeHoje = useColeta(usuario.id, '');
+  const opcoes = useOpcoesDaColeta(usuario.id);
+  const doDia = useVistaDaColeta(usuario, data, consulta);
+  const deHoje = useVistaDaColeta(usuario, '', consultaDeHoje);
+  const { falha } = useQuemEntrou();
+  const semRede = doDia.semRede || deHoje.semRede || (falha !== null && semResposta(falha));
+
+  // O produto da linha tocada. Só espera a lista se ela não estiver na memória nem no aparelho. Depois de aberta, a tela não volta a esperar.
+  const [inicial, setInicial] = useState<{ produto: Escolhido | null } | null>(null);
+  if (!inicial) {
+    const achada = id === null ? undefined : [consulta.data, coletaDoAparelho(usuario.id)?.valor].flatMap((lista) => linhaDoLancamento(lista?.linhas ?? [], id) ?? [])[0];
+    if (id === null || achada || !consulta.isLoading) setInicial({ produto: daLinha(achada) });
+  }
+
+  if (!opcoes.data) {
+    return (
+      <Consulta consulta={opcoes} textoSemInternet={SEM_OPCOES}>
+        {() => null}
+      </Consulta>
+    );
+  }
+  if (!inicial) return <Carregando />;
+  // Sem a data do servidor, a do aparelho. É só para os textos.
+  const hoje = (semRede ? undefined : deHoje.lista?.hoje) ?? hojeEmSaoPaulo();
   return (
-    <Consulta consulta={consulta}>
-      {(doDia) => <FormularioDeLancar {...{ usuario, hoje, doDia }} opcoes={quais} inicial={daLinha(linhaDoLancamento(doDia.linhas, id))} aoLancar={voltarParaHoje} />}
-    </Consulta>
+    <>
+      <AvisoReservado className={`${styles.aviso} ${styles.semRede}`} normal={COM_REDE} textos={[SEM_REDE]} aviso={semRede ? SEM_REDE : null} />
+      <FormularioDeLancar
+        {...{ usuario, hoje, semRede }}
+        opcoes={opcoes.data}
+        deHoje={deHoje.lista}
+        dia={doDia.lista?.data ?? (data || hoje)}
+        doDia={doDia.lista}
+        inicial={inicial.produto}
+        aoLancar={voltarParaHoje}
+      />
+    </>
   );
 }
 

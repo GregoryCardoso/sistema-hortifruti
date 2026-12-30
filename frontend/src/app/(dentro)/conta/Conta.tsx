@@ -4,12 +4,26 @@ import { useQueryClient } from '@tanstack/react-query';
 import Button from '@/components/ui/Button';
 import { useEnvio } from '@/lib/envio';
 import { apagarTudo, comecarSaida } from '@/lib/aparelho';
+import { useFila } from '@/lib/fila';
 import { NOME_DO_PAPEL } from '@/lib/papeis';
 import { useRascunhosAbertos } from '@/lib/rascunho';
 import { enviarSemConsulta, registrarFalha, trocarDeConta, useQuemEntrou } from '@/lib/sessao';
 import { sair } from '@/services/api';
 import type { Usuario } from '@/types/api';
 import styles from './Conta.module.css';
+
+// Sair não apaga o que espera, e não é impedido.
+function AvisoDePendencia({ pessoaId }: { pessoaId: string }) {
+  const faltam = useFila(pessoaId)?.filter(({ situacao }) => situacao !== 'enviado').length ?? 0;
+  if (faltam === 0) return null;
+  return (
+    <p className={styles.rascunho}>
+      {faltam === 1
+        ? '1 lançamento ainda não foi enviado. Ele fica neste aparelho e só vai quando você entrar de novo aqui.'
+        : `${faltam} lançamentos ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.`}
+    </p>
+  );
+}
 
 function ContaDe({ usuario }: { usuario: Usuario }) {
   const client = useQueryClient();
@@ -38,6 +52,7 @@ function ContaDe({ usuario }: { usuario: Usuario }) {
       <p className={styles.nome}>{usuario.nome}</p>
       <p className={styles.papel}>{NOME_DO_PAPEL[usuario.papel]}</p>
       <div className={styles.acao}>
+        {usuario.papel !== 'cliente' && <AvisoDePendencia pessoaId={usuario.id} />}
         {rascunhos > 0 && (
           <p className={styles.rascunho}>
             {rascunhos === 1 ? 'Ao sair, o pedido que você está montando será apagado.' : 'Ao sair, os pedidos que você está montando serão apagados.'}

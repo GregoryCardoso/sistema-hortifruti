@@ -8,8 +8,28 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   color-scheme: light;
-  /* O campo que recebe o foco não fica atrás do menu. Vale até a moldura medir o que está preso (lib/margemDoFoco.ts). */
-  scroll-padding: var(--espaco-5) 0 6rem;
+  /* O campo que recebe o foco não fica atrás do que está preso em cima ou embaixo. As alturas são medidas em lib/margemDoFoco.ts; até lá, vale a do menu. */
+  --preso-embaixo: calc(var(--altura-da-base, 0px) + var(--altura-das-faixas, 0px) + var(--altura-da-versao, 0px));
+  scroll-padding: calc(var(--altura-em-cima, 0px) + var(--espaco-5)) 0
+    calc(var(--altura-da-base, 4.5rem) + var(--altura-das-faixas, 0px) + var(--altura-da-versao, 0px) + var(--altura-do-aviso, 0px) + var(--espaco-5));
+}
+
+/* Quanto um aviso preso embaixo pode ter de altura: sobram 180 px de conteúdo. Com a tela deitada não há tanto, e vale a altura de um botão. */
+html {
+  --limite-embaixo: max(70px, min(45vh, 100vh - var(--altura-da-base, 0px) - var(--altura-em-cima, 0px) - 180px));
+}
+
+/* Com `dvh` onde existe. Sozinho, deixaria os outros navegadores sem limite: em variável, o valor inválido não volta para o de antes. */
+@supports (height: 1dvh) {
+  html {
+    --limite-embaixo: max(70px, min(45dvh, 100dvh - var(--altura-da-base, 0px) - var(--altura-em-cima, 0px) - 180px));
+  }
+}
+
+/* Com letra ampliada e faixas, o aviso da lista sairia do tamanho da tela: aí ele deixa de ficar preso e vai para o fim da lista.
+   `rem` acompanha a letra: acima de 22 px, a distância passa a ser enorme. */
+html:has([data-faixas], [data-ha-versao]) {
+  --soltar: calc(max(0px, 1rem - 22px) * 1000);
 }
 
 body {
@@ -24,6 +44,11 @@ body {
   font-size: var(--letra-base);
   font-weight: var(--peso-normal);
   line-height: 1.5;
+}
+
+/* Entrar e criar senha não têm menu, e a moldura já põe a folga no conteúdo dela. */
+body:not(:has(nav)) {
+  padding-bottom: var(--folga-embaixo, 0px);
 }
 
 h1,

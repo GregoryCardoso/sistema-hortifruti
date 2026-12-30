@@ -4,7 +4,7 @@ const { esperarApp } = require('./helpers');
 const { voltarParaFrente, entrar, sair } = require('./contas');
 const { LONGO, principal, campo, conferir } = require('./loja');
 const { estaNaTela, item } = require('./telas');
-const { COLETA, LANCAR, CAIXA, abrirColetas, tituloDo, linhas, lancar, escolherProduto, escolherFornecedor, lancarTudo } = require('./coletas');
+const { COLETA, LANCAR, CAIXA, abrirColetas, tituloDo, linhas, lancar, escolherProduto, escolherFornecedor, esperarFila, semEspaco, lancarTudo } = require('./coletas');
 
 let tudo;
 let contas, servidor, sql, criarProduto, novaPessoa, rui, celular, gravar, gravadas, diaDaqui, abrir;
@@ -36,15 +36,16 @@ async function preencher(page, quantidade = '6', fornecedor = 'João') {
   await escolherFornecedor(page, fornecedor);
 }
 
-test('resposta perdida, com toque duplo: reenviar não lança duas vezes, e o que mudou no meio é avisado', async ({ browser }) => {
+test('aparelho cheio e resposta perdida, com toque duplo: reenviar não lança duas vezes, e o que mudou no meio é avisado', async ({ browser }) => {
   const { page } = await celular(browser, rui);
+  await semEspaco(page);
   await preencher(page);
   servidor.antes = (req, res) => {
     if (req.method === 'POST') res.end = () => res.destroy();
     return false;
   };
   await lancar(page).evaluate((el) => [el.click(), el.click()]);
-  await expect(principal(page).getByRole('alert')).toBeVisible();
+  await expect(principal(page).getByRole('alert')).toHaveText('Este aparelho não conseguiu guardar o lançamento, e não há internet. Não feche esta tela e tente de novo.');
   await expect.poll(async () => (await gravadas()).length).toBe(1);
   await expect(campo(page, CAIXA)).toHaveValue('6');
   await conferir(page, 'lançar sem resposta');
@@ -79,6 +80,8 @@ const cobertos = (page) =>
 test('o botão Lançar fica sempre à vista e não cobre nada, com erros, aviso, "Já lançados" e a busca aberta, também a 200%', async ({ browser }) => {
   for (let i = 0; i < 8; i += 1) await gravar(rui, { quantidade: i + 1, fornecedor: i % 2 ? 'João' : 'Maria' });
   const { page } = await celular(browser, rui);
+  // Só assim o erro geral aparece no formulário.
+  await semEspaco(page);
   await abrir(page);
   await principal(page).getByRole('link', { name: /^Tomate/ }).tap();
   await estaNaTela(page, 'funcionario', LANCAR);
@@ -114,12 +117,14 @@ test('o botão Lançar fica sempre à vista e não cobre nada, com erros, aviso,
   await conferirTudo('aviso-e-lancados');
 });
 
-test('a rede cai ao lançar: o que foi digitado fica, e com ela de volta entra uma vez só', async ({ browser }) => {
+test('aparelho cheio, e a rede cai ao lançar: o que foi digitado fica, e com ela de volta entra uma vez só', async ({ browser }) => {
   const { page, context } = await celular(browser, rui);
+  await semEspaco(page);
   await preencher(page);
   await context.setOffline(true);
   await lancar(page).tap();
-  await expect(principal(page).getByRole('alert')).toBeVisible();
+  await expect(principal(page).getByRole('alert')).toContainText('não conseguiu guardar o lançamento');
+  await expect(page.getByText(/^Lançado/)).toHaveCount(0);
   await expect(campo(page, CAIXA)).toHaveValue('6');
   await expect(page.getByRole('radio', { name: 'João' })).toBeChecked();
   expect(await gravadas()).toEqual([]);
@@ -129,22 +134,25 @@ test('a rede cai ao lançar: o que foi digitado fica, e com ela de volta entra u
   expect((await gravadas()).map(({ qtd }) => qtd)).toEqual([6]);
 });
 
-test('sessão encerrada com Lançar aberto: vai para Entrar, nada é gravado, e as cópias não ficam para outra pessoa', async ({ browser }) => {
+test('sessão encerrada com Lançar aberto: vai para Entrar, nada é gravado, o item espera por quem lançou, e as cópias não ficam para outra pessoa', async ({ browser }) => {
   await gravar(rui, { quantidade: 1 });
   const { page, context } = await celular(browser, rui);
   await abrir(page);
   await preencher(page);
   await lancar(page).tap();
   await estaNaTela(page, 'funcionario', COLETA);
+  await esperarFila(page);
   expect(await guardada(page, 'fornecedores-do-dia')).not.toBeNull();
+  expect(await guardada(page, 'opcoes-da-coleta')).not.toBeNull();
   await preencher(page);
   await sql('delete from sessoes where perfil_id = (select id from perfis where telefone = $1)', [rui.telefone]);
   await lancar(page).tap();
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   expect(await gravadas()).toHaveLength(2);
+  await esperarFila(page, 1);
   await entrar(page, contas.admin.telefone);
   await expect(item(page, 'Mais')).toBeVisible();
-  for (const chave of ['coleta', 'fornecedores-do-dia']) expect(await guardada(page, chave)).toBeNull();
+  for (const chave of ['coleta', 'opcoes-da-coleta', 'fornecedores-do-dia']) expect(await guardada(page, chave)).toBeNull();
   await esperarApp(page);
   await context.setOffline(true);
   await page.goto(servidor.url + COLETA[1]);
@@ -196,7 +204,7 @@ test('dois celulares lançam ao mesmo tempo: os dois contam, sem erro', async ({
   }
 });
 
-test('sair antes da resposta: se falhou, o aviso diz qual produto; se deu certo, o lançamento está lá', async ({ browser }) => {
+test('sair antes da resposta: com o aparelho cheio, se falhou, o aviso diz qual produto; se deu certo, o lançamento está lá', async ({ browser }) => {
   const { page } = await celular(browser, rui);
   const aviso = page.getByRole('alert').filter({ hasText: 'Tomate' });
   await preencher(page);
@@ -210,7 +218,9 @@ test('sair antes da resposta: se falhou, o aviso diz qual produto; se deu certo,
   await item(page, 'Coleta').tap();
   await expect.poll(() => linhas(page)).toEqual([`${CAIXA} 6, de João`]);
   await expect(aviso).toHaveCount(0);
+  await esperarFila(page);
 
+  await semEspaco(page);
   await preencher(page);
   let recebido = false;
   servidor.antes = (req, res) => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
+import { versaoEmBaixo } from '@/lib/margemDoFoco';
 import styles from './AvisoVersaoNova.module.css';
 
 const UMA_HORA_MS = 60 * 60 * 1000;
@@ -94,9 +95,9 @@ export default function AvisoVersaoNova() {
   }
 
   return (
-    <div role="status" className={styles.area}>
+    <div role="status">
       {haVersaoNova && (
-        <div className={styles.aviso}>
+        <div ref={versaoEmBaixo} data-ha-versao="" className={styles.aviso}>
           <p>Há uma versão nova.</p>
           <Button variant="destaque" loading={atualizando} onClick={atualizar}>
             Atualizar

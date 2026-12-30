@@ -6,6 +6,7 @@ const { estaNaTela } = require('./telas');
 
 const COLETA = ['Coleta', '/equipe/coleta/'];
 const LANCAR = ['Lançar coleta', '/equipe/coleta/lancar/'];
+const ENVIOS = ['Envios', '/equipe/envios/'];
 const ANULAR = ['Anular lançamento', '/equipe/coleta/anular/'];
 const CAIXA = 'Tomate italiano, Caixa (20 kg)';
 const VIEWPORT = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' };
@@ -93,12 +94,34 @@ async function escolherFornecedor(page, nome) {
   } else await page.locator('label', { has: radio }).tap();
   await expect(radio).toBeChecked();
 }
-// De Lançar, com o produto já escolhido, até Coleta.
+// O que está na fila do aparelho, lido direto do banco dele. Sem banco, `null`: abrir criaria um.
+const naFila = (page) =>
+  page.evaluate(async () => {
+    if (!(await indexedDB.databases()).some(({ name }) => name === 'fila')) return null;
+    const esperar = (pedido) => new Promise((resolve, reject) => Object.assign(pedido, { onsuccess: () => resolve(pedido.result), onerror: () => reject(pedido.error) }));
+    const banco = await esperar(indexedDB.open('fila'));
+    try {
+      return await esperar(banco.transaction('envios').objectStore('envios').getAll());
+    } finally {
+      banco.close();
+    }
+  });
+// Lançar volta para Coleta sem esperar o servidor. Vazia, tudo já está no banco.
+const esperarFila = (page, quantos = 0, timeout = 5000) => expect.poll(async () => (await naFila(page))?.length ?? 0, { message: 'itens na fila do aparelho', timeout }).toBe(quantos);
+// O aparelho está cheio: a tela envia direto e mostra o erro no formulário. Vale da próxima página em diante.
+const semEspaco = (page) =>
+  page.addInitScript(() => {
+    IDBObjectStore.prototype.add = () => {
+      throw new DOMException('cheio', 'QuotaExceededError');
+    };
+  });
+// De Lançar, com o produto já escolhido, até o lançamento chegar ao servidor e a pessoa estar em Coleta.
 async function lancarTudo(page, papel, { nome, quantidade, fornecedor }) {
   await campo(page, nome).fill(quantidade);
   await escolherFornecedor(page, fornecedor);
   await lancar(page).tap();
   await estaNaTela(page, papel, COLETA);
+  await esperarFila(page);
 }
 
-module.exports = { COLETA, LANCAR, ANULAR, CAIXA, abrirColetas, diaEMes, tituloDo, linhas, lancados, irLancar, lancar, escolherProduto, escreverProduto, escolherFornecedor, lancarTudo };
+module.exports = { COLETA, LANCAR, ENVIOS, ANULAR, CAIXA, abrirColetas, diaEMes, tituloDo, linhas, lancados, irLancar, lancar, escolherProduto, escreverProduto, escolherFornecedor, naFila, esperarFila, semEspaco, lancarTudo };

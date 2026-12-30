@@ -35,12 +35,81 @@
   border-bottom: 1px solid var(--cor-borda);
 }
 
+.preso,
+.regiao {
+  position: sticky;
+  bottom: calc(var(--preso-embaixo) - var(--soltar, 0px));
+  z-index: 3;
+}
+
+/* A margem de dentro conta na altura guardada. */
+.preso,
+.regiao {
+  display: flow-root;
+}
+
+/* A altura guardada é só para depois que o aviso sai: com a tela girada ou outra letra, o aviso à vista tem a sua. */
+.antiga:not(.resolvida),
+.preso:not(.vazio),
+.regiao:not(:empty) {
+  min-height: 0 !important;
+}
+
+/* Só texto, por cima da lista: o toque passa. */
+.regiao {
+  pointer-events: none;
+}
+
+/* Só guarda o lugar. */
+.vazio {
+  visibility: hidden;
+}
+
+.compacta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-1) var(--espaco-3);
+  max-height: var(--limite-embaixo);
+  margin-top: var(--espaco-3);
+  overflow-y: auto;
+  padding: var(--espaco-1) var(--espaco-2) var(--espaco-1) var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-left: 0.375rem solid var(--cor-alerta);
+  background: var(--cor-fundo);
+}
+
+/* O botão divide a linha com o texto. Com letra ampliada, passa para baixo dele. */
+.compacta > p {
+  flex: 1 1 7.5rem;
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+/* O espaço é do texto. A borda já marca o aviso. */
+.compacta svg {
+  display: none;
+}
+
+.compacta > button {
+  flex: 0 1 6rem;
+  min-height: var(--toque);
+  padding-inline: var(--espaco-2);
+  font-size: var(--letra-base);
+  line-height: 1.2;
+}
+
 /* Vazia, não pode ocupar um vão entre as partes da tela. */
-.regiao:empty {
+.regiao:empty:not(.guardada) {
   position: absolute;
+  bottom: auto;
 }
 
 .atualizando {
-  margin-bottom: var(--espaco-4);
+  margin-top: var(--espaco-3);
+  padding: var(--espaco-2) var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  background: var(--cor-campo-fixo);
   font-weight: var(--peso-forte);
 }

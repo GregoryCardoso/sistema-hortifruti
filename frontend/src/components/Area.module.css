@@ -49,16 +49,83 @@
   order: 1;
 }
 
+/* Só as faixas, que ficam embaixo, a deixariam sem tamanho nenhum, como se estivesse escondida. */
+.regiao {
+  min-height: 1px;
+  margin-bottom: -1px;
+}
+
+/* Fora do lugar na página, por cima do fim dela. O conteúdo tem folga embaixo (lib/margemDoFoco.ts) e nunca fica escondido.
+   Se não couber em --limite-embaixo (globals.css), rola por dentro. */
+.faixas {
+  position: fixed;
+  right: env(safe-area-inset-right);
+  bottom: var(--altura-da-base, 0px);
+  left: env(safe-area-inset-left);
+  z-index: 5;
+  container-type: inline-size;
+  max-height: var(--limite-embaixo);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .faixa {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--espaco-2) var(--espaco-3);
-  padding: var(--espaco-3) var(--espaco-5);
+  padding: var(--espaco-1) var(--espaco-4);
   background: var(--cor-caixa);
   color: var(--cor-texto);
   font-weight: var(--peso-forte);
+}
+
+/* O botão divide a linha com o texto, e quebra em duas se preciso. */
+.acoes {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--espaco-2);
+}
+
+.acoes > * {
+  min-width: var(--toque);
+  padding-inline: var(--espaco-3);
+  line-height: 1.2;
+}
+
+.faixa > .falha {
+  flex: 1 1 60%;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+/* Conexão e fila em uma faixa: dois botões não cabem ao lado do texto, só com a tela deitada. */
+.dupla {
+  flex-wrap: wrap;
+}
+
+.dupla > .falha {
+  flex: 1 1 15rem;
+}
+
+/* O que espera no aparelho. */
+.fila {
+  border-top: 1px solid var(--cor-borda);
+  background: var(--cor-campo-fixo);
+}
+
+/* Encostado nas faixas, o aviso que chega depois. */
+.faixas .aviso {
+  border-top: 1px solid var(--cor-borda);
+}
+
+.recusados {
+  border-top: 0.375rem solid var(--cor-erro);
+  background: var(--cor-fundo);
+}
+
+.recusados svg {
+  color: var(--cor-erro);
 }
 
 .falha {
@@ -92,7 +159,7 @@
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  padding: var(--espaco-5);
+  padding: var(--espaco-5) var(--espaco-5) calc(var(--espaco-5) + var(--folga-embaixo, 0px));
 }
 
 /* Ação e menu presos embaixo, mas ocupando lugar na página: o conteúdo nunca fica atrás, com letra de qualquer tamanho. */
@@ -103,14 +170,16 @@
   container-type: inline-size;
 }
 
-/* Com letra ampliada ou muitas falhas, rola por dentro em vez de cobrir a tela. */
+/* Só diz onde fica: o aviso preso (Consulta) rola com a página toda. */
+.fim {
+  display: contents;
+}
+
 .falhas {
   display: flex;
   flex-direction: column;
   gap: var(--espaco-3);
-  max-height: 45vh;
-  padding: var(--espaco-3) var(--espaco-5);
-  overflow-y: auto;
+  padding: var(--espaco-2) var(--espaco-5);
   overflow-wrap: anywhere;
   border-top: 0.375rem solid var(--cor-erro);
   background: var(--cor-fundo);
@@ -175,6 +244,30 @@
 /* Letra ampliada. `rem` em @container acompanha a letra da página; em @media, não.
    Os tamanhos ficam em px de propósito: em rem, cresceriam junto e o menu tomaria a tela. */
 @container (max-width: 16rem) {
+  .faixa {
+    flex-wrap: wrap;
+    padding: 4px 16px;
+  }
+
+  .faixa > .falha {
+    flex-basis: auto;
+    line-height: 1.2;
+  }
+
+  .acoes > * {
+    min-height: 48px;
+    padding: 4px 12px;
+  }
+
+  .faixas svg {
+    display: none;
+  }
+
+  .faixas .aviso {
+    padding: 6px 16px;
+    line-height: 1.2;
+  }
+
   .acao:not(:empty) {
     padding: 6px 16px;
   }

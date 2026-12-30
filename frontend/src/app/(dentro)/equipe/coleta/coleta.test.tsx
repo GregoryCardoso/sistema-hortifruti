@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-// Coleta, Lançar e Anular dentro da moldura, com uma API falsa que grava, repete e recusa como o servidor.
+// Coleta, Lançar e Anular dentro da moldura, com uma API falsa que grava, repete e recusa como o servidor. O que espera na fila está em envios.test.tsx.
+import 'fake-indexeddb/auto';
+import { locks } from 'node:worker_threads';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import Dexie from 'dexie';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
@@ -71,6 +74,8 @@ function servidor(url: string, { method, body }: RequestInit) {
   return ok({ lancamento: gravados.get(novo.id), repetido });
 }
 
+// O jsdom não tem. Sem ele, o envio que sobrou de um teste andaria junto com o do seguinte.
+Object.defineProperty(navigator, 'locks', { value: locks });
 beforeEach(() => {
   hoje = hojeEmSaoPaulo();
   ontem = somarDias(hoje, -1);
@@ -87,9 +92,16 @@ beforeEach(() => {
     return res;
   }));
 });
-afterEach(() => {
+// O aparelho está cheio: vale o envio direto.
+const semEspaco = () =>
+  vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
+    throw new DOMException('cheio', 'QuotaExceededError');
+  });
+afterEach(async () => {
   cleanup();
   localStorage.clear();
+  vi.restoreAllMocks();
+  await Dexie.delete('fila');
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -145,6 +157,78 @@ test('Coleta: o que foi coletado e de quem, os só anulados no fim, e nada de pe
   expect(caminho(screen.getByRole('link', { name: 'Lançar coleta' }))).toBe('/equipe/coleta/lancar/');
 });
 
+test('Coleta: quando as linhas mudam de lugar, o toque é ignorado por um instante; quantidade, teclado, primeira lista e outro dia não contam', async () => {
+  dias[ontem] = [linha('uva', 'Uva', [lancamento('u', 2)])];
+  // `true` se o toque abriria a linha. O jsdom não troca de página: quem impede é sempre este ouvinte, o último.
+  let abriu = false;
+  const ouvir = (event: Event) => {
+    abriu = !event.defaultPrevented;
+    event.preventDefault();
+  };
+  window.addEventListener('click', ouvir);
+  const nome = (produto: string) => main().getByRole('link', { name: new RegExp(`^${produto}`) });
+  const soltar = (produto: string, detail = 1) => {
+    router.push.mockClear();
+    abriu = false;
+    fireEvent.click(nome(produto), { detail });
+    return abriu || router.push.mock.calls.length > 0;
+  };
+  const tocar = (produto: string) => (fireEvent.pointerDown(nome(produto)), soltar(produto));
+  const passar = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const buscarDeNovo = async (linhas: LinhaDaColeta[], pronto: () => void) => {
+    dias[hoje] = linhas;
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(pronto);
+  };
+  try {
+    await abrir();
+    expect(tocar('Tomate')).toBe(true);
+    const [couve, tomate] = dias[hoje];
+
+    // Só a quantidade.
+    const mais = linha('tomate', 'Tomate', [...tomate.lancamentos, lancamento('n', 5)], { conteudo: '20 kg' });
+    await buscarDeNovo([couve, mais], () => expect(nome('Tomate')).toHaveTextContent('15'));
+    expect(tocar('Tomate')).toBe(true);
+
+    // Entra uma no meio. O teclado continua, com o foco onde estava.
+    nome('Tomate').focus();
+    const focada = nome('Tomate');
+    const jilo = linha('jilo', 'Jiló', [lancamento('j', 1)]);
+    await buscarDeNovo([couve, jilo, mais], () => expect(nome('Jiló')).toBeInTheDocument());
+    expect(tocar('Jiló')).toBe(false);
+    expect(soltar('Tomate', 0)).toBe(true);
+    expect(nome('Tomate')).toBe(focada);
+    expect(focada).toHaveFocus();
+    await passar(600);
+    expect(tocar('Tomate')).toBe(true);
+
+    // O toque que começou antes da mudança não vale, mesmo solto bem depois dela.
+    fireEvent.pointerDown(nome('Tomate'));
+    await buscarDeNovo([couve, mais], () => expect(main().queryByRole('link', { name: /^Jiló/ })).toBeNull());
+    await passar(600);
+    expect(soltar('Tomate')).toBe(false);
+    expect(tocar('Tomate')).toBe(true);
+
+    // Troca de ordem, anulada e saída, em seguida: meio segundo depois da última, volta a abrir.
+    await buscarDeNovo([jilo, couve, mais], () => expect(main().getAllByRole('link')[0]).toBe(nome('Jiló')));
+    expect(tocar('Couve')).toBe(false);
+    const anulada = linha('jilo', 'Jiló', [lancamento('j', 1, 'João', { motivoAnulacao: 'x' })]);
+    await buscarDeNovo([anulada, couve, mais], () => expect(main().getByRole('heading', { name: 'Anulados (1)' })).toBeInTheDocument());
+    expect(tocar('Jiló')).toBe(false);
+    await buscarDeNovo([couve, mais], () => expect(main().queryByRole('link', { name: /^Jiló/ })).toBeNull());
+    expect(tocar('Tomate')).toBe(false);
+    await passar(600);
+    expect(tocar('Tomate')).toBe(true);
+
+    // Outro dia é uma lista nova.
+    fireEvent.change(screen.getByLabelText('Dia da coleta'), { target: { value: ontem } });
+    await waitFor(() => expect(nome('Uva')).toBeInTheDocument());
+    expect(tocar('Uva')).toBe(true);
+  } finally {
+    window.removeEventListener('click', ouvir);
+  }
+});
+
 test('Coleta: a marcação antiga de item avulso não abre Lançar, e só quem pode anula', async () => {
   dias[hoje] = [linha('g', 'gilo', [lancamento('g1', 4, null)], { tipo: 'escrito', unidadeId: null })];
   await abrir();
@@ -179,20 +263,22 @@ test('dia: o funcionário tem hoje e ontem, e o admin, qualquer um até hoje; o 
   await waitFor(() => expect(campo()).toHaveFocus());
 });
 
-test('sem internet ao reabrir: a última lista vista, com a hora, só para ver; com a rede de volta, destrava', async () => {
+test('sem internet ao reabrir: a última lista vista, com a hora, e as linhas abrem Lançar; anular, só com a rede de volta', async () => {
+  dias[hoje].push(linha('g', 'gilo', [lancamento('g1', 4, null, { meu: true })], { tipo: 'escrito', unidadeId: null }));
   await abrir();
   await waitFor(() => expect(localStorage.getItem('coleta')).toContain('Tomate'));
   cleanup();
   semRede = true;
   await abrir();
   expect(screen.getByText(/^Sem internet\. Lista vista em \d\d\/\d\d, \d\d:\d\d\. Pode ter mudado\.$/)).toBeInTheDocument();
-  expect(screen.getByText('Para lançar, é preciso internet.')).toBeInTheDocument();
-  expect(itens()).toEqual(['Couve, Molho8, de Maria', 'Tomate, Caixa (20 kg)10, de João e Maria']);
-  expect(main().queryByRole('link')).toBeNull();
+  expect(screen.getByRole('main')).not.toHaveTextContent('é preciso internet');
+  expect(itens().slice(0, 2)).toEqual(['Couve, Molho8, de Maria', 'Tomate, Caixa (20 kg)10, de João e Maria']);
+  expect(caminho(main().getByRole('link', { name: /^Tomate/ }))).toBe(`/equipe/coleta/lancar/?id=a&data=${hoje}`);
+  expect(main().queryByRole('link', { name: /^Anular/ })).toBeNull();
   semRede = false;
   fireEvent.click(main().getByRole('button', { name: 'Tentar de novo' }));
-  expect(await main().findByRole('link', { name: /^Couve/ })).toBeInTheDocument();
-  expect(screen.getByRole('main')).not.toHaveTextContent(/Sem internet|é preciso internet/);
+  expect(await main().findByRole('link', { name: /^Anular 4/ })).toBeInTheDocument();
+  expect(screen.getByRole('main')).not.toHaveTextContent('Sem internet');
 });
 
 test('sem internet: a guardada de ontem só aparece com ontem escolhido; a de antes, a de outra pessoa e a estragada, nunca', async () => {
@@ -236,6 +322,7 @@ test('Lançar pela linha: tudo começa vazio, os lançados do dia aparecem, e s�
   expect(screen.getByText('Hoje já tem 6 de João neste produto. Se for mais uma viagem, pode lançar.')).toBeInTheDocument();
   lancar();
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/coleta/'));
+  await waitFor(() => expect(enviados).toHaveLength(1));
   expect(enviados).toEqual([['POST /lancamentos', { id: expect.stringMatching(/^[\da-f-]{36}$/), pessoaId: 'eu', fornecedorId: 'joao', quantidade: 6, haSegundos: 0, produtoUnidadeId: 'tomate' }]]);
 });
 
@@ -274,7 +361,8 @@ test('sem fornecedor cadastrado: o funcionário é avisado, e o admin tem o cami
   await abrirLancar();
   expect(caminho(screen.getByRole('link', { name: 'Cadastrar fornecedor' }))).toBe('/equipe/mais/fornecedores/novo/');
   expect(screen.getByRole('main')).not.toHaveTextContent('Peça ao dono');
-  expect(within(screen.getByRole('region', { name: 'Já lançados' })).getByRole('listitem')).toHaveTextContent('6 de João, 08:40, AnaAnular');
+  // Abre com a lista do aparelho, e a resposta troca o que mudou.
+  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Já lançados' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['6 de João, 08:40, AnaAnular']));
 });
 
 test('sem produto escolhido: a busca no catálogo e, sem resultado, o nome escrito à mão, com a unidade', async () => {
@@ -302,6 +390,7 @@ test('sem produto escolhido: a busca no catálogo e, sem resultado, o nome escri
   escolherNaBusca('Maria');
   lancar();
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/coleta/'));
+  await waitFor(() => expect(enviados).toHaveLength(1));
   expect(enviados[0][1]).toMatchObject({ nome: 'Jiló roxo', unidadeId: 'kg', quantidade: 0.5, fornecedorId: 'maria' });
   expect(enviados[0][1]).not.toHaveProperty('produtoUnidadeId');
 });
@@ -316,7 +405,8 @@ test('o escrito à mão já lançado é achado pelo nome e pela unidade, sem lig
   expect(screen.getByRole('region', { name: 'Já lançados' })).toHaveTextContent('3 de João');
 });
 
-test('resposta perdida: reenvia com o mesmo id e a hora do primeiro toque; se mudou algo no meio, diz o que ficou gravado', async () => {
+test('aparelho cheio, resposta perdida: reenvia com o mesmo id e a hora do primeiro toque; se mudou algo no meio, diz o que ficou gravado', async () => {
+  semEspaco();
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
     await abrirLancar();
@@ -324,7 +414,9 @@ test('resposta perdida: reenvia com o mesmo id e a hora do primeiro toque; se mu
     escolherNaBusca('João');
     perderResposta = true;
     lancar();
-    await main().findByRole('alert');
+    expect(await main().findByRole('alert')).toHaveTextContent('Este aparelho não conseguiu guardar o lançamento, e não há internet. Não feche esta tela e tente de novo.');
+    expect(screen.getByLabelText(/^Quantidade de/)).toHaveValue('6');
+    expect(document.body).not.toHaveTextContent('Lançado:');
     vi.setSystemTime(Date.now() + 90_000);
     perderResposta = false;
     digitar(/^Quantidade de/, '7');
@@ -338,7 +430,8 @@ test('resposta perdida: reenvia com o mesmo id e a hora do primeiro toque; se mu
   }
 });
 
-test('recusas: o fornecedor que sumiu, o id de outra pessoa e a conta trocada', async () => {
+test('aparelho cheio, recusas: o fornecedor que sumiu, o id de outra pessoa e a conta trocada', async () => {
+  semEspaco();
   await abrirLancar();
   digitar(/^Quantidade de/, '6');
   escolherNaBusca('João');
@@ -424,6 +517,7 @@ test('a meia-noite passa com a lista de hoje aberta: Anular e Lançar continuam 
 test('Lançar: o botão fica fora do conteúdo que rola, junto do menu, envia com Enter e leva até o erro geral', async () => {
   const rolar = vi.fn();
   Element.prototype.scrollIntoView = rolar;
+  semEspaco();
   try {
     await abrirLancar();
     expect(screen.getByRole('main')).not.toContainElement(botao('Lançar'));

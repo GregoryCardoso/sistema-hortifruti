@@ -1,17 +1,34 @@
-.area {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-
+/* Chega com a pessoa já na tela: fica por cima do fim da página, acima do menu, e não move nada (lib/margemDoFoco.ts). */
 .aviso {
+  position: fixed;
+  right: 0;
+  bottom: var(--altura-da-base, 0px);
+  left: 0;
+  z-index: 10;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--espaco-2) var(--espaco-3);
-  padding: calc(var(--espaco-2) + env(safe-area-inset-top)) var(--espaco-4) var(--espaco-2);
+  padding: var(--espaco-1) var(--espaco-4);
   background: var(--cor-caixa);
   color: var(--cor-texto);
   font-weight: var(--peso-forte);
+  max-height: var(--limite-embaixo);
+  overflow-y: auto;
+}
+
+/* Pode esperar: aparece quando a faixa da moldura sair. */
+:global(body:has([data-faixas])) .aviso {
+  display: none;
+}
+
+/* Com letra ampliada, encurta para sobrar conteúdo à vista. */
+.aviso > p {
+  line-height: 1.2;
+}
+
+.aviso > button {
+  min-height: min(var(--toque), 56px);
+  padding: min(var(--espaco-1), 4px) min(var(--espaco-4), 16px);
 }

@@ -125,6 +125,8 @@ async function conferirTamanhos(page, { semRolar = true } = {}) {
 // Nada de rolagem lateral, texto cortado ou menu por cima do conteúdo, no começo e no fim da página.
 const problemasDaMoldura = (page) =>
   page.evaluate(async () => {
+    // As faixas são medidas de novo no quadro seguinte ao da mudança de letra.
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     const problemas = [];
     const raiz = document.documentElement;
     const nav = document.querySelector('nav');
@@ -152,6 +154,9 @@ const problemasDaMoldura = (page) =>
     conferirMenu('no fim');
     const ultimo = [...document.querySelectorAll('main *')].reduce((max, el) => Math.max(max, el.getBoundingClientRect().bottom), 0);
     if (ultimo > base.getBoundingClientRect().top + 1) problemas.push('o menu cobre o fim do conteúdo');
+    const faixas = document.querySelector('[data-faixas]')?.getBoundingClientRect();
+    if (faixas && ultimo > faixas.top + 1) problemas.push('as faixas cobrem o fim do conteúdo');
+    if (faixas && Math.abs(faixas.bottom - base.getBoundingClientRect().top) > 1) problemas.push('faixas longe da ação e do menu');
     const altura = base.getBoundingClientRect().height;
     if (getComputedStyle(raiz).fontSize === '32px' && altura > innerHeight * 0.3) problemas.push(`menu e ação com ${altura} px`);
     scrollTo(0, 0);

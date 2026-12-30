@@ -67,7 +67,8 @@ function FormularioDeResolver({ item, verComoFicou }: { item: ItemAguardando; ve
   }, [erro]);
 
   const erroDe = (campo: string) => (erro?.field === campo ? erro.message : undefined);
-  const erroGeral = erro && (!forma || erro.field !== CAMPO[forma]) ? erro.message : undefined;
+  // "Aceitar" não tem campo: ali, todo erro é geral.
+  const erroGeral = erro && (!erro.field || !forma || erro.field !== CAMPO[forma]) ? erro.message : undefined;
   const semForma = conferiu && forma === null;
 
   function escolher(nova: Forma) {

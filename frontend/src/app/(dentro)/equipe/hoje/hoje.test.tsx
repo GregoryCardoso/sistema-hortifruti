@@ -250,6 +250,26 @@ test('cadastrar, aceitar e recusar mandam só os próprios campos; o motivo vazi
   await waitFor(() => expect(enviados()).toEqual([['recusar', { versao: 3, motivo: '' }], ['cadastrar', { versao: 3, nome: 'Jiló' }], ['aceitar', { versao: 3 }]]));
 });
 
+test('aceitar: sem campo na forma, o erro sem campo aparece, e o pedido que mudou tem "Ver como ficou"', async () => {
+  await abrirItem();
+  escolher('Aceitar só desta vez');
+  const certo = api['POST /api/itens-aguardando/i1/aceitar'];
+  api['POST /api/itens-aguardando/i1/aceitar'] = () => recusa(503, 'SISTEMA_OCUPADO', 'O sistema está ocupado. Tente de novo.');
+  salvar();
+  expect(await screen.findByRole('alert')).toHaveTextContent('O sistema está ocupado. Tente de novo.');
+  expect(screen.queryByRole('button', { name: 'Ver como ficou' })).not.toBeInTheDocument();
+  api['POST /api/itens-aguardando/i1/aceitar'] = () => recusa(409, 'PEDIDO_MUDOU', 'Este pedido mudou depois que você abriu.');
+  salvar();
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Este pedido mudou depois que você abriu.'));
+  aguardando = [{ ...ITEM, versao: 4, quantidade: 9 }];
+  api['POST /api/itens-aguardando/i1/aceitar'] = certo;
+  fireEvent.click(screen.getByRole('button', { name: 'Ver como ficou' }));
+  expect(await screen.findByText('9 Caixa')).toBeInTheDocument();
+  escolher('Aceitar só desta vez');
+  salvar();
+  await waitFor(() => expect(enviados().at(-1)).toEqual(['aceitar', { versao: 4 }]));
+});
+
 test('o cliente mudou o pedido: "Ver como ficou" traz o novo; item que saiu ou não existe mostra a saída', async () => {
   await abrirItem();
   escolher('Recusar');

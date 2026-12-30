@@ -30,7 +30,7 @@ const PEDIR_PARA = [
   ['Revisar pedido', '/equipe/hoje/pedir/revisar/'],
 ];
 // A partir de Coleta, pela equipe.
-const DE_COLETA = [['Lançar coleta', '/equipe/coleta/lancar/'], ['Anular lançamento', '/equipe/coleta/anular/']];
+const DE_COLETA = [['Lançar coleta', '/equipe/coleta/lancar/'], ['Anular lançamento', '/equipe/coleta/anular/'], ['Envios', '/equipe/envios/']];
 // A partir de Hoje, só pelo funcionário.
 const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 // A partir de Notas e de Nota.

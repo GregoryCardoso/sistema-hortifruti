@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Conta from '@/app/(dentro)/conta/Conta';
 import PaginaInicial from '@/app/page';
 import QueryProvider from '@/components/QueryProvider';
+import { useAviso, useFalhas } from '@/lib/memoria';
 import { abrirDoZero } from '@/lib/navegar';
 import Area from './Area';
 import TrocaDeConta from './TrocaDeConta';
@@ -118,6 +119,67 @@ test.each([['admin', 'Pedidos', '/equipe/pedidos/'], ['funcionario', 'Hoje', '/e
   abrir('/equipe/hoje/pedir/');
   expect((await screen.findByRole('link', { name: 'Voltar' })).getAttribute('href')!.replace(/\/?$/, '/')).toBe(caminho);
   expect(itens().filter((a) => a.hasAttribute('aria-current')).map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([[nome, 'true']]);
+});
+
+test('o aviso que vem com a tela fica em cima; o que chega depois, na mesma tela, fica embaixo, e o lugar do primeiro continua', async () => {
+  fetchMock.mockImplementation(async () => responder(ANA));
+  function Avisar() {
+    const { avisar } = useAviso();
+    return (
+      <>
+        <button onClick={() => avisar({ texto: 'Primeiro.', tela: '/equipe/coleta/' })}>Primeiro</button>
+        <button onClick={() => avisar({ texto: 'Segundo.', tela: null })}>Segundo</button>
+      </>
+    );
+  }
+  const { rerender } = abrir('/equipe/hoje/', <Avisar />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Primeiro' }));
+  expect(screen.queryByText('Primeiro.')).not.toBeInTheDocument();
+  window.history.replaceState(null, '', '/equipe/coleta/');
+  rerender(<Area><Avisar /></Area>);
+  expect((await screen.findByText('Primeiro.')).closest('[data-faixas]')).toBeNull();
+  expect(screen.getByText('Primeiro.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Segundo' }));
+  expect((await screen.findByText('Segundo.')).closest('[data-faixas]')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toContainElement(screen.getByText('Segundo.'));
+  expect(screen.getByText('Primeiro.')).not.toBeVisible();
+});
+
+test('o aviso sem tela, já visto em uma, não aparece nem guarda lugar na seguinte', async () => {
+  fetchMock.mockImplementation(async () => responder(ANA));
+  function Avisar() {
+    const { avisar } = useAviso();
+    return <button onClick={() => avisar({ texto: 'De fora.', tela: null })}>Avisar</button>;
+  }
+  const { rerender } = abrir('/equipe/hoje/', <Avisar />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Avisar' }));
+  expect(await screen.findByText('De fora.')).toBeVisible();
+  window.history.replaceState(null, '', '/equipe/coleta/');
+  rerender(<Area>x</Area>);
+  await screen.findByRole('heading', { name: 'Coleta' });
+  expect(screen.queryByText('De fora.')).toBeNull();
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+});
+
+test('embaixo, um aviso por vez: a falha que pede "Entendi" vem antes da conexão, que vem antes do aviso de sucesso', async () => {
+  guardar();
+  fetchMock.mockImplementation(semRede);
+  function Avisar() {
+    const { avisar } = useAviso();
+    const { avisarFalha } = useFalhas();
+    return <button onClick={() => (avisar({ texto: 'Salvo.', tela: null }), avisarFalha('Não foi salvo.'))}>Avisar</button>;
+  }
+  const { container } = abrir('/equipe/hoje/', <Avisar />);
+  const embaixo = () => [...container.querySelectorAll('[data-faixas]')].map((el) => el.textContent);
+  await waitFor(() => expect(embaixo()).toEqual([`${SEM_CONEXAO}Tentar de novo`]));
+  fireEvent.click(screen.getByRole('button', { name: 'Avisar' }));
+  await waitFor(() => expect(embaixo()).toEqual(['Não foi salvo.Entendi']));
+  expect(screen.getByRole('alert')).toHaveTextContent('Não foi salvo.');
+  fireEvent.click(screen.getByRole('button', { name: 'Entendi' }));
+  await waitFor(() => expect(embaixo()).toEqual([`${SEM_CONEXAO}Tentar de novo`]));
+  fetchMock.mockImplementation(async () => responder(ANA));
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+  await waitFor(() => expect(embaixo()).toEqual(['Salvo.']));
 });
 
 test('sem sessão, vai para Entrar com o endereço para voltar', async () => {

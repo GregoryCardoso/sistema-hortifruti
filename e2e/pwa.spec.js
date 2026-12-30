@@ -21,7 +21,7 @@ const marcar = (page) => page.evaluate(() => (window.semRecarregar = true));
 const marcada = (page) => page.evaluate(() => window.semRecarregar === true);
 
 // O app procura versão nova ao voltar para a frente.
-const voltarParaFrente = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+const voltarParaFrente = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
 
 async function abrir(page, url = servidor.url) {
   await page.goto(url);
