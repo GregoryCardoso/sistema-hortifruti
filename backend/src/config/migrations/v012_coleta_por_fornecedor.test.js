@@ -62,6 +62,8 @@ test('mesmas linhas, quantidades, autores, horas e data de entrega, com nome e u
       })
     );
 
+    // A API de hoje precisa do banco de hoje.
+    await comCliente((client) => migrar(client, MIGRATIONS));
     await sql("update produtos set nome = 'Outro nome' where nome = 'Tomate'");
     const ver = async (data) =>
       (await admin.chamar('get', `/coleta?data=${data}`)).body.data.linhas.map(({ tipo, nome, unidade, conteudo, unidadeId, coletado, lancamentos: [l, ...mais] }) => [

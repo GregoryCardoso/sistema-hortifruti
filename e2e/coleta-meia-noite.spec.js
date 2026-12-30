@@ -22,7 +22,7 @@ test.beforeAll(async () => {
   ({ contas, servidor, sql, rui, celular, gravar } = tudo);
 });
 test.beforeEach(async () => {
-  await sql('truncate coletas');
+  await sql('truncate coletas, encomendas cascade');
   adiantado = MEIA_NOITE - 10 * MINUTO - Date.now();
 });
 test.afterEach(() => tudo.limpar());

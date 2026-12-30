@@ -10,7 +10,7 @@ import {
   Truck,
   type LucideIcon,
 } from 'lucide-react';
-import type { Papel } from '@/types/api';
+import type { LinhaPorProduto, Papel } from '@/types/api';
 
 export const CATALOGO = '/cliente/catalogo/';
 export const REVISAR = '/cliente/catalogo/revisar/';
@@ -21,6 +21,11 @@ const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
 export const PEDIDOS_PENDENTES = '/equipe/pedidos/';
 export const AGUARDANDO = `${PEDIDOS_PENDENTES}aguardando/`;
 export const POR_PRODUTO = `${PEDIDOS_PENDENTES}por-produto/`;
+export const ENCOMENDAS = `${PEDIDOS_PENDENTES}encomendas/`;
+export const NOVA_ENCOMENDA = `${ENCOMENDAS}nova/`;
+const ENCOMENDA_ABERTA = `${ENCOMENDAS}ver/`;
+const PRECO_DA_ENCOMENDA = `${ENCOMENDAS}preco/`;
+const CANCELAR_ENCOMENDA = `${ENCOMENDAS}cancelar/`;
 const EMITIR_NOTA = `${PEDIDOS_PENDENTES}emitir/`;
 export const HOJE = '/equipe/hoje/';
 const RESOLVER_ITEM = `${HOJE}item/`;
@@ -72,6 +77,11 @@ export const TELAS: Tela[] = [
   { caminho: AGUARDANDO, titulo: 'Itens aguardando', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
   { caminho: POR_PRODUTO, titulo: 'Somar por produto', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
   { caminho: EMITIR_NOTA, titulo: 'Emitir nota', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
+  { caminho: ENCOMENDAS, titulo: 'Encomendas', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
+  { caminho: NOVA_ENCOMENDA, titulo: 'Nova encomenda', papeis: ADMIN, dentroDe: ENCOMENDAS },
+  { caminho: ENCOMENDA_ABERTA, titulo: 'Encomenda', papeis: ADMIN, dentroDe: ENCOMENDAS },
+  { caminho: PRECO_DA_ENCOMENDA, titulo: 'Preço da encomenda', papeis: ADMIN, dentroDe: ENCOMENDA_ABERTA, voltarCom: 'encomenda' },
+  { caminho: CANCELAR_ENCOMENDA, titulo: 'Cancelar encomenda', papeis: ADMIN, dentroDe: ENCOMENDA_ABERTA, voltarCom: 'encomenda' },
   { caminho: HOJE, titulo: 'Hoje', papeis: FUNCIONARIO, Icone: CalendarDays },
   // Continua no endereço antigo, como as de criar pedido: há link guardado.
   { caminho: RESOLVER_ITEM, titulo: 'Resolver item', papeis: ADMIN, dentroDe: AGUARDANDO },
@@ -139,6 +149,12 @@ export const telaDeCancelarNota = (nota: string): string => `${CANCELAR_NOTA}?no
 // `dia` é o da lista em que o lançamento foi visto: depois da meia-noite, "hoje" já é outra lista.
 export const telaDeLancar = (visto?: { lancamento: string; dia: string }): string => (visto ? `${LANCAR_COLETA}?id=${encodeURIComponent(visto.lancamento)}&data=${visto.dia}` : LANCAR_COLETA);
 export const telaDeAnular = (lancamento: string, dia: string): string => `${ANULAR_LANCAMENTO}?lancamento=${encodeURIComponent(lancamento)}&data=${dia}`;
+export const verEncomenda = (id: string): string => `${ENCOMENDA_ABERTA}?id=${encodeURIComponent(id)}`;
+export const telaDoPrecoDaEncomenda = (id: string): string => `${PRECO_DA_ENCOMENDA}?encomenda=${encodeURIComponent(id)}`;
+export const telaDeCancelarEncomenda = (id: string): string => `${CANCELAR_ENCOMENDA}?encomenda=${encodeURIComponent(id)}`;
+// Já com o produto de Somar por produto. O escrito à mão vai pelo nome e pela unidade.
+export const telaDeEncomendar = ({ tipo, id, nome, unidadeId }: Pick<LinhaPorProduto, 'tipo' | 'id' | 'nome' | 'unidadeId'>): string =>
+  `${NOVA_ENCOMENDA}?${new URLSearchParams(tipo === 'produto' ? { produto: id } : { nome, unidade: unidadeId })}`;
 export const telaDoFornecedor = (id: string): string => `${FORNECEDORES}editar/?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 

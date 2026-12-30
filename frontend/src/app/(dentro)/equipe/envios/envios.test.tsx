@@ -78,8 +78,9 @@ function servidor(metodo: string, url: string, corpo: NovoLancamento & { motivo?
   if (pathname === '/api/coleta/opcoes') return ok(OPCOES);
   if (pathname === '/api/coleta') {
     const data = searchParams.get('data') ?? hoje;
-    return ok({ hoje, ontem: somarDias(hoje, -1), data, linhas: lista(data) });
+    return ok({ hoje, ontem: somarDias(hoje, -1), data, linhas: lista(data), aBuscar: [] });
   }
+  if (metodo === 'POST' && corpo.pessoaId !== sessao.id) return recusa(409, 'OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
   const anular = /lancamentos\/(.+)\/anular$/.exec(pathname);
   if (anular) {
     const atual = gravados.get(anular[1]);
@@ -87,7 +88,6 @@ function servidor(metodo: string, url: string, corpo: NovoLancamento & { motivo?
     atual.motivo ??= corpo.motivo!;
     return ok({ lancamento: {} });
   }
-  if (corpo.pessoaId !== sessao.id) return recusa(409, 'OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
   const repetido = gravados.has(corpo.id);
   if (!repetido) {
     if (corpo.haSegundos < 0 || corpo.haSegundos > (30 * DIA) / 1000) return recusa(400, 'CAMPO_INVALIDO', 'Os dados enviados estão com erro.', 'haSegundos');
@@ -197,7 +197,7 @@ test('1 e 11: com internet, volta na hora, grava uma linha e nunca aparece duas 
   expect(await screen.findByText('Lançado: 6 Caixa de Tomate, de João.')).toBeInTheDocument();
   await screen.findByText('Nada lançado neste dia.');
   expect(cartoes(/^Aguardando envio \(1\)$/)).toEqual([expect.stringMatching(/^6 Caixa de Tomate, de João\d\d\/\d\d, \d\d:\d\d$/)]);
-  expect(texto()).toContain('Entram na soma quando chegarem.');
+  expect(texto()).toContain('Entram na soma e saem de A buscar quando chegarem.');
 
   const errados: string[] = [];
   const observador = new MutationObserver(() => {
@@ -484,6 +484,25 @@ test('15: chegou com a pergunta aberta: a pessoa é avisada, e o foco não se pe
   expect(gravados.get('a')!.motivo).toBeNull();
   fireEvent.click(pergunta.getByRole('button', { name: 'Voltar' }));
   await waitFor(() => expect(screen.getByText('Tudo enviado.')).toHaveFocus());
+});
+
+test('1.10d, 16: a conta troca entre lançar e anular o desfeito: não é anulado no nome da outra, espera, e vai quando a primeira volta', async () => {
+  await esperar('a', { desfeito: true });
+  antes = (chamada) => void (chamada === 'POST /coleta/lancamentos/anular' && sessao === RUI && (sessao = ANA));
+  abrir('envios');
+  await waitFor(() => expect(sessao).toBe(ANA));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(gravados.get('a')).toMatchObject({ autor: 'rui', motivo: null });
+  expect(await naFila()).toMatchObject([{ id: 'a', pessoaId: 'rui', desfeito: true, situacao: 'aguardando' }]);
+  // Com a Ana dentro, nada do Rui sai.
+  abrir('envios');
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(gravados.get('a')!.motivo).toBeNull();
+  [sessao, antes] = [RUI, () => {}];
+  localStorage.clear();
+  abrir('envios');
+  await vazia();
+  expect(gravados.get('a')).toMatchObject({ autor: 'rui', motivo: 'Desfeito antes de ser enviado.' });
 });
 
 test('16: o de anteontem: o funcionário é avisado para pedir ao dono; o admin anula', async () => {

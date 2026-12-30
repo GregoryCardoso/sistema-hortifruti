@@ -14,7 +14,7 @@ import { diaDaSemana, diaEHora } from '@/lib/datas';
 import { useDataAoEmitir, useFiltrosDosPedidos, useOrigemDaNota, usePedidosPendentes, type FiltrosDosPedidos } from '@/lib/notas';
 import { numeroDaNota, quantosItens } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { AGUARDANDO, PEDIDOS_PENDENTES, PEDIR_PARA, POR_PRODUTO, PRECOS, telaDeEmitir, telaDeResolver, verNota } from '@/lib/telas';
+import { AGUARDANDO, ENCOMENDAS, PEDIDOS_PENDENTES, PEDIR_PARA, POR_PRODUTO, PRECOS, telaDeEmitir, telaDeResolver, verNota } from '@/lib/telas';
 import type { ClienteComPedidos, EntregaPendente, ItemPendente, PedidoPendente, PedidosPendentes as Pendentes } from '@/types/api';
 import { SECUNDARIA } from '../notas/PartesDaNota';
 import FiltroDeData from './FiltroDeData';
@@ -226,6 +226,9 @@ export default function PedidosPendentes() {
           {data && <Avisos avisos={data.avisos} verAtrasados={() => verAtrasados(true)} />}
           <Link href={POR_PRODUTO} prefetch={false} className={SECUNDARIA}>
             Somar por produto
+          </Link>
+          <Link href={ENCOMENDAS} prefetch={false} className={SECUNDARIA}>
+            Encomendas
           </Link>
           <div className={styles.secao}>
             <Campo

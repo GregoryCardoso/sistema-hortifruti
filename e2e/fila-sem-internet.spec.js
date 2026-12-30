@@ -93,7 +93,7 @@ test('modo avião com o app aberto do zero: três lançamentos ficam guardados, 
   await lancar(page).tap();
   await estaNaTela(page, 'funcionario', COLETA);
   await expect(page.getByText('3 aguardando envio')).toBeVisible();
-  await expect(principal(page)).toContainText('Entram na soma quando chegarem.');
+  await expect(principal(page)).toContainText('Entram na soma e saem de A buscar quando chegarem.');
   await expect(principal(page)).toContainText('Nada lançado neste dia.');
   await expect(faixa(page)).toBeVisible();
   await conferir(page, 'coleta com as duas faixas');

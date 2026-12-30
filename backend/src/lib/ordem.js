@@ -5,6 +5,7 @@ const MOSTRAR = 2;
 // Ordem alfabética do português: "Água" fica no A.
 const porNome = (a, b) => compare(a.nome, b.nome);
 const porNomeEUnidade = (a, b) => porNome(a, b) || compare(a.unidade, b.unidade);
+const porFornecedor = (a, b) => compare(a.fornecedor, b.fornecedor);
 const porDescricao = (a, b) => compare(a.descricao, b.descricao);
 // Notas de um dia: por cliente, endereço e número, com as canceladas no fim.
 const porEntrega = (a, b) =>
@@ -18,4 +19,4 @@ function juntarNomes(nomes) {
   return `${primeiros.join(', ')} e mais ${resto} ${resto === 1 ? 'produto' : 'produtos'}`;
 }
 
-module.exports = { juntarNomes, porDescricao, porEntrega, porNome, porNomeEUnidade };
+module.exports = { juntarNomes, porDescricao, porEntrega, porFornecedor, porNome, porNomeEUnidade };

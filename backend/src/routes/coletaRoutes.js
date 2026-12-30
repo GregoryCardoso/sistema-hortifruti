@@ -16,6 +16,6 @@ router.post(
   }),
   controller.lancar
 );
-router.post('/lancamentos/:id/anular', exigirPapel('admin', 'funcionario'), validarCorpo(['motivo']), controller.anular);
+router.post('/lancamentos/:id/anular', exigirPapel('admin', 'funcionario'), validarCorpo(['motivo'], { opcionais: ['pessoaId'] }), controller.anular);
 
 module.exports = router;

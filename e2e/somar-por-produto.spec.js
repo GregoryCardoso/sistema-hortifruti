@@ -84,7 +84,7 @@ test('soma de vários clientes, a data que vai e volta com a busca, resolver, em
   await abrirPedidos(page);
   await irSomar(page);
   await expect(item(page, 'Pedidos')).toHaveAttribute('aria-current', 'true');
-  await expect(linhas(page)).toHaveText([`${TOMATE}20, de 2 clientes`, 'Tomate italiano, Kg0,3, de 1 cliente']);
+  await expect(linhas(page)).toHaveText([`${TOMATE}20, de 2 clientesEncomendar`, 'Tomate italiano, Kg0,3, de 1 clienteEncomendar']);
   await expect(principal(page)).toContainText('1 item aguardando não entra na soma.');
   await expect(principal(page)).toContainText(EXPLICA);
   await expect(principal(page)).not.toContainText('R$');
@@ -95,10 +95,10 @@ test('soma de vários clientes, a data que vai e volta com a busca, resolver, em
   await campoData(page).fill(await diaDaqui(5));
   await irSomar(page);
   await expect(campoData(page)).toHaveValue(await diaDaqui(5));
-  await expect(linhas(page)).toHaveText([`${TOMATE}4, de 1 cliente`, 'Tomate italiano, Kg0,2, de 1 cliente']);
+  await expect(linhas(page)).toHaveText([`${TOMATE}4, de 1 clienteEncomendar`, 'Tomate italiano, Kg0,2, de 1 clienteEncomendar']);
   await expect(principal(page)).not.toContainText('aguardando');
   await campoData(page).fill(await diaDaqui(1));
-  await expect(linhas(page)).toHaveText([`${TOMATE}16, de 2 clientes`, 'Tomate italiano, Kg0,1, de 1 cliente']);
+  await expect(linhas(page)).toHaveText([`${TOMATE}16, de 2 clientesEncomendar`, 'Tomate italiano, Kg0,1, de 1 clienteEncomendar']);
   await conferir(page, 'soma com data');
   await foto(page, 's1-com-data');
   await voltar(page);
@@ -121,7 +121,7 @@ test('soma de vários clientes, a data que vai e volta com a busca, resolver, em
   await estaNaTela(page, 'admin', AGUARDANDO);
   await voltar(page);
   await irSomar(page);
-  await expect(linhas(page)).toHaveText(['jiló, Caixa2, de 1 clienteSó desta vez', `${TOMATE}20, de 2 clientes`, 'Tomate italiano, Kg0,3, de 1 cliente']);
+  await expect(linhas(page)).toHaveText(['jiló, Caixa2, de 1 clienteSó desta vezEncomendar', `${TOMATE}20, de 2 clientesEncomendar`, 'Tomate italiano, Kg0,3, de 1 clienteEncomendar']);
   await expect(principal(page)).not.toContainText('aguardando');
   await voltar(page);
 
@@ -130,7 +130,7 @@ test('soma de vários clientes, a data que vai e volta com a busca, resolver, em
   await botao(page, 'Emitir nota').tap();
   await estaNaTela(page, 'admin', PEDIDOS);
   await irSomar(page);
-  await expect(linhas(page)).toHaveText([/^jiló/, `${TOMATE}10, de 2 clientes`, 'Tomate italiano, Kg0,2, de 1 cliente']);
+  await expect(linhas(page)).toHaveText([/^jiló/, `${TOMATE}10, de 2 clientesEncomendar`, 'Tomate italiano, Kg0,2, de 1 clienteEncomendar']);
 
   await item(page, 'Notas').tap();
   await principal(page).getByRole('link').filter({ hasText: `Nota ${daAna.numero}` }).tap();
@@ -140,7 +140,7 @@ test('soma de vários clientes, a data que vai e volta com a busca, resolver, em
   await expect(link(page, 'Emitir nota')).toBeVisible();
   await item(page, 'Pedidos').tap();
   await irSomar(page);
-  await expect(linhas(page)).toHaveText([/^jiló/, `${TOMATE}20, de 2 clientes`, 'Tomate italiano, Kg0,3, de 1 cliente']);
+  await expect(linhas(page)).toHaveText([/^jiló/, `${TOMATE}20, de 2 clientesEncomendar`, 'Tomate italiano, Kg0,3, de 1 clienteEncomendar']);
 
   await voltar(page);
   await link(page, `Ver nota ${daAna.numero}`).tap();
@@ -152,7 +152,7 @@ test('soma de vários clientes, a data que vai e volta com a busca, resolver, em
   await estaNaTela(page, 'admin', NOTA);
   await item(page, 'Pedidos').tap();
   await irSomar(page);
-  await expect(linhas(page)).toHaveText([/^jiló/, `${TOMATE}10, de 2 clientes`, 'Tomate italiano, Kg0,2, de 1 cliente']);
+  await expect(linhas(page)).toHaveText([/^jiló/, `${TOMATE}10, de 2 clientesEncomendar`, 'Tomate italiano, Kg0,2, de 1 clienteEncomendar']);
 });
 
 test('vazia, muitos produtos com nomes longos, a 200%, com teclado, e sem internet', async ({ browser }) => {
@@ -161,14 +161,14 @@ test('vazia, muitos produtos com nomes longos, a 200%, com teclado, e sem intern
   const { page, context } = await doAdmin(browser);
   await page.goto(servidor.url + SOMA[1]);
   await estaNaTela(page, 'admin', SOMA);
-  await expect(principal(page)).toHaveText(`${EXPLICA}Data da entregaMostrando todas as datas.Nenhum item para somar.`);
+  await expect(principal(page)).toHaveText(`${EXPLICA}A chegar é a soma de todas as encomendas, de qualquer data.Data da entregaMostrando todas as datas.Nenhum item para somar.`);
   await foto(page, 's2-vazia');
 
   await pedir(context, caio, 1, { itens: [await caixas(99999), await quilos(99999.999)], itensDigitados: [...Array(18)].map((_, i) => escrito(`${i} ${LONGO}${LONGO}`.slice(0, 80), 99999)) });
   await sql("update pedido_itens i set situacao = 'ok' from pedidos p where p.id = i.pedido_id and p.status = 'enviado' and i.nome not like '17 %'");
   await page.reload();
   await expect(linhas(page)).toHaveCount(19);
-  await expect(linhas(page).last()).toHaveText('Tomate italiano, Kg99999,999, de 1 cliente');
+  await expect(linhas(page).last()).toHaveText('Tomate italiano, Kg99999,999, de 1 clienteEncomendar');
   await conferir(page, 'soma com nomes longos');
   await foto(page, 's3-longa');
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));

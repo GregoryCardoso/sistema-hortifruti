@@ -46,7 +46,7 @@ async function abrirColetas({ now } = {}) {
     from coletas k join perfis p on p.id = k.lancado_por left join fornecedores f on f.id = k.fornecedor_id order by k.recebido_em, k.id`);
   // Um teste não pode começar em um dia e acabar no outro, e cada um começa sem lançamentos.
   async function preparar() {
-    await sql('truncate coletas');
+    await sql('truncate coletas, encomendas cascade');
     servidor.pedidos.length = 0;
     const [{ falta }] = await sql("select extract(epoch from date_trunc('day', now() at time zone 'America/Sao_Paulo') + interval '1 day' - (now() at time zone 'America/Sao_Paulo'))::float as falta");
     if (falta > 180) return;
@@ -81,7 +81,7 @@ async function escreverProduto(page, nome, unidade) {
   await page.getByLabel('Buscar produto').fill(nome);
   await page.getByRole('button', { name: 'Escrever o nome' }).tap();
   await expect(page.getByLabel('Nome do produto')).toHaveValue(nome);
-  await page.getByLabel('Unidade').selectOption(unidade);
+  await page.getByLabel('Unidade', { exact: true }).selectOption(unidade);
 }
 // Pelo botão, se já foi usado hoje, ou pela busca.
 async function escolherFornecedor(page, nome) {

@@ -1,0 +1,53 @@
+.tela,
+.dados,
+.chegadas {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  overflow-wrap: anywhere;
+}
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.dados {
+  gap: var(--espaco-1);
+}
+
+.etiqueta {
+  align-self: flex-start;
+  padding: 0 var(--espaco-2);
+  border-radius: var(--espaco-1);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+.chegadas {
+  gap: var(--espaco-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.motivo {
+  display: block;
+  color: var(--cor-texto-suave);
+}
+
+.aviso {
+  padding: var(--espaco-3);
+  border-left: 0.375rem solid var(--cor-caixa);
+  background: var(--cor-campo-fixo);
+}

@@ -79,7 +79,7 @@ test('1: 6 de João e 4 de Maria, por pessoas diferentes, dão 10, sem pedido ne
     { id: primeiro.lancamento.id, fornecedor: 'João', quantidade: 6, lancadoEm: '2026-12-27T18:00:00.000Z', motivoAnulacao: null },
     { id: segundo.id, fornecedor: 'Maria', quantidade: 4, lancadoEm: '2026-12-27T19:00:00.000Z', motivoAnulacao: null },
   ];
-  expect(await ver('ana')).toEqual({ hoje: HOJE, ontem: ONTEM, data: HOJE, linhas: [{ ...linha, lancamentos: [{ ...doJoao, meu: true }, { ...daMaria, meu: false }] }] });
+  expect(await ver('ana')).toEqual({ hoje: HOJE, ontem: ONTEM, data: HOJE, linhas: [{ ...linha, lancamentos: [{ ...doJoao, meu: true }, { ...daMaria, meu: false }] }], aBuscar: [] });
   expect((await ver('admin')).linhas).toEqual([{ ...linha, lancamentos: [{ ...doJoao, meu: false, lancadoPor: 'Ana' }, { ...daMaria, meu: true, lancadoPor: 'Tio' }] }]);
 });
 
@@ -187,7 +187,7 @@ test('7: o dia é o da hora do lançamento, e o funcionário vê e anula só hoj
   const antigo = await lancar('ana', { quantidade: 2, haSegundos: 25 * 60 * 60 });
   expect(await sql('select recebido_em, data_entrega from coletas')).toEqual(Array(2).fill({ recebido_em: new Date(relogio.agora), data_entrega: null }));
   relogio.agora = Date.parse('2026-12-28T03:30:00Z');
-  expect(await ver('ana')).toEqual({ hoje: AMANHA, ontem: HOJE, data: AMANHA, linhas: [] });
+  expect(await ver('ana')).toEqual({ hoje: AMANHA, ontem: HOJE, data: AMANHA, linhas: [], aBuscar: [] });
   expect(await linhas('ana', HOJE)).toEqual(['Tomate Caixa: 6, 6 de João']);
   expect(erroDe(await chamar('ana', 'get', `/coleta?data=${ONTEM}`))).toEqual([400, 'DATA_INVALIDA', 'data', 'Escolha hoje ou ontem.']);
   expect(erroDe(await chamar('ana', 'get', '/coleta?data=2026-12-29'))[3]).toBe('Escolha hoje ou ontem.');

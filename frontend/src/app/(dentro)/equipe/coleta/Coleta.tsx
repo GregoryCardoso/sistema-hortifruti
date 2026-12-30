@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useState } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
 import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
@@ -11,38 +11,16 @@ import { COLETA, DIA_DA_COLETA, esperandoFora, nomeDoProduto, resumoDaLinha, use
 import { diaDaSemana, diaEHora } from '@/lib/datas';
 import { useFila, type Envio } from '@/lib/fila';
 import { guardarLugarNoFim } from '@/lib/margemDoFoco';
+import { mostrarQuantidade } from '@/lib/quantidade';
 import { useQuemEntrou } from '@/lib/sessao';
 import { telaDeLancar } from '@/lib/telas';
+import { useToqueNaLinhaCerta } from '@/lib/toque';
 import { ApiRequestError } from '@/services/api';
-import type { Coleta as ListaDeColeta, LinhaDaColeta, Usuario } from '@/types/api';
+import type { ABuscar as LinhaABuscar, Coleta as ListaDeColeta, LinhaDaColeta, Usuario } from '@/types/api';
 import DataDoDia, { DataAteHoje, useDataDoDia } from '../DataDoDia';
 import styles from './Coleta.module.css';
 import Lancados from './Lancados';
 import { useVistaDaColeta } from './useVistaDaColeta';
-
-// Tempo para a pessoa ver que as linhas mudaram de lugar.
-const LINHAS_NOVAS_MS = 500;
-
-// Com a lista já na tela, uma linha que entra, sai ou muda de ordem põe outra debaixo do dedo. O toque que começou antes disso, ou logo
-// depois, é ignorado: abre o certo ou nada. `ordem` muda com as linhas, e não com a quantidade. O teclado (`detail` zero) não erra de linha.
-function useToqueNaLinhaCerta(ordem: string) {
-  const mudou = useRef<{ ordem: string; em: number } | null>(null);
-  const comecou = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (mudou.current?.ordem !== ordem) mudou.current = { ordem, em: mudou.current ? performance.now() : -Infinity };
-  }, [ordem]);
-  return {
-    onPointerDownCapture: () => void (comecou.current = performance.now()),
-    onPointerCancelCapture: () => void (comecou.current = null),
-    onClickCapture: (event: MouseEvent) => {
-      const desde = comecou.current ?? performance.now();
-      comecou.current = null;
-      if (event.detail === 0 || !mudou.current || desde >= mudou.current.em + LINHAS_NOVAS_MS) return;
-      event.preventDefault();
-      event.stopPropagation();
-    },
-  };
-}
 
 type PropsDaLista = { lista: ListaDeColeta; usuario: Usuario; semRede: boolean };
 
@@ -50,9 +28,7 @@ function Lista({ lista: { data, linhas }, usuario, semRede }: PropsDaLista) {
   const id = useId();
   const valem = linhas.filter(({ coletado }) => coletado > 0);
   const anuladas = linhas.filter(({ coletado }) => coletado === 0);
-  // Na marcação antiga, o que se toca são os lançamentos.
-  const lugar = ({ id: linha, unidadeId, lancamentos }: LinhaDaColeta) => (unidadeId === null ? [linha, semRede, lancamentos.map((l) => [l.id, l.motivoAnulacao])] : linha);
-  const toque = useToqueNaLinhaCerta(JSON.stringify([valem.map(lugar), anuladas.map(lugar)]));
+  const toque = useToqueNaLinhaCerta();
   const cartoes = (quais: LinhaDaColeta[]) => (
     <Cartoes>
       {quais.map((linha) =>
@@ -99,28 +75,61 @@ const situacaoDe = ({ situacao, desfeito }: Envio) => {
   return desfeito ? 'Desfeito. Vai entrar como anulado.' : null;
 };
 
+// O que o dono encomendou e ainda não chegou, um cartão por fornecedor. Só para ver: quem busca lança o que pegou de verdade.
+function ABuscar({ linhas }: { linhas: LinhaABuscar[] }) {
+  const id = useId();
+  if (linhas.length === 0) return null;
+  const fornecedores = [...new Set(linhas.map(({ fornecedor }) => fornecedor))];
+  return (
+    <section aria-labelledby={id} className={styles.secao}>
+      <h2 id={id} className={styles.titulo}>
+        A buscar
+      </h2>
+      <ul className={styles.produtos}>
+        {fornecedores.map((fornecedor) => (
+          <li key={fornecedor} className={styles.fornecedor}>
+            <h3 className={styles.nome}>{fornecedor}</h3>
+            <ul className={styles.lancados}>
+              {linhas.map((linha, i) => linha.fornecedor === fornecedor && <li key={i}>{`${mostrarQuantidade(linha.falta)} ${linha.unidade} de ${linha.nome}`}</li>)}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // O que ainda não está na lista, de qualquer dia. Fica fora da soma: o número é sempre o do servidor.
-// Vem depois da lista, e o lugar continua quando ele some, enquanto estiver à vista: um item que chega ao servidor não pode mover as linhas debaixo do dedo.
 function Aguardando({ envios }: { envios: Envio[] }) {
   const id = useId();
+  if (envios.length === 0) return null;
+  return (
+    <section aria-labelledby={id} className={styles.secao}>
+      <h2 id={id} className={styles.titulo}>
+        {`Aguardando envio (${envios.length})`}
+      </h2>
+      <p>Entram na soma e saem de A buscar quando chegarem.</p>
+      <Cartoes>
+        {envios.map((envio) => (
+          <Cartao key={envio.id} titulo={envio.texto} detalhes={[diaEHora(new Date(envio.em).toISOString()), situacaoDe(envio)]} />
+        ))}
+      </Cartoes>
+    </section>
+  );
+}
+
+// Nada aqui se toca. Vem depois da lista, e o lugar continua quando algo some, enquanto estiver à vista: uma encomenda nova ou um item
+// que chega ao servidor não pode mover as linhas debaixo do dedo.
+function DepoisDaLista({ aBuscar, envios }: { aBuscar: LinhaABuscar[]; envios: Envio[] }) {
   const [houve, setHouve] = useState(false);
-  if (envios.length > 0 && !houve) setHouve(true);
+  if (aBuscar.length + envios.length > 0 && !houve) setHouve(true);
   if (!houve) return null;
   return (
     <div ref={guardarLugarNoFim}>
-      {envios.length > 0 && (
-        <section aria-labelledby={id} className={styles.secao}>
-          <h2 id={id} className={styles.titulo}>
-            {`Aguardando envio (${envios.length})`}
-          </h2>
-          <p>Entram na soma quando chegarem.</p>
-          <Cartoes>
-            {envios.map((envio) => (
-              <Cartao key={envio.id} titulo={envio.texto} detalhes={[diaEHora(new Date(envio.em).toISOString()), situacaoDe(envio)]} />
-            ))}
-          </Cartoes>
-        </section>
-      )}
+      <div className={styles.tela}>
+        <ABuscar linhas={aBuscar} />
+        <Aguardando envios={envios} />
+      </div>
     </div>
   );
 }
@@ -159,7 +168,7 @@ function ColetaDoDia({ usuario, data, consulta, fila }: PropsDoDia) {
           {(lista) => <Lista lista={lista} usuario={usuario} semRede={semRede} />}
         </Consulta>
       </div>
-      <Aguardando envios={esperandoFora(esperando, vista)} />
+      <DepoisDaLista aBuscar={vista?.aBuscar ?? []} envios={esperandoFora(esperando, vista)} />
     </>
   );
 }

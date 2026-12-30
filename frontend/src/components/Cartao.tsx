@@ -18,10 +18,12 @@ type Props = {
   // `null` mostra o desenho no lugar. Sem `foto`, o cartão só tem texto.
   foto?: string | null;
   desativado?: boolean;
+  // Um botão ou link em uma linha só dele, embaixo do texto. Só no cartão sem `href`.
+  acao?: ReactNode;
 };
 
 // Item de lista, que pode abrir outra tela. Usar dentro de Cartoes.
-export default function Cartao({ href, titulo, destaque, detalhes = [], etiquetas = [], foto, desativado = false }: Props) {
+export default function Cartao({ href, titulo, destaque, detalhes = [], etiquetas = [], foto, desativado = false, acao }: Props) {
   const className = `${styles.cartao} ${desativado ? styles.desativado : ''}`;
   const conteudo = (
     <>
@@ -41,7 +43,10 @@ export default function Cartao({ href, titulo, destaque, detalhes = [], etiqueta
           {conteudo}
         </Link>
       ) : (
-        <div className={className}>{conteudo}</div>
+        <div className={className}>
+          {conteudo}
+          {acao}
+        </div>
       )}
     </li>
   );

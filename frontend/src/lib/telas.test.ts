@@ -22,7 +22,7 @@ test('só abre tela da tabela, para o papel certo', () => {
   expect(podeVer('cliente', telaDe('/equipe/hoje/'))).toBe(false);
   expect(podeVer('admin', telaDe('/equipe/receber/'))).toBe(false);
   expect(podeVer('admin', telaDe('/equipe/hoje/'))).toBe(false);
-  for (const caminho of ['/equipe/pedidos/', '/equipe/pedidos/aguardando/', '/equipe/pedidos/por-produto/', '/equipe/pedidos/emitir/']) expect(podeVer('funcionario', telaDe(caminho))).toBe(false);
+  for (const caminho of ['/equipe/pedidos/', '/equipe/pedidos/aguardando/', '/equipe/pedidos/por-produto/', '/equipe/pedidos/emitir/', '/equipe/pedidos/encomendas/', '/equipe/pedidos/encomendas/nova/', '/equipe/pedidos/encomendas/ver/', '/equipe/pedidos/encomendas/preco/', '/equipe/pedidos/encomendas/cancelar/']) expect(podeVer('funcionario', telaDe(caminho))).toBe(false);
   expect(podeVer('funcionario', telaDe('/equipe/mais/financeiro/'))).toBe(false);
   expect(podeVer('admin', telaDe('/equipe/outra/'))).toBe(false);
 });
@@ -35,6 +35,9 @@ test('a tela de cima e o item do menu dependem do papel', () => {
   expect(de('funcionario', '/equipe/hoje/pedir/revisar/')).toEqual(['/equipe/hoje/pedir/catalogo/', '/equipe/hoje/']);
   expect(de('admin', '/equipe/hoje/item/')).toEqual(['/equipe/pedidos/aguardando/', '/equipe/pedidos/']);
   expect(de('admin', '/equipe/pedidos/por-produto/')).toEqual(['/equipe/pedidos/', '/equipe/pedidos/']);
+  expect(de('admin', '/equipe/pedidos/encomendas/')).toEqual(['/equipe/pedidos/', '/equipe/pedidos/']);
+  expect(de('admin', '/equipe/pedidos/encomendas/nova/')).toEqual(['/equipe/pedidos/encomendas/', '/equipe/pedidos/']);
+  expect(de('admin', '/equipe/pedidos/encomendas/preco/')).toEqual(['/equipe/pedidos/encomendas/ver/', '/equipe/pedidos/']);
   expect(de('admin', '/equipe/pedidos/')).toEqual([undefined, '/equipe/pedidos/']);
   expect(de('admin', '/conta/')).toEqual([undefined, undefined]);
   // De qualquer tela, sempre se chega ao menu, por telas que a pessoa pode ver.

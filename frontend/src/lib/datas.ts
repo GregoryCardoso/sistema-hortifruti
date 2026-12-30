@@ -13,6 +13,9 @@ function partes(iso: string) {
 const DIA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
 export const hojeEmSaoPaulo = (agora = Date.now()): string => DIA.format(agora);
 
+// O dia, no Brasil, de um instante.
+export const diaDoInstante = (iso: string): string => DIA.format(new Date(iso));
+
 // O dia da entrega vem sem hora (AAAA-MM-DD) e não tem fuso.
 const DO_DIA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'long' });
 const DO_INSTANTE = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long' });

@@ -2,15 +2,17 @@
 const { ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
 const { escrever, lerComo } = require('../config/transacao');
 const { diaEmSaoPaulo, somarDias } = require('../lib/datas');
-const { porNome, porNomeEUnidade } = require('../lib/ordem');
+const { porFornecedor, porNome, porNomeEUnidade } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const coletaModel = require('../models/coletaModel');
+const encomendaModel = require('../models/encomendaModel');
 const fornecedorModel = require('../models/fornecedorModel');
-const unidadeModel = require('../models/unidadeModel');
 const { lerProdutos, lerUnidades } = require('./catalogoService');
+const encomendaService = require('./encomendaService');
 const { invalido } = require('./notaService');
 const { conferirDia } = require('./painelService');
+const { lerProduto } = require('./produtoEscolhido');
 const { conferirQuantidades } = require('./quantidade');
 
 const TRINTA_DIAS = 30 * 24 * 60 * 60;
@@ -37,8 +39,16 @@ function limparData(data, papel, dias) {
 async function ver({ pool, now }, { id: usuarioId, papel }, digitados) {
   const dias = diasDe(now());
   const data = limparData(digitados.data, papel, dias);
-  const linhas = await lerComo(pool, usuarioId, (db) => coletaModel.listar(db, { data, usuarioId, comAutores: papel === 'admin' }));
-  return { ...dias, data, linhas: linhas.sort((a, b) => porNomeEUnidade(a, b) || (a.id < b.id ? -1 : 1)) };
+  // O que há a buscar é de agora, e não de outro dia.
+  const { linhas, aBuscar } = await lerComo(pool, usuarioId, async (db) => ({
+    linhas: await coletaModel.listar(db, { data, usuarioId, comAutores: papel === 'admin' }),
+    aBuscar: data === dias.hoje ? await encomendaModel.listarABuscar(db) : [],
+  }));
+  return {
+    ...dias, data,
+    linhas: linhas.sort((a, b) => porNomeEUnidade(a, b) || (a.id < b.id ? -1 : 1)),
+    aBuscar: aBuscar.sort((a, b) => porFornecedor(a, b) || porNomeEUnidade(a, b)),
+  };
 }
 
 // O que está ativo. Produto em falta também: a falta é para quem compra. Nada de preço, telefone ou documento.
@@ -63,25 +73,14 @@ function doMesmoAutor(lancamento, usuario) {
   return paraTela(lancamento, usuario);
 }
 
-// Do catálogo ou escrito à mão. O desativado depois de a pessoa ver a lista também vale: a mercadoria já foi pega.
-async function lerProduto(db, { produtoUnidadeId, nome: digitado, unidadeId }) {
-  if (produtoUnidadeId !== undefined) {
-    if (digitado !== undefined || unidadeId !== undefined) throw invalido('produtoUnidadeId');
-    const produto = ehUuid(produtoUnidadeId) && (await coletaModel.buscarProduto(db, produtoUnidadeId));
-    if (!produto) throw new NotFoundError('ITEM_NAO_ENCONTRADO', 'Este produto não existe mais no cadastro.', { field: 'produtoUnidadeId' });
-    return { produtoUnidadeId, ...produto };
-  }
-  const nome = limparTexto(digitado, { field: 'nome', maximo: 80, comLetra: true });
-  if (!unidadeId) throw new ValidationError('CAMPO_OBRIGATORIO', 'Preencha este campo.', { field: 'unidadeId' });
-  const [unidade] = ehUuid(unidadeId) ? await unidadeModel.buscarVarias(db, [unidadeId]) : [];
-  if (!unidade) throw invalido('unidadeId');
-  return { unidadeDigitadaId: unidadeId, nome, unidade: unidade.nome, aceitaFracao: unidade.aceitaFracao };
+function conferirPessoa(pessoaId, usuario) {
+  if (pessoaId !== usuario.id) throw new ConflictError('OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
 }
 
 // `pessoaId` é de quem estava no aparelho ao lançar: se a conta mudou, nada é gravado no nome de outra pessoa.
 // Reenviar com o mesmo `id` devolve o que está gravado, mesmo anulado, antes de conferir qualquer regra.
 async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quantidade, haSegundos, ...qual }) {
-  if (pessoaId !== usuario.id) throw new ConflictError('OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
+  conferirPessoa(pessoaId, usuario);
   if (!ehUuid(id)) throw invalido('id');
   const agora = now();
   return escrever(pool, async (db) => {
@@ -96,14 +95,17 @@ async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quan
     const lancadoEm = new Date(agora.getTime() - haSegundos * 1000);
     const novo = await coletaModel.lancar(db, { id, ...produto, fornecedorId, quantidade, usuarioId: usuario.id, lancadoEm, agora });
     const lancamento = await coletaModel.buscar(db, id);
+    if (novo) await encomendaService.abater(db, lancamento);
     // Só a marcação antiga zerada, que não aparece, tem o `id` e não é encontrada.
     if (!lancamento) throw new ConflictError('ID_JA_USADO', 'Não foi possível enviar. Tente de novo.');
     return { lancamento: doMesmoAutor(lancamento, usuario), repetido: !novo };
   });
 }
 
+// `pessoaId` é o mesmo de lançar. Um app ainda não atualizado não o envia.
 // Repetir não muda nada. O funcionário só alcança o próprio, de hoje ou ontem: o resto é como se não existisse.
-async function anular({ pool, now }, usuario, id, { motivo: digitado }) {
+async function anular({ pool, now }, usuario, id, { motivo: digitado, pessoaId = usuario.id }) {
+  conferirPessoa(pessoaId, usuario);
   if (!ehUuid(id)) throw naoEncontrado();
   const motivo = limparTexto(digitado, { field: 'motivo', maximo: 200 });
   const agora = now();
@@ -111,7 +113,9 @@ async function anular({ pool, now }, usuario, id, { motivo: digitado }) {
     const atual = await coletaModel.buscar(db, id);
     const alcanca = atual && (usuario.papel === 'admin' || (atual.autorId === usuario.id && funcionarioVe(diaEmSaoPaulo(atual.lancadoEm), diasDe(agora))));
     if (!alcanca) throw naoEncontrado();
-    await coletaModel.anular(db, { id, motivo, usuarioId: usuario.id, agora });
+    const anulou = await coletaModel.anular(db, { id, motivo, usuarioId: usuario.id, agora });
+    // A marcação antiga, sem fornecedor, nunca abateu nada.
+    if (anulou && atual.fornecedorId) await encomendaService.passarSobra(db, atual);
     return paraTela(await coletaModel.buscar(db, id), usuario);
   });
 }

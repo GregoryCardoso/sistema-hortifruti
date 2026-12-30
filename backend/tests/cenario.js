@@ -57,6 +57,9 @@ const REGRAS = {
   },
   coletas: { cliente: () => false, funcionario: () => true },
   fornecedores: soAdmin,
+  encomendas: soAdmin,
+  encomenda_coletas: soAdmin,
+  encomenda_precos: soAdmin,
   categorias_financeiras: soAdmin,
   lancamentos: soAdmin,
   vendas_pedra: vendaDoDia,
@@ -201,6 +204,22 @@ function montar(hoje) {
         { ativo, lancadoPor, anulado: true }
       );
     }
+  }
+
+  // Uma em nome do funcionário e abatida pelo lançamento dele: nem assim ele lê. Aberta, completa e cancelada.
+  const [doFuncionario] = tabelas.coletas.filter((k) => k.fornecedor_id && k.lancado_por === f1);
+  for (const [situacao, quantidade] of [['aberta', 5], ['completa', 1], ['cancelada', 5]]) {
+    const encomenda = criar(
+      'encomendas',
+      {
+        fornecedor_id: fornecedores[0][1], produto_unidade_id: produtoUnidade, nome: 'Tomate', unidade: 'Unidade do cenário', quantidade, encomendado_por: f1, encomendado_em: agora,
+        ...(situacao === 'cancelada' && { cancelado_por: admin, cancelado_em: agora, motivo_cancelamento: 'Não vai chegar' }),
+      },
+      { situacao }
+    );
+    if (situacao === 'completa') criar('encomenda_coletas', { encomenda_id: encomenda, coleta_id: doFuncionario.id, quantidade: 1 }, { situacao });
+    criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '38.00', definido_por: admin, definido_em: agora, trocado_em: agora }, { situacao, trocado: true });
+    criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '40.00', definido_por: admin, definido_em: agora }, { situacao });
   }
 
   const categoria = {};

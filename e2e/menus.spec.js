@@ -13,7 +13,7 @@ const PRONTAS_DO_MENU = {
     Início: 'Próxima entregaNenhuma entrega marcada.', Catálogo: 'Nenhum produto no catálogo.Não encontrei o produto', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo',
   },
   admin: {
-    Pedidos: 'Somar por produtoBuscar clienteData da entregaMostrando todas as datas.Nenhum pedido pendente. As notas emitidas ficam em Notas.',
+    Pedidos: 'Somar por produtoEncomendasBuscar clienteData da entregaMostrando todas as datas.Nenhum pedido pendente. As notas emitidas ficam em Notas.',
     Coleta: /^Dia da coletaColeta de [^,]+, \d\d\/\d\dNada lançado neste dia\.$/,
     // As opções das duas listas também são texto da tela.
     Notas: 'Número da notaSituaçãoTodasEm andamentoAtrasadasAbertaEmitidaEm rotaEntregueCanceladaData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
@@ -68,7 +68,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|fornecedores|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|coleta|coleta\/opcoes|pedir-para|notas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|fornecedores|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|coleta|coleta\/opcoes|pedir-para|notas\?[^/]*|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -140,7 +140,7 @@ for (const papel of PAPEIS) {
         .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
         .replace(/Nenhuma entrega marcada\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 47, funcionario: 43, admin: 11 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 52, funcionario: 48, admin: 11 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

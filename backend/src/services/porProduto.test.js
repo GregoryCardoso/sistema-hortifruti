@@ -112,7 +112,7 @@ test('a resposta inteira: em ordem alfabética, caixa e Kg separados, cliente co
   await pedir('A', { dia: 9, itens: [item('Tomate Caixa', 2)] });
   await pedir('B', { itens: [item('Tomate Caixa', 3)], itensDigitados: [escrito('gilo'), escrito('caqui')] });
   const dados = await ver();
-  const linha = (qual, nome, unidade, total, clientes, conteudo = null) => ({ tipo: 'produto', id: vinculos[qual], nome, unidade, conteudo, total, clientes });
+  const linha = (qual, nome, unidade, total, clientes, conteudo = null) => ({ tipo: 'produto', id: vinculos[qual], nome, unidade, conteudo, total, clientes, aChegar: 0, unidadeId: unidades[unidade] });
   expect(dados).toEqual({
     hoje: HOJE, amanha: '2026-12-28', aguardando: 2,
     linhas: [linha('Água de coco Caixa', 'Água de coco', 'Caixa', 1, 1), linha('Tomate Caixa', 'Tomate', 'Caixa', 20, 2, '20 kg'), linha('Tomate Kg', 'Tomate', 'Kg', 0.3, 1)],

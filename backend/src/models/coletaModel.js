@@ -13,6 +13,7 @@ const ITENS = `
 const CHAVE_DO_NOME = String.raw`trim(lower(regexp_replace(regexp_replace(normalize(nome, NFD), '[\u0300-\u036f]', '', 'g'), '\s+', ' ', 'g')))`;
 
 // A soma do que está em Pedidos: só nota aberta, sem `data` de todos os dias. Os "só desta vez" somam por nome e unidade.
+// `a_chegar` é o que falta das encomendas daquele produto, de todos os fornecedores e datas.
 // A linha `aguardando` traz em `total` quantos itens ficaram de fora. Em uma consulta só: um item resolvido no meio não pode sumir dos dois lugares.
 async function somarPendentes(db, data = null) {
   const { rows } = await db.query(
@@ -25,21 +26,33 @@ async function somarPendentes(db, data = null) {
        select produto_unidade_id as id, sum(qtd_entregue) as total, count(distinct cliente_id)::int as clientes
        from somados where produto_unidade_id is not null group by produto_unidade_id
      ), escritos as (
-       select min(id::text) as id, min(nome) as nome, unidade_digitada_id, sum(qtd_entregue) as total, count(distinct cliente_id)::int as clientes
+       select min(id::text) as id, min(nome) as nome, ${CHAVE_DO_NOME} as chave, unidade_digitada_id, sum(qtd_entregue) as total, count(distinct cliente_id)::int as clientes
        from somados where produto_unidade_id is null group by ${CHAVE_DO_NOME}, unidade_digitada_id
+     ), encomendado as (
+       select e.produto_unidade_id, e.unidade_digitada_id, case when e.produto_unidade_id is null then ${CHAVE_DO_NOME} end as chave, sum(e.quantidade - a.chegou) as falta
+       from encomendas e
+       cross join lateral (
+         select coalesce(sum(x.quantidade), 0) as chegou from encomenda_coletas x join coletas k on k.id = x.coleta_id where x.encomenda_id = e.id and k.anulado_em is null
+       ) a
+       where e.cancelado_em is null and e.quantidade > a.chegou
+       group by 1, 2, 3
      )
-     select 'produto' as tipo, x.id::text as id, d.nome, u.nome as unidade, v.conteudo, x.total, x.clientes
+     select 'produto' as tipo, x.id::text as id, d.nome, u.nome as unidade, u.id as unidade_id, v.conteudo, x.total, x.clientes, coalesce(c.falta, 0) as a_chegar
      from por_produto x
      join produto_unidades v on v.id = x.id
      join produtos d on d.id = v.produto_id
      join unidades u on u.id = v.unidade_id
+     left join encomendado c on c.produto_unidade_id = x.id
      union all
-     select 'escrito', x.id, x.nome, u.nome, null, x.total, x.clientes from escritos x join unidades u on u.id = x.unidade_digitada_id
+     select 'escrito', x.id, x.nome, u.nome, u.id, null, x.total, x.clientes, coalesce(c.falta, 0)
+     from escritos x
+     join unidades u on u.id = x.unidade_digitada_id
+     left join encomendado c on c.unidade_digitada_id = x.unidade_digitada_id and c.chave = x.chave
      union all
-     select 'aguardando', null, null, null, null, count(*), 0 from itens where vale and situacao = 'aguardando'`,
+     select 'aguardando', null, null, null, null, null, count(*), 0, 0 from itens where vale and situacao = 'aguardando'`,
     [data]
   );
-  return rows.map((row) => mapRow(row, { quantidade: ['total'] }));
+  return rows.map((row) => mapRow(row, { quantidade: ['total', 'a_chegar'] }));
 }
 
 // O que foi lançado no dia, em São Paulo, por produto e unidade. O escrito à mão soma por nome e unidade. Soma em numeric.
@@ -99,7 +112,7 @@ async function buscarProduto(db, produtoUnidadeId) {
 // Um lançamento, para as escritas. A marcação antiga zerada é como se não existisse.
 async function buscar(db, id) {
   const { rows } = await db.query(
-    `select k.id, k.nome, k.unidade, k.conteudo, f.nome as fornecedor, k.quantidade, k.lancado_em, k.lancado_por as autor_id, autor.nome as autor, k.motivo_anulacao
+    `select k.id, k.produto_unidade_id, k.unidade_digitada_id, k.nome, k.unidade, k.conteudo, k.fornecedor_id, f.nome as fornecedor, k.quantidade, k.lancado_em, k.lancado_por as autor_id, autor.nome as autor, k.motivo_anulacao
      from coletas k
      join perfis autor on autor.id = k.lancado_por
      left join fornecedores f on f.id = k.fornecedor_id
@@ -120,9 +133,10 @@ async function lancar(db, { id, produtoUnidadeId = null, unidadeDigitadaId = nul
   return rowCount > 0;
 }
 
-// Só a primeira anulação vale. A segunda espera por ela e não muda nada.
+// Diz se anulou. Só a primeira vale. A segunda espera por ela e não muda nada.
 async function anular(db, { id, motivo, usuarioId, agora }) {
-  await db.query('update coletas set anulado_por = $2, anulado_em = $3, motivo_anulacao = $4 where id = $1 and anulado_em is null', [id, usuarioId, agora, motivo]);
+  const { rowCount } = await db.query('update coletas set anulado_por = $2, anulado_em = $3, motivo_anulacao = $4 where id = $1 and anulado_em is null', [id, usuarioId, agora, motivo]);
+  return rowCount > 0;
 }
 
 // Os itens do pedido marcados antes da v012, mesmo se desmarcados ou anulados depois: `coletas` aponta para eles, e o banco não os deixa sair.

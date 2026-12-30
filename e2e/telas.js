@@ -23,7 +23,11 @@ const CADASTROS = [
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
 // Abertas a partir de Pedidos, só pelo admin.
-const DE_PEDIDOS = [['Itens aguardando', '/equipe/pedidos/aguardando/'], ['Resolver item', '/equipe/hoje/item/'], ['Emitir nota', '/equipe/pedidos/emitir/'], ['Somar por produto', '/equipe/pedidos/por-produto/']];
+const DE_PEDIDOS = [
+  ['Itens aguardando', '/equipe/pedidos/aguardando/'], ['Resolver item', '/equipe/hoje/item/'], ['Emitir nota', '/equipe/pedidos/emitir/'], ['Somar por produto', '/equipe/pedidos/por-produto/'],
+  ['Encomendas', '/equipe/pedidos/encomendas/'], ['Nova encomenda', '/equipe/pedidos/encomendas/nova/'], ['Encomenda', '/equipe/pedidos/encomendas/ver/'],
+  ['Preço da encomenda', '/equipe/pedidos/encomendas/preco/'], ['Cancelar encomenda', '/equipe/pedidos/encomendas/cancelar/'],
+];
 // A partir de Pedidos, para o admin, e de Hoje, para o funcionário.
 const PEDIR_PARA = [
   ['Criar pedido', '/equipe/hoje/pedir/'], ['Catálogo', '/equipe/hoje/pedir/catalogo/'], ['Não encontrei o produto', '/equipe/hoje/pedir/escrever/'],

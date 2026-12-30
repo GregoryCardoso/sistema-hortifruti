@@ -9,7 +9,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
 import { hojeEmSaoPaulo, somarDias } from '@/lib/datas';
-import type { LancamentoDaColeta, LinhaDaColeta, NovoLancamento, OpcoesDaColeta } from '@/types/api';
+import { comODedo, simularLugares } from '@/lib/lugaresDeTeste';
+import type { ABuscar, LancamentoDaColeta, LinhaDaColeta, NovoLancamento, OpcoesDaColeta } from '@/types/api';
 import AnularLancamento from './anular/AnularLancamento';
 import Coleta from './Coleta';
 import LancarColeta from './lancar/LancarColeta';
@@ -44,6 +45,7 @@ const TODAS: OpcoesDaColeta = {
 };
 let papel: 'admin' | 'funcionario';
 let dias: Record<string, LinhaDaColeta[]>;
+let aBuscar: ABuscar[];
 let opcoes: OpcoesDaColeta;
 let semRede: boolean;
 let perderResposta: boolean;
@@ -58,7 +60,7 @@ function servidor(url: string, { method, body }: RequestInit) {
   if (pathname === '/api/coleta') {
     const data = searchParams.get('data') ?? hoje;
     if (papel === 'funcionario' && ![hoje, ontem].includes(data)) return recusa(400, 'DATA_INVALIDA', 'Escolha hoje ou ontem.', 'data');
-    return ok({ hoje, ontem, data, linhas: dias[data] ?? [] });
+    return ok({ hoje, ontem, data, linhas: dias[data] ?? [], aBuscar: data === hoje ? aBuscar : [] });
   }
   const dados = JSON.parse(body as string);
   enviados.push([`${method} ${pathname.replace('/api/coleta', '')}`, dados]);
@@ -83,7 +85,7 @@ beforeEach(() => {
   dias = {
     [hoje]: [linha('couve', 'Couve', [lancamento('c', 8, 'Maria')], { unidade: 'Molho' }), linha('tomate', 'Tomate', [lancamento('a', 6, 'João', { meu: true }), lancamento('b', 4, 'Maria', { lancadoEm: '2026-12-29T12:05:00Z' })], { conteudo: '20 kg' })],
   };
-  [opcoes, semRede, perderResposta, recusar, gravados] = [TODAS, false, false, null, new Map()];
+  [aBuscar, opcoes, semRede, perderResposta, recusar, gravados] = [[], TODAS, false, false, null, new Map()];
   enviados.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, dados: RequestInit) => {
     if (semRede) throw new TypeError('Failed to fetch');
@@ -157,6 +159,49 @@ test('Coleta: o que foi coletado e de quem, os só anulados no fim, e nada de pe
   expect(caminho(screen.getByRole('link', { name: 'Lançar coleta' }))).toBe('/equipe/coleta/lancar/');
 });
 
+const A_BUSCAR: ABuscar[] = [
+  { fornecedor: 'João', nome: 'Couve', unidade: 'Molho', conteudo: null, falta: 5 }, { fornecedor: 'João', nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', falta: 10 },
+  { fornecedor: 'Maria', nome: 'jiló', unidade: 'Kg', conteudo: null, falta: 2.5 },
+];
+test('A buscar: um cartão por fornecedor, depois da lista e dos anulados, só para ver e só hoje; sem nada, não aparece', async () => {
+  aBuscar = A_BUSCAR;
+  dias[hoje].push(linha('x', 'Alface', [lancamento('x1', 5, 'João', { motivoAnulacao: 'Produto errado' })]));
+  await abrir();
+  const regiao = screen.getByRole('region', { name: 'A buscar' });
+  expect(within(regiao).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['João', 'Maria']);
+  expect(regiao).toHaveTextContent('A buscarJoão5 Molho de Couve10 Caixa de TomateMaria2,5 Kg de jiló');
+  expect(within(regiao).queryAllByRole('link').concat(within(regiao).queryAllByRole('button'))).toEqual([]);
+  expect(main().getAllByRole('region').map((r) => r.querySelector('h2')!.textContent).slice(1)).toEqual(['Anulados (1)', 'A buscar']);
+  fireEvent.change(screen.getByLabelText('Dia da coleta'), { target: { value: ontem } });
+  await screen.findByText('Nada lançado neste dia.');
+  expect(screen.queryByRole('region', { name: 'A buscar' })).toBeNull();
+  cleanup();
+  aBuscar = [];
+  await abrir();
+  expect(screen.queryByRole('region', { name: 'A buscar' })).toBeNull();
+});
+
+test('A buscar sem internet: a da última lista vista; a cópia de antes de existir encomenda abre sem ela', async () => {
+  aBuscar = A_BUSCAR;
+  await abrir();
+  await waitFor(() => expect(localStorage.getItem('coleta')).toContain('aBuscar'));
+  cleanup();
+  semRede = true;
+  await abrir();
+  expect(screen.getByRole('region', { name: 'A buscar' })).toHaveTextContent('10 Caixa de Tomate');
+  cleanup();
+  const guardada = JSON.parse(localStorage.getItem('coleta')!);
+  delete guardada.valor.aBuscar;
+  localStorage.setItem('coleta', JSON.stringify(guardada));
+  await abrir();
+  expect(itens()[0]).toBe('Couve, Molho8, de Maria');
+  expect(screen.queryByRole('region', { name: 'A buscar' })).toBeNull();
+  cleanup();
+  localStorage.setItem('coleta', JSON.stringify({ ...guardada, valor: { ...guardada.valor, aBuscar: [{ nome: 'Uva' }] } }));
+  montar('coleta');
+  await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Sem conexão com o sistema. Confira sua internet.'));
+});
+
 test('Coleta: quando as linhas mudam de lugar, o toque é ignorado por um instante; quantidade, teclado, primeira lista e outro dia não contam', async () => {
   dias[ontem] = [linha('uva', 'Uva', [lancamento('u', 2)])];
   // `true` se o toque abriria a linha. O jsdom não troca de página: quem impede é sempre este ouvinte, o último.
@@ -226,6 +271,30 @@ test('Coleta: quando as linhas mudam de lugar, o toque é ignorado por um instan
     expect(tocar('Uva')).toBe(true);
   } finally {
     window.removeEventListener('click', ouvir);
+  }
+});
+
+test('Coleta: outro fornecedor que quebra o texto da linha de cima move a de baixo, e o toque logo depois é ignorado', async () => {
+  const [pagina, dedo] = [simularLugares(), comODedo(fireEvent)];
+  const alvo = () => main().getByRole('link', { name: /^Couve/ });
+  try {
+    const [couve] = dias[hoje];
+    const comprido = 'Sítio Boa Esperança';
+    const mudar = async (lancamentos: ReturnType<typeof lancamento>[], texto: string) => {
+      dias[hoje] = [linha('jilo', 'Jiló', lancamentos), couve];
+      await act(async () => void window.dispatchEvent(new Event('visibilitychange')));
+      await waitFor(() => expect(main().getByRole('link', { name: /^Jiló/ })).toHaveTextContent(texto));
+    };
+    dias[hoje] = [linha('jilo', 'Jiló', [lancamento('a', 1, comprido)]), couve];
+    await abrir();
+    expect(dedo.tocar(alvo())).toBe(true);
+    await mudar([lancamento('a', 1, comprido), lancamento('b', 2, comprido)], '3, de');
+    expect(dedo.tocar(alvo())).toBe(true);
+    await mudar([lancamento('a', 1, comprido), lancamento('b', 2, 'Maria da Conceição')], 'Maria');
+    expect(dedo.tocar(alvo())).toBe(false);
+  } finally {
+    pagina.desfazer();
+    dedo.desfazer();
   }
 });
 
@@ -487,7 +556,7 @@ test('Anular: motivo em um toque ou escrito, e volta para o produto', async () =
   fireEvent.click(screen.getByRole('radio', { name: 'Fornecedor errado' }));
   fireEvent.click(botao('Anular lançamento'));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/equipe/coleta/lancar/?id=a&data=${hoje}`));
-  expect(enviados.at(-1)).toEqual(['POST /lancamentos/a/anular', { motivo: 'Fornecedor errado' }]);
+  expect(enviados.at(-1)).toEqual(['POST /lancamentos/a/anular', { motivo: 'Fornecedor errado', pessoaId: 'eu' }]);
   fireEvent.click(screen.getByRole('link', { name: 'Voltar' }));
   expect(router.push).toHaveBeenCalledWith(`/equipe/coleta/lancar/?id=a&data=${hoje}`);
 });
@@ -511,7 +580,7 @@ test('a meia-noite passa com a lista de hoje aberta: Anular e Lançar continuam 
   fireEvent.click(await screen.findByRole('radio', { name: 'Quantidade errada' }));
   fireEvent.click(botao('Anular lançamento'));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/equipe/coleta/lancar/?id=a&data=${antes}`));
-  expect(enviados).toEqual([['POST /lancamentos/a/anular', { motivo: 'Quantidade errada' }]]);
+  expect(enviados).toEqual([['POST /lancamentos/a/anular', { motivo: 'Quantidade errada', pessoaId: 'eu' }]]);
 });
 
 test('Lançar: o botão fica fora do conteúdo que rola, junto do menu, envia com Enter e leva até o erro geral', async () => {

@@ -5,6 +5,7 @@ const { lerComo } = require('../src/config/transacao');
 const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
 const coletaService = require('../src/services/coletaService');
+const encomendaService = require('../src/services/encomendaService');
 const notaService = require('../src/services/notaService');
 const painelService = require('../src/services/painelService');
 const precoService = require('../src/services/precoService');
@@ -65,6 +66,16 @@ const DADOS = `
                 select null, u.id, 'escrito ' || s, u.nome, 400 + s from generate_series(1, 20) s cross join unidades u where u.nome = 'Caixa') x
     join quem f on f.n = (x.n * 7 + g + d) % 50
     join perfis p on p.papel = case when g = 0 then 'admin' else 'funcionario' end::papel;
+  -- vinte encomendas por dia no ano, abatidas pelos lançamentos do mesmo produto, e cem ainda a chegar. Todas com preço
+  insert into encomendas (id, fornecedor_id, produto_unidade_id, nome, unidade, quantidade, encomendado_por, encomendado_em)
+    select gen_random_uuid(), k.fornecedor_id, k.produto_unidade_id, k.nome, k.unidade, k.quantidade, a.id, k.lancado_em - interval '1 minute'
+    from (select *, row_number() over (partition by (lancado_em at time zone 'America/Sao_Paulo')::date order by id) as n from coletas where produto_unidade_id is not null and anulado_em is null) k
+    cross join (select id from perfis where papel = 'admin') a where k.n <= 20;
+  insert into encomenda_coletas (encomenda_id, coleta_id, quantidade)
+    select e.id, k.id, k.quantidade from encomendas e join coletas k on k.fornecedor_id = e.fornecedor_id and k.produto_unidade_id = e.produto_unidade_id and k.lancado_em = e.encomendado_em + interval '1 minute';
+  insert into encomendas (id, fornecedor_id, produto_unidade_id, nome, unidade, quantidade, encomendado_por, encomendado_em)
+    select gen_random_uuid(), f.id, v.id, v.nome, v.unidade, 100, a.id, now() - v.n * interval '1 minute' from vinculo v join quem f on f.n = v.n % 50 cross join (select id from perfis where papel = 'admin') a where v.n < 100;
+  insert into encomenda_precos (encomenda_id, preco_unitario, definido_por) select id, 38, encomendado_por from encomendas;
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 100, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 100, recebido_por from pagamentos;
@@ -145,6 +156,9 @@ async function main() {
       ['coleta de hoje, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', hoje), await coletadoNoDia(hoje)],
       ['coleta de ontem, admin (soma)', admin, coleta(admin, 'admin', ontem), await coletadoNoDia(ontem)],
       ['coleta de ontem, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', ontem), await coletadoNoDia(ontem)],
+      ['a buscar, funcionário', funcionario, async () => (await coletaService.ver(contexto, { id: funcionario, papel: 'funcionario' }, {})).aBuscar, 100],
+      ['encomendas a chegar, admin', admin, async () => (await encomendaService.listar(contexto, admin, {})).encomendas, 100],
+      ['encomendas encerradas, admin', admin, async () => (await encomendaService.listar(contexto, admin, { situacao: 'encerradas' })).encomendas, 100],
       ['opções da coleta, funcionário', funcionario, async () => (await coletaService.opcoes(contexto, { id: funcionario })).produtos, 200],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];

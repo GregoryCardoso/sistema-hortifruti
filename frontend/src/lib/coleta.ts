@@ -7,7 +7,7 @@ import { JaGravado, type Envio, type TipoDeEnvio } from '@/lib/fila';
 import { lerGuardado } from '@/lib/quemEntrou';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { anularLancamento, ApiRequestError, lancarColeta, verColeta, verOpcoesDaColeta } from '@/services/api';
-import type { Coleta, CorpoDoLancamento, LancamentoDaColeta, LancamentoGravado, LinhaDaColeta, OpcoesDaColeta } from '@/types/api';
+import type { ABuscar, Coleta, CorpoDoLancamento, LancamentoDaColeta, LancamentoGravado, LinhaDaColeta, OpcoesDaColeta } from '@/types/api';
 
 export const COLETA = ['coleta'];
 export const MUDA_COM_LANCAMENTO = [COLETA];
@@ -20,13 +20,18 @@ const ehLancamento = (l: Partial<LancamentoDaColeta> | null) =>
   textos(l?.id, l?.lancadoEm) && textoOuNulo(l?.fornecedor) && textoOuNulo(l?.motivoAnulacao) && typeof l?.quantidade === 'number' && typeof l.meu === 'boolean';
 const ehLinha = (l: Partial<LinhaDaColeta> | null) =>
   textos(l?.tipo, l?.id, l?.nome, l?.unidade) && textoOuNulo(l?.conteudo) && textoOuNulo(l?.unidadeId) && typeof l?.coletado === 'number' && Array.isArray(l.lancamentos) && l.lancamentos.every(ehLancamento);
+const ehABuscar = (b: Partial<ABuscar> | null) => textos(b?.fornecedor, b?.nome, b?.unidade) && textoOuNulo(b?.conteudo) && typeof b?.falta === 'number';
 function ehColeta(valor: unknown): valor is Coleta {
   const lista = valor as Partial<Coleta> | null;
-  return textos(lista?.hoje, lista?.ontem, lista?.data) && Array.isArray(lista?.linhas) && lista.linhas.every(ehLinha);
+  return textos(lista?.hoje, lista?.ontem, lista?.data) && Array.isArray(lista?.linhas) && lista.linhas.every(ehLinha) && (lista.aBuscar === undefined || (Array.isArray(lista.aBuscar) && lista.aBuscar.every(ehABuscar)));
 }
 
 // A última lista vista, de qualquer data, para abrir sem internet (seção 10).
-export const coletaDoAparelho = (usuarioId: string) => ler('coleta', usuarioId, ehColeta);
+// A guardada antes de existir encomenda vem sem o que há a buscar.
+export function coletaDoAparelho(usuarioId: string) {
+  const guardada = ler('coleta', usuarioId, ehColeta);
+  return guardada && { ...guardada, valor: { ...guardada.valor, aBuscar: guardada.valor.aBuscar ?? [] } };
+}
 
 // `data` vazia é hoje. A resposta anterior continua até a nova chegar, para os dias não sumirem do campo da data.
 function consultaDaColeta(client: QueryClient, usuarioId: string, data: string) {
@@ -98,7 +103,7 @@ export async function enviarLancamento({ id, pessoaId, corpo, haSegundos, desfei
   // Só anular não basta: um envio anterior ainda poderia chegar depois.
   if (desfeito) {
     try {
-      await anularLancamento(id, 'Desfeito antes de ser enviado.');
+      await anularLancamento(id, { motivo: 'Desfeito antes de ser enviado.', pessoaId });
     } catch (err) {
       // Qualquer recusa daqui é de um lançamento já gravado. Acabou de ser lançado por esta pessoa: não achar é o prazo do funcionário (RN59).
       throw trocar(err, () => true, ({ code, status, field, message }) => new JaGravado({ code, status, field, message: code === 'LANCAMENTO_NAO_ENCONTRADO' ? NAO_ANULA_MAIS : message }));

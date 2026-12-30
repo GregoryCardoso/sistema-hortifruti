@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, Endereco,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovoLancamento, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovoLancamento, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -331,8 +331,31 @@ export function lancarColeta(dados: NovoLancamento): Promise<{ lancamento: Lanca
   return request<{ lancamento: LancamentoGravado; repetido: boolean }>('/coleta/lancamentos', { method: 'POST', body: dados });
 }
 
-export async function anularLancamento(id: string, motivo: string): Promise<LancamentoGravado> {
-  return (await request<{ lancamento: LancamentoGravado }>(`/coleta/lancamentos/${encodeURIComponent(id)}/anular`, { method: 'POST', body: { motivo } })).lancamento;
+export async function anularLancamento(id: string, dados: { motivo: string; pessoaId: string }): Promise<LancamentoGravado> {
+  return (await request<{ lancamento: LancamentoGravado }>(`/coleta/lancamentos/${encodeURIComponent(id)}/anular`, { method: 'POST', body: dados })).lancamento;
+}
+
+const daEncomenda = (id: string) => `/encomendas/${encodeURIComponent(id)}`;
+
+export function listarEncomendas(situacao: SituacaoDasEncomendas, signal?: AbortSignal): Promise<Encomendas> {
+  return request<Encomendas>(`/encomendas?${new URLSearchParams({ situacao })}`, { signal });
+}
+
+export async function buscarEncomenda(id: string, signal?: AbortSignal): Promise<EncomendaCompleta> {
+  return (await request<{ encomenda: EncomendaCompleta }>(daEncomenda(id), { signal })).encomenda;
+}
+
+export function encomendar(dados: NovaEncomenda): Promise<{ encomenda: EncomendaCompleta; repetido: boolean }> {
+  return request<{ encomenda: EncomendaCompleta; repetido: boolean }>('/encomendas', { method: 'POST', body: dados });
+}
+
+// `vistoCentavos` é o preço que estava na tela. Sem ele, não havia.
+export async function definirPrecoDaEncomenda(id: string, dados: { precoCentavos: number; vistoCentavos?: number }): Promise<EncomendaCompleta> {
+  return (await request<{ encomenda: EncomendaCompleta }>(`${daEncomenda(id)}/preco`, { method: 'POST', body: dados })).encomenda;
+}
+
+export async function cancelarEncomenda(id: string, motivo: string): Promise<EncomendaCompleta> {
+  return (await request<{ encomenda: EncomendaCompleta }>(`${daEncomenda(id)}/cancelar`, { method: 'POST', body: { motivo } })).encomenda;
 }
 
 export async function listarClientes(signal?: AbortSignal): Promise<ClienteDaLista[]> {

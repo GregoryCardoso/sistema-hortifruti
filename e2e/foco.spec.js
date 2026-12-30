@@ -137,6 +137,32 @@ test('admin: Pedidos, Itens aguardando, Somar por produto, Notas, Nota, Editar i
   }
 });
 
+test('admin: Encomendas, Nova encomenda, Encomenda, Preço e Cancelar', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await sql("insert into fornecedores (nome) select 'Horta ' || g from generate_series(10, 15) g");
+  for (let i = 10; i < 20; i += 1) {
+    await sql(
+      `insert into encomendas (id, fornecedor_id, produto_unidade_id, nome, unidade, quantidade, encomendado_por)
+       select $1, f.id, $2, $3, 'Caixa', 5, p.id from fornecedores f, perfis p where f.nome = 'Horta 10' and p.telefone = $4`,
+      [randomUUID(), await vinculo(`Verdura ${i}`, 'Caixa'), `Verdura ${i}`, contas.admin.telefone]
+    );
+  }
+  const [{ id }] = await sql("select id from encomendas where nome = 'Verdura 10'");
+  const { page } = await celular(browser, contas.admin);
+  for (const [onde, caminho, pronto, minimo] of [
+    ['Encomendas', '/equipe/pedidos/encomendas/', page.getByRole('link', { name: /^Verdura 19/ }), 11],
+    ['Nova encomenda, com os produtos', '/equipe/pedidos/encomendas/nova/', page.getByRole('button', { name: 'Verdura 21, Caixa' }), 14],
+    ['Nova encomenda', `/equipe/pedidos/encomendas/nova/?produto=${await vinculo('Verdura 10', 'Caixa')}`, page.getByRole('button', { name: 'Horta 15' }), 12],
+    ['Encomenda', `/equipe/pedidos/encomendas/ver/?id=${id}`, page.getByRole('link', { name: 'Pôr preço' }), 2],
+    ['Preço da encomenda', `/equipe/pedidos/encomendas/preco/?encomenda=${id}`, page.getByLabel('Preço de 1 Caixa, em R$'), 2],
+    ['Cancelar encomenda', `/equipe/pedidos/encomendas/cancelar/?encomenda=${id}`, page.getByRole('group', { name: 'Motivo' }), 2],
+  ]) {
+    await page.goto(servidor.url + caminho);
+    await expect(pronto).toBeVisible();
+    await conferirFoco(page, onde, minimo);
+  }
+});
+
 test('funcionário: Coleta, Lançar, Anular e Envios', async ({ browser }) => {
   test.setTimeout(90_000);
   const rui = await contas.convidar('Rui', 'funcionario');

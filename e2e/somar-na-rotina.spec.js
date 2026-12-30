@@ -73,7 +73,7 @@ test('a rotina: filtrar em Pedidos, somar, voltar, emitir e somar de novo no mes
   await estaNaTela(page, 'admin', PEDIDOS);
   await campoData(page).fill(amanha);
   await irSomar(page);
-  await expect(linhas(page)).toHaveText([`${TOMATE}17, de 3 clientes`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}17, de 3 clientesEncomendar`]);
   await link(page, 'Voltar').tap();
   await estaNaTela(page, 'admin', PEDIDOS);
   await link(page, `Emitir nota ${daAna.numero}`).tap();
@@ -83,12 +83,12 @@ test('a rotina: filtrar em Pedidos, somar, voltar, emitir e somar de novo no mes
   await expect(campoData(page)).toHaveValue(amanha);
   await irSomar(page);
   await expect(campoData(page)).toHaveValue(amanha);
-  await expect(linhas(page)).toHaveText([`${TOMATE}7, de 2 clientes`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}7, de 2 clientesEncomendar`]);
 
   const { data: { nota } } = await (await outro.context.request.get(`${servidor.url}/api/notas/${doBeto.id}`)).json();
   expect((await mandar(outro.context, `/notas/${doBeto.id}/confirmar`, { marca: nota.marca, dataEntrega: amanha, outrasVistas: [] })).status()).toBe(200);
   await voltarParaFrente(page);
-  await expect(linhas(page)).toHaveText([`${TOMATE}1, de 1 cliente`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}1, de 1 clienteEncomendar`]);
   await expect(campoData(page)).toHaveValue(amanha);
 });
 
@@ -99,7 +99,7 @@ test('a resposta de uma data que chega depois da outra não troca a soma; com er
   await pedir(context, dora, 2, 22);
   const [amanha, depois] = [await diaDaqui(1), await diaDaqui(2)];
   await page.goto(servidor.url + SOMA[1]);
-  await expect(linhas(page)).toHaveText([`${TOMATE}33, de 1 cliente`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}33, de 1 clienteEncomendar`]);
 
   let soltar;
   servidor.antes = (req, res) => {
@@ -112,10 +112,10 @@ test('a resposta de uma data que chega depois da outra não troca a soma; com er
   // Enquanto espera, a soma de todas as datas não aparece como se fosse a deste dia.
   await expect(linhas(page)).toHaveCount(0);
   await campoData(page).fill(depois);
-  await expect(linhas(page)).toHaveText([`${TOMATE}22, de 1 cliente`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}22, de 1 clienteEncomendar`]);
   soltar();
   await page.waitForTimeout(300);
-  await expect(linhas(page)).toHaveText([`${TOMATE}22, de 1 cliente`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}22, de 1 clienteEncomendar`]);
 
   servidor.antes = (req, res) => {
     if (!req.url.startsWith('/api/painel/pedidos/por-produto')) return false;
@@ -127,7 +127,7 @@ test('a resposta de uma data que chega depois da outra não troca a soma; com er
   await expect(linhas(page)).toHaveCount(0);
   servidor.antes = null;
   await botao(page, 'Tentar de novo').tap();
-  await expect(linhas(page)).toHaveText([`${TOMATE}11, de 1 cliente`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}11, de 1 clienteEncomendar`]);
 });
 
 test('troca de pessoa no aparelho: nem a soma, nem a data escolhida, nem a tela passam para o funcionário e o cliente, e a API recusa o aparelho deles', async ({ browser }) => {
@@ -140,7 +140,7 @@ test('troca de pessoa no aparelho: nem a soma, nem a data escolhida, nem a tela 
   await estaNaTela(page, 'admin', PEDIDOS);
   await irSomar(page);
   await campoData(page).fill(await diaDaqui(1));
-  await expect(linhas(page)).toHaveText([`${TOMATE}77, de 1 cliente`]);
+  await expect(linhas(page)).toHaveText([`${TOMATE}77, de 1 clienteEncomendar`]);
   let atual = contas.admin;
   for (const pessoa of [rui, eva]) {
     await sair(page, atual);

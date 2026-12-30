@@ -233,7 +233,7 @@ test('vazia, falha com "Tentar de novo", e os campos continuam na falha', async 
   expect(campo('Data da entrega')).toBeInTheDocument();
   fireEvent.click(tentar);
   expect(await screen.findByText('Nenhum pedido pendente. As notas emitidas ficam em Notas.')).toBeInTheDocument();
-  expect(texto()).toBe('Somar por produtoBuscar clienteData da entregaMostrando todas as datas.Nenhum pedido pendente. As notas emitidas ficam em Notas.');
+  expect(texto()).toBe('Somar por produtoEncomendasBuscar clienteData da entregaMostrando todas as datas.Nenhum pedido pendente. As notas emitidas ficam em Notas.');
 });
 
 test('itens aguardando: de todas as datas, cada um abre Resolver; vazia; falha', async () => {
