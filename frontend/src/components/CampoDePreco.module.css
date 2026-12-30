@@ -1,0 +1,21 @@
+/* A linha de baixo tem sempre a altura do maior texto que cabe nela. */
+.embaixo {
+  margin-top: var(--espaco-2);
+}
+
+.vazio {
+  color: var(--cor-texto-suave);
+}
+
+.total {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
+}
+
+/* O erro tem um ícone antes e uma margem em cima. */
+.erro {
+  padding: var(--espaco-2) 0 0 max(2rem, 24px + var(--espaco-2));
+  font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
+}

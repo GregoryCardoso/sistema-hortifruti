@@ -7,7 +7,7 @@ type Props = { textos: readonly string[]; normal: string; aviso: string | null; 
 export default function AvisoReservado({ textos, normal, aviso, className = '' }: Props) {
   return (
     <div className={`${styles.lugar} ${className}`}>
-      {[normal, ...textos].map((texto) => (
+      {[...new Set([normal, ...textos])].map((texto) => (
         <span key={texto} aria-hidden="true" data-texto={texto} className={styles.medida} />
       ))}
       {!aviso && <p>{normal}</p>}

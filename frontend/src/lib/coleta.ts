@@ -10,7 +10,9 @@ import { anularLancamento, ApiRequestError, lancarColeta, verColeta, verOpcoesDa
 import type { ABuscar, Coleta, CorpoDoLancamento, LancamentoDaColeta, LancamentoGravado, LinhaDaColeta, OpcoesDaColeta } from '@/types/api';
 
 export const COLETA = ['coleta'];
-export const MUDA_COM_LANCAMENTO = [COLETA];
+// Os preços da compra, só do admin. Um lançamento novo, anulado ou que herdou preço muda a lista.
+export const COMPRAS = ['compras'];
+export const MUDA_COM_LANCAMENTO = [COLETA, COMPRAS];
 // A data escolhida em Coleta, com o nome dela na memória: Lançar e Anular abrem o lançamento do mesmo dia.
 export const DIA_DA_COLETA = 'data-da-coleta';
 
@@ -122,6 +124,7 @@ export const envioDaColeta: TipoDeEnvio = {
     await client.cancelQueries({ queryKey: todas });
     // Sem a marca, um relógio atrasado no meio faria a cópia da memória parecer nova.
     await client.invalidateQueries({ queryKey: todas, refetchType: 'none' });
+    void client.invalidateQueries({ queryKey: COMPRAS });
     const deOutroDia = client.refetchQueries({ queryKey: todas, type: 'active', predicate: ({ queryKey }) => queryKey.at(-1) !== '' });
     for (let vez = 1; ; vez += 1) {
       try {

@@ -708,3 +708,53 @@ test('22: o cliente não abre Envios, e o banco da fila nem é criado', async ()
   await screen.findByRole('button', { name: 'Sair' });
   expect((await indexedDB.databases()).map(({ name }) => name)).not.toContain('fila');
 });
+
+test('preço de compra na fila: vai no corpo, e não aparece em Coleta, na faixa, em Envios, em localStorage nem para outra pessoa', async () => {
+  sessao = TIO;
+  guardarOpcoes(TIO);
+  semRede = true;
+  const ir = abrir('lancar');
+  fireEvent.click(await screen.findByRole('button', { name: 'Tomate, Caixa' }));
+  fireEvent.change(screen.getByLabelText('Preço de 1 Caixa, em R$ (opcional)'), { target: { value: '37,77' } });
+  fireEvent.change(screen.getByLabelText(/^Quantidade de/), { target: { value: '6' } });
+  fireEvent.click(botao('João'));
+  fireEvent.click(botao('Lançar'));
+  await lancou();
+  expect((await naFila())[0]).toMatchObject({ pessoaId: 'tio', texto: '6 Caixa de Tomate, de João', corpo: { quantidade: 6, precoCentavos: 3777 } });
+  const semPreco = () => {
+    expect(document.body.textContent).not.toMatch(/37[.,]?77/);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/3777|37,77|preco/i);
+  };
+  ir('coleta');
+  expect(await screen.findByText(/1 aguardando envio/)).toBeInTheDocument();
+  semPreco();
+  ir('envios');
+  await waitFor(() => expect(cartoes(/^Aguardando envio/)).toHaveLength(1));
+  semPreco();
+
+  // Outra pessoa no mesmo aparelho.
+  sessao = ANA;
+  semRede = false;
+  localStorage.setItem('quem-entrou', JSON.stringify({ usuario: ANA, em: Date.now() }));
+  abrir('envios');
+  await waitFor(() => expect(texto()).toBe('Tudo enviado.'));
+  expect(document.body.textContent).not.toMatch(/Tomate/);
+  semPreco();
+  expect(enviados).toEqual([]);
+
+  sessao = TIO;
+  localStorage.setItem('quem-entrou', JSON.stringify({ usuario: TIO, em: Date.now() }));
+  abrir('coleta');
+  await vazia();
+  expect(enviados).toEqual([expect.objectContaining({ precoCentavos: 3777 })]);
+});
+
+test('admin que virou funcionário com preço na fila: esse não é aceito, com o motivo, e o seguinte vai', async () => {
+  await esperar('a', { corpo: { fornecedorId: 'joao', quantidade: 6, produtoUnidadeId: 'tomate', precoCentavos: 3777 } });
+  await esperar('b', { quantidade: 2 });
+  antes = (chamada, corpo) => (chamada === 'POST /coleta/lancamentos' && corpo.precoCentavos !== undefined ? recusa(400, 'PRECO_SO_DO_DONO', 'Só o dono põe o preço. Lance de novo sem ele.', 'precoCentavos') : undefined);
+  abrir('envios');
+  await waitFor(() => expect(cartoes(/^Não foram aceitos \(1\)$/)).toEqual([expect.stringMatching(/^6 Caixa de Tomate, de João.+Só o dono põe o preço\. Lance de novo sem ele\./)]));
+  await waitFor(() => expect([...gravados.keys()]).toEqual(['b']));
+  expect(texto()).not.toMatch(/37[.,]?77/);
+});

@@ -5,6 +5,7 @@ const { lerComo } = require('../src/config/transacao');
 const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
 const coletaService = require('../src/services/coletaService');
+const compraService = require('../src/services/compraService');
 const encomendaService = require('../src/services/encomendaService');
 const notaService = require('../src/services/notaService');
 const painelService = require('../src/services/painelService');
@@ -76,6 +77,13 @@ const DADOS = `
   insert into encomendas (id, fornecedor_id, produto_unidade_id, nome, unidade, quantidade, encomendado_por, encomendado_em)
     select gen_random_uuid(), f.id, v.id, v.nome, v.unidade, 100, a.id, now() - v.n * interval '1 minute' from vinculo v join quem f on f.n = v.n % 50 cross join (select id from perfis where papel = 'admin') a where v.n < 100;
   insert into encomenda_precos (encomenda_id, preco_unitario, definido_por) select id, 38, encomendado_por from encomendas;
+  -- nove em cada dez lançamentos com preço de compra, um em cada cinco deles já trocado uma vez
+  create temp table com_preco on commit preserve rows as
+    select id, lancado_em, row_number() over (order by id) as n from coletas;
+  insert into coleta_precos (coleta_id, preco_unitario, definido_por, definido_em, trocado_em)
+    select k.id, 35, a.id, k.lancado_em, k.lancado_em + interval '1 minute' from com_preco k cross join (select id from perfis where papel = 'admin') a where k.n % 10 > 0 and k.n % 5 = 1;
+  insert into coleta_precos (coleta_id, preco_unitario, definido_por, definido_em)
+    select k.id, 38.55, a.id, k.lancado_em + interval '1 minute' from com_preco k cross join (select id from perfis where papel = 'admin') a where k.n % 10 > 0;
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 100, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 100, recebido_por from pagamentos;
@@ -125,6 +133,16 @@ async function main() {
       if (linhas.length !== 420 || linhas.some(({ lancamentos }) => lancamentos.length !== 3)) return { length: `${linhas.length} linhas` };
       return { length: linhas.reduce((soma, linha) => soma + linha.coletado, 0) };
     };
+    // O total do dia, em centavos, também contra uma conta à parte.
+    const compras = (data) => async () => ({ length: (await compraService.ver(contexto, admin, { data })).fornecedores.reduce((soma, f) => soma + f.totalCentavos, 0) });
+    const compradoNoDia = async (data) =>
+      (
+        await db.query(
+          `select (sum(round(k.quantidade * p.preco_unitario, 2)) * 100)::float as total from coletas k join coleta_precos p on p.coleta_id = k.id and p.trocado_em is null
+           where (k.lancado_em at time zone 'America/Sao_Paulo')::date = $1 and k.anulado_em is null`,
+          [data]
+        )
+      ).rows[0].total;
     const { rows: [{ atrasadas }] } = await db.query(`select count(*)::int as atrasadas from notas where status = 'em_rota' and data_entrega < ${HOJE}`);
     const pendentes = (data) => async () => (await painelService.verPedidos(contexto, admin, { data })).clientes.flatMap(({ entregas }) => entregas).flatMap(({ pedidos }) => pedidos);
     const somados = (data) => async () => ({ length: (await painelService.somarPorProduto(contexto, admin, { data })).linhas.reduce((soma, linha) => soma + linha.total, 0) });
@@ -159,6 +177,9 @@ async function main() {
       ['a buscar, funcionário', funcionario, async () => (await coletaService.ver(contexto, { id: funcionario, papel: 'funcionario' }, {})).aBuscar, 100],
       ['encomendas a chegar, admin', admin, async () => (await encomendaService.listar(contexto, admin, {})).encomendas, 100],
       ['encomendas encerradas, admin', admin, async () => (await encomendaService.listar(contexto, admin, { situacao: 'encerradas' })).encomendas, 100],
+      ['compras sem preço, admin', admin, async () => (await compraService.ver(contexto, admin, {})).fornecedores.flatMap((f) => f.lancamentos), 200],
+      ['compras de hoje, admin (centavos)', admin, compras(hoje), await compradoNoDia(hoje)],
+      ['compras de ontem, admin (centavos)', admin, compras(ontem), await compradoNoDia(ontem)],
       ['opções da coleta, funcionário', funcionario, async () => (await coletaService.opcoes(contexto, { id: funcionario })).produtos, 200],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];

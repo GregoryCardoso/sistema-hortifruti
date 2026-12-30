@@ -174,7 +174,7 @@ export const parouPelaConta = (client: QueryClient): boolean => daConta(client.g
 export const segundosDesde = (em: number): number => Math.max(0, Math.round((Date.now() - em) / 1000));
 
 // Só a API recusa. Página de Wi-Fi no lugar dela (`RESPOSTA_INVALIDA`) e defeito do servidor não descartam nada.
-const recusou = (err: unknown): err is ApiRequestError =>
+export const recusou = (err: unknown): err is ApiRequestError =>
   err instanceof ApiRequestError && err.code !== 'RESPOSTA_INVALIDA' && err.status !== undefined && err.status >= 400 && err.status < 500 && ![408, 429].includes(err.status) && !daConta(err);
 
 // Um por vez, do mais antigo para o mais novo. Relê a cada volta, para pegar o que entrou no meio.

@@ -13,7 +13,8 @@ const v010 = require('./v010_emitir_com_data');
 const v011 = require('./v011_fornecedores');
 const v012 = require('./v012_coleta_por_fornecedor');
 const v013 = require('./v013_encomendas');
+const v014 = require('./v014_preco_de_compra');
 
-const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013]);
+const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013, v014]);
 
 module.exports = { MIGRATIONS };

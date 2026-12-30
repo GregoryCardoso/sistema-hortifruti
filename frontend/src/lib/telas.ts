@@ -37,6 +37,7 @@ const REVISAR_PARA = `${PEDIR_PARA}revisar/`;
 export const COLETA = '/equipe/coleta/';
 const LANCAR_COLETA = `${COLETA}lancar/`;
 const ANULAR_LANCAMENTO = `${COLETA}anular/`;
+export const PRECOS_DA_COMPRA = `${COLETA}precos/`;
 export const ENVIOS = '/equipe/envios/';
 export const NOTAS = '/equipe/notas/';
 export const NOTA_ABERTA = `${NOTAS}ver/`;
@@ -95,6 +96,7 @@ export const TELAS: Tela[] = [
   { caminho: COLETA, titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
   { caminho: LANCAR_COLETA, titulo: 'Lançar coleta', papeis: EQUIPE, dentroDe: COLETA },
   { caminho: ANULAR_LANCAMENTO, titulo: 'Anular lançamento', papeis: EQUIPE, dentroDe: LANCAR_COLETA, voltarCom: 'lancamento' },
+  { caminho: PRECOS_DA_COMPRA, titulo: 'Preços da compra', papeis: ADMIN, dentroDe: COLETA },
   // O que ainda não saiu do aparelho. Quem leva a ela é a faixa, em qualquer tela.
   { caminho: ENVIOS, titulo: 'Envios', papeis: EQUIPE, dentroDe: COLETA },
   { caminho: '/equipe/entregas/', titulo: 'Entregas', papeis: EQUIPE, Icone: Truck },

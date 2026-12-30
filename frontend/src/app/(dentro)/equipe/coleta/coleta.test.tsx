@@ -614,3 +614,97 @@ test('Anular: o que não existe, o já anulado e o de outra pessoa não abrem o 
     cleanup();
   }
 });
+
+const PRECO = 'Preço de 1 Caixa, em R$ (opcional)';
+const escolherJoao = () => fireEvent.click(screen.queryByRole('radio', { name: 'João' }) ?? (fireEvent.click(screen.queryByRole('button', { name: 'Buscar outro fornecedor' }) ?? document.body), botao('João')));
+
+test('preço de compra: só o admin tem o caminho e o campo; o funcionário não vê nada no lugar', async () => {
+  const ir = await abrir();
+  expect(main().queryByRole('link', { name: 'Preços da compra' })).toBeNull();
+  ir('lancar', '?id=a');
+  await screen.findByRole('group', { name: 'De quem' });
+  expect(main().queryByLabelText(/^Preço/)).toBeNull();
+  expect(screen.getByRole('main').textContent).not.toMatch(/preço|R\$/i);
+  cleanup();
+  papel = 'admin';
+  const irAdmin = await abrir();
+  expect(caminho(main().getByRole('link', { name: 'Preços da compra' }))).toBe('/equipe/coleta/precos/');
+  irAdmin('lancar', '?id=a');
+  expect(await screen.findByLabelText(PRECO)).toHaveAccessibleDescription('Sem preço, você pode pôr depois.');
+});
+
+test('Lançar com preço: o total acompanha, o erro só ao sair, trocar de produto limpa, e nada do que se lê fala o valor', async () => {
+  papel = 'admin';
+  semEspaco();
+  const ir = await abrirLancar();
+  const preco = () => screen.getByLabelText<HTMLInputElement>(PRECO);
+  digitar(PRECO, '37,7');
+  expect(preco()).toHaveAccessibleDescription('Diga quanto para ver o total.');
+  digitar(/^Quantidade de/, '10');
+  expect(preco()).toHaveAccessibleDescription(/^Total R\$\s377,00$/);
+  fireEvent.blur(preco());
+  expect(preco()).toHaveValue('37,70');
+  digitar(PRECO, '3x');
+  expect(preco()).toBeValid();
+  fireEvent.blur(preco());
+  expect(preco()).toBeInvalid();
+  escolherJoao();
+  fireEvent.click(botao('Lançar'));
+  expect(preco()).toHaveFocus();
+  expect(enviados).toEqual([]);
+
+  digitar(PRECO, '37,77');
+  fireEvent.click(botao('Trocar produto'));
+  escolherNaBusca('Couve, Molho');
+  expect(screen.getByLabelText('Preço de 1 Molho, em R$ (opcional)')).toHaveValue('');
+  fireEvent.click(botao('Trocar produto'));
+  escolherNaBusca('Tomate, Caixa (20 kg)');
+  digitar(/^Quantidade de/, '10');
+  digitar(PRECO, '37,77');
+  fireEvent.click(botao('Lançar'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalled());
+  expect(enviados).toEqual([['POST /lancamentos', expect.objectContaining({ quantidade: 10, precoCentavos: 3777 })]]);
+  ir('coleta');
+  expect(await screen.findByText(/^Lançado: 10 Caixa de Tomate, de João\.$/)).toBeInTheDocument();
+  expect(document.body.textContent).not.toContain('37,77');
+  expect(JSON.stringify({ ...localStorage })).not.toMatch(/3777|37,77|preco/i);
+});
+
+test('Lançar escrito à mão: trocar a unidade limpa o preço; sem preço, o corpo não o cita', async () => {
+  papel = 'admin';
+  semEspaco();
+  montar('lancar');
+  fireEvent.change(await screen.findByLabelText('Buscar produto'), { target: { value: 'Jiló' } });
+  fireEvent.click(botao('Escrever o nome'));
+  digitar('Unidade', 'caixa');
+  digitar(PRECO, '5');
+  digitar('Unidade', 'kg');
+  expect(screen.getByLabelText('Preço de 1 Kg, em R$ (opcional)')).toHaveValue('');
+  digitar(/^Quantidade de/, '2');
+  escolherJoao();
+  fireEvent.click(botao('Lançar'));
+  await waitFor(() => expect(enviados).toHaveLength(1));
+  expect(enviados[0][1]).not.toHaveProperty('precoCentavos');
+});
+
+test('aparelho cheio e resposta perdida: se só o preço mudou no meio, manda conferir, também ao voltar ao primeiro preço', async () => {
+  papel = 'admin';
+  semEspaco();
+  await abrirLancar();
+  digitar(/^Quantidade de/, '10');
+  digitar(PRECO, '40');
+  escolherJoao();
+  perderResposta = true;
+  fireEvent.click(botao('Lançar'));
+  await waitFor(() => expect(enviados).toHaveLength(1));
+  await screen.findByText(/não conseguiu guardar o lançamento/);
+  digitar(PRECO, '45');
+  fireEvent.click(botao('Lançar'));
+  await waitFor(() => expect(enviados).toHaveLength(2));
+  await waitFor(() => expect(botao('Lançar')).toBeEnabled());
+  // Qual dos dois ficou, a resposta não diz.
+  perderResposta = false;
+  digitar(PRECO, '40');
+  fireEvent.click(botao('Lançar'));
+  expect(await screen.findByText('O lançamento já tinha chegado: 10 Caixa de Tomate, de João. Confira o preço em Preços da compra.')).toBeInTheDocument();
+});

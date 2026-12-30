@@ -82,6 +82,7 @@ async function travada(db, id) {
 }
 
 // `vistoCentavos` é o preço que estava na tela. Sem ele, não havia. O anterior fica guardado.
+// O que já chegou não muda: o preço vale para o que chegar daqui em diante. Para mudar também, é aqui que se chamaria `compraService.herdar`.
 async function definirPreco({ pool, now }, usuarioId, id, { precoCentavos, vistoCentavos = null }) {
   conferirValor(precoCentavos, 'precoCentavos');
   if (!ehUuid(id)) throw naoEncontrada();
@@ -119,12 +120,13 @@ const serve = ({ encomendadoEm, canceladoEm }, { lancadoEm }) => encomendadoEm <
 
 // Do lançamento mais antigo para o mais novo, e da encomenda mais antiga para a mais nova.
 // Quem chama já gravou ou anulou a própria linha de `coletas`: a ordem das travas é sempre coleta e depois encomendas.
+// Devolve os lançamentos que abateram algo agora, com as encomendas deles ainda travadas.
 async function distribuir(db, produto, coletaId) {
   const encomendas = await encomendaModel.travarDoProduto(db, produto);
-  if (encomendas.length === 0) return;
+  if (encomendas.length === 0) return [];
   const chegou = new Map((await encomendaModel.somarChegadas(db, encomendas.map(({ id }) => id))).map((e) => [e.id, e.chegou]));
   const esperando = encomendas.map((e) => ({ ...e, falta: emMilesimos(e.quantidade) - emMilesimos(chegou.get(e.id) ?? 0) })).filter(({ falta }) => falta > 0);
-  if (esperando.length === 0) return;
+  if (esperando.length === 0) return [];
   const partes = [];
   for (const coleta of await encomendaModel.listarSobras(db, produto, { coletaId, desde: esperando[0].encomendadoEm })) {
     let sobra = emMilesimos(coleta.sobra);
@@ -137,6 +139,7 @@ async function distribuir(db, produto, coletaId) {
     }
   }
   if (partes.length > 0) await encomendaModel.abater(db, partes);
+  return [...new Set(partes.map((parte) => parte.coletaId))];
 }
 
 // Só para o lançamento que acabou de ser gravado, na mesma transação. Nunca o recusa: o que passa da encomenda só sobra.

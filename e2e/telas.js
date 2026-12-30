@@ -35,6 +35,8 @@ const PEDIR_PARA = [
 ];
 // A partir de Coleta, pela equipe.
 const DE_COLETA = [['Lançar coleta', '/equipe/coleta/lancar/'], ['Anular lançamento', '/equipe/coleta/anular/'], ['Envios', '/equipe/envios/']];
+// A partir de Coleta, só pelo admin.
+const DA_COMPRA = [['Preços da compra', '/equipe/coleta/precos/']];
 // A partir de Hoje, só pelo funcionário.
 const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 // A partir de Notas e de Nota.
@@ -46,7 +48,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [...PEDIR_PARA, ...DE_COLETA])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS, ...DA_COMPRA] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [...PEDIR_PARA, ...DE_COLETA])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -85,5 +87,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, PEDIR_PARA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

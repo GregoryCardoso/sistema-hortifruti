@@ -1,6 +1,6 @@
 // RN57: só a unidade marcada (Kg) aceita quantidade quebrada. A API confere de novo.
 const FORMATO = /^(\d{1,5}([.,]\d{0,3})?|[.,]\d{1,3})$/;
-const MAXIMO = 99_999.999;
+export const MAXIMO = 99_999.999;
 
 const arredondar = (valor: number) => Math.round(valor * 1000) / 1000;
 

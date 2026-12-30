@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovoLancamento, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovoLancamento, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -333,6 +333,15 @@ export function lancarColeta(dados: NovoLancamento): Promise<{ lancamento: Lanca
 
 export async function anularLancamento(id: string, dados: { motivo: string; pessoaId: string }): Promise<LancamentoGravado> {
   return (await request<{ lancamento: LancamentoGravado }>(`/coleta/lancamentos/${encodeURIComponent(id)}/anular`, { method: 'POST', body: dados })).lancamento;
+}
+
+// Sem `data`, os lançamentos sem preço de todos os dias.
+export function verCompras(data: string, signal?: AbortSignal): Promise<Compras> {
+  return request<Compras>(`/compras${data ? `?${new URLSearchParams({ data })}` : ''}`, { signal });
+}
+
+export function lancarPrecosDaCompra(precos: PrecoDaCompra[]): Promise<{ precosSalvos: number }> {
+  return request<{ precosSalvos: number }>('/compras/precos', { method: 'POST', body: { precos } });
 }
 
 const daEncomenda = (id: string) => `/encomendas/${encodeURIComponent(id)}`;

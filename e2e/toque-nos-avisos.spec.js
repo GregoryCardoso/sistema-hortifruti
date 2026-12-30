@@ -285,7 +285,8 @@ test('Coleta, com internet comum: o lançamento que chega vira uma linha nova, e
   await expect(alvo).toBeVisible();
   const desde = Date.now();
   const { x, y, width, height } = await alvo.boundingBox();
-  await expect(page.getByRole('link', { name: /^Tomate italiano, Caixa/ })).toBeVisible();
+  // A cada quadro: `toBeVisible` olha de tempos em tempos, e o toque poderia vir depois do meio segundo em que a lista o ignora.
+  await page.waitForFunction(() => [...document.querySelectorAll('main a')].some((link) => /^Tomate italiano, Caixa/.test(link.getAttribute('aria-label') ?? link.textContent)), null, { polling: 'raf' });
   console.log(`[tempo] a linha nova entra ${Date.now() - desde} ms depois de a tela aparecer`);
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   await abreOCertoOuNada(page, alvo, 'Verdura 12, Caixa');

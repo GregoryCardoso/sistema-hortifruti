@@ -11,8 +11,8 @@ router.post(
   '/lancamentos',
   exigirPapel('admin', 'funcionario'),
   validarCorpo(['id', 'pessoaId', 'fornecedorId', 'quantidade', 'haSegundos'], {
-    opcionais: ['produtoUnidadeId', 'nome', 'unidadeId'],
-    tipos: { quantidade: 'quantidade', haSegundos: 'inteiro' },
+    opcionais: ['produtoUnidadeId', 'nome', 'unidadeId', 'precoCentavos'],
+    tipos: { quantidade: 'quantidade', haSegundos: 'inteiro', precoCentavos: 'inteiro' },
   }),
   controller.lancar
 );

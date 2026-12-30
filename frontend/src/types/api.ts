@@ -208,8 +208,26 @@ export type OpcoesDaColeta = { produtos: ProdutoDaColeta[]; unidades: UnidadePar
 // O produto do catálogo ou o escrito à mão. `id` é criado no aparelho, para o reenvio não duplicar. `pessoaId` só é comparado com a sessão.
 export type NovoLancamento = { id: string; pessoaId: string; haSegundos: number } & CorpoDoLancamento;
 // A parte que não muda entre as tentativas. É o que fica na fila do aparelho.
-export type CorpoDoLancamento = { fornecedorId: string; quantidade: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
+// `precoCentavos` só vai do admin: nenhuma resposta da Coleta o traz de volta.
+export type CorpoDoLancamento = { fornecedorId: string; quantidade: number; precoCentavos?: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
 export type LancamentoGravado = LancamentoDaColeta & Pick<LinhaDaColeta, 'nome' | 'unidade' | 'conteudo'>;
+// O preço de compra, só do admin. `semPreco` de fora é de todos os dias. `totalCentavos` do fornecedor soma só o que veio aqui e tem preço.
+export type Compras = { hoje: string; data: string | null; semPreco: number; temMais: boolean; fornecedores: ComprasDoFornecedor[] };
+export type ComprasDoFornecedor = { id: string; nome: string; totalCentavos: number; semPreco: number; lancamentos: LancamentoComPreco[] };
+export type LancamentoComPreco = {
+  id: string;
+  nome: string;
+  unidade: string;
+  conteudo: string | null;
+  quantidade: number;
+  lancadoEm: string;
+  lancadoPor: string;
+  precoCentavos: number | null;
+  daEncomenda: boolean;
+  anteriorCentavos: number | null;
+  totalCentavos: number | null;
+};
+export type PrecoDaCompra = { lancamentoId: string; precoCentavos: number; vistoCentavos?: number };
 // A encomenda ao fornecedor, só do admin. O `id` é criado no aparelho, e a situação e o que falta são calculados.
 export type NovaEncomenda = { id: string; fornecedorId: string; quantidade: number; precoCentavos?: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
 export type SituacaoDasEncomendas = 'abertas' | 'encerradas';

@@ -9,36 +9,27 @@ import Campo from '@/components/ui/Campo';
 import { combina } from '@/lib/busca';
 import { NOTAS, usePrecos } from '@/lib/catalogo';
 import { diaDaSemana, diaEHora } from '@/lib/datas';
-import { lerPreco, mostrarPreco, reais } from '@/lib/dinheiro';
+import { reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
 import { useAviso, useMemoria } from '@/lib/memoria';
+import { lerDigitado, trocou, usePrecosDigitados, type Digitado } from '@/lib/precosDigitados';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { PRECOS, telaDoPreco } from '@/lib/telas';
 import { ApiRequestError, lancarPrecos } from '@/services/api';
 import type { PrecoDoDia, PrecoNovo, PrecosDoDia as Dados, PrecosLancados } from '@/types/api';
 import styles from './Precos.module.css';
 
-// `visto` é o preço que estava na tela quando a pessoa começou a digitar. `mudou`: outra pessoa o trocou, e esta já foi avisada.
-type Digitado = { texto: string; visto: number | null; mudou?: boolean };
-type Digitados = Record<string, Digitado>;
-const NADA: Digitados = {};
-const NENHUM: ReadonlySet<string> = new Set();
-
 const quantos = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const nomeDe = ({ nome, unidade, conteudo }: PrecoDoDia) => `${nome}, ${unidade}${conteudo ? ` (${conteudo})` : ''}`;
 
-// O que está no campo e o que fazer com ele. Vazio só é erro onde já havia preço: preço não é apagado, só trocado.
+// O que está no campo e o que fazer com ele. O mesmo preço de novo só vai se há item esperando por ele.
 function montarLinha(preco: PrecoDoDia, digitado: Digitado | undefined) {
   const { precoCentavos, itensSemPreco, produtoUnidadeId } = preco;
-  const texto = digitado?.texto ?? (precoCentavos === null ? '' : mostrarPreco(precoCentavos));
-  const intocada = texto.trim() === '' && precoCentavos === null;
-  const lido = lerPreco(texto);
-  const visto = digitado ? digitado.visto : precoCentavos;
+  const lida = lerDigitado(precoCentavos, digitado);
+  const { centavos, visto } = lida;
   const novo: PrecoNovo | null =
-    'centavos' in lido && (lido.centavos !== precoCentavos || itensSemPreco > 0)
-      ? { produtoUnidadeId, valorCentavos: lido.centavos, ...(visto !== null && { vistoCentavos: visto }) }
-      : null;
-  return { preco, digitado, texto, novo, erro: !intocada && 'erro' in lido ? lido.erro : undefined, mudou: digitado !== undefined && (digitado.mudou || visto !== precoCentavos) };
+    centavos !== null && (centavos !== precoCentavos || itensSemPreco > 0) ? { produtoUnidadeId, valorCentavos: centavos, ...(visto !== null && { vistoCentavos: visto }) } : null;
+  return { preco, novo, ...lida };
 }
 type Linha = ReturnType<typeof montarLinha>;
 
@@ -132,10 +123,7 @@ function PrecosComBusca({ dados: { precos, avulsos }, buscar }: { dados: Dados; 
   // A memória avisa a tela com um pequeno atraso, e o cursor pularia para o fim. Por isso os campos têm o próprio valor.
   const [buscaGuardada, guardarBusca] = useMemoria('busca-de-precos', '');
   const [busca, setBusca] = useState(buscaGuardada);
-  const [guardados, guardar] = useMemoria('precos-digitados', NADA);
-  const [digitados, setDigitados] = useState(guardados);
-  // Só reclama depois de sair do campo. O que ficou errado antes de trocar de tela já aparece errado.
-  const [reclamados, setReclamados] = useState<ReadonlySet<string>>(() => new Set(Object.keys(guardados)));
+  const { digitados, reclamados, ...digitacao } = usePrecosDigitados('precos-digitados');
   // Com `id`, aparece na linha do produto: no alto da página, quem está no campo não a veria.
   const [mensagem, setMensagem] = useState<{ texto: string; id?: string } | null>(null);
   // Um objeto novo a cada pedido de foco: no campo de um produto, na mensagem ou no título, perto do aviso.
@@ -159,12 +147,6 @@ function PrecosComBusca({ dados: { precos, avulsos }, buscar }: { dados: Dados; 
     setBusca(texto);
     guardarBusca(texto);
   }
-  function mudar(como: (atuais: Digitados) => Digitados) {
-    setDigitados(como);
-    guardar(como);
-  }
-  const semEles = (ids: string[]) => (atuais: Digitados) => Object.fromEntries(Object.entries(atuais).filter(([id]) => !ids.includes(id)));
-  const reclamar = (id: string, sim: boolean) => setReclamados((atuais) => new Set(sim ? [...atuais, id] : [...atuais].filter((outro) => outro !== id)));
 
   const serve = (preco: PrecoDoDia) => combina(busca, preco.nome, preco.categoria);
   function irPara(id: string) {
@@ -182,7 +164,7 @@ function PrecosComBusca({ dados: { precos, avulsos }, buscar }: { dados: Dados; 
     avisar(null);
     const erradas = linhas.filter((linha) => linha.erro).map(({ preco }) => preco.produtoUnidadeId);
     if (erradas.length > 0) {
-      setReclamados(new Set(erradas));
+      digitacao.reclamarDe(erradas);
       irPara(erradas[0]);
       return false;
     }
@@ -194,41 +176,26 @@ function PrecosComBusca({ dados: { precos, avulsos }, buscar }: { dados: Dados; 
 
   function aoSalvar(resultado: PrecosLancados) {
     avisar({ texto: textoDoAviso(resultado), tela: PRECOS });
-    setDigitados(NADA);
-    setReclamados(NENHUM);
+    digitacao.limpar();
     setVez(vez + 1);
     // A pergunta saiu da página com o foco, e o aviso fica no alto.
     setFocar({ em: 'titulo' });
   }
 
-  // Nada é trocado sozinho: o digitado continua, e a linha mostra o preço de agora. Salvar de novo grava o digitado.
   function aoMudar(texto: string, enviados: PrecoNovo[], agora: PrecoDoDia[]) {
     const atual = new Map(agora.map((preco) => [preco.produtoUnidadeId, preco.precoCentavos]));
-    const trocou = (id: string, visto: number | null) => atual.has(id) && atual.get(id) !== visto;
-    mudar((digitadosAgora) =>
-      Object.fromEntries(Object.entries(digitadosAgora).map(([id, d]) => [id, trocou(id, d.visto) ? { ...d, visto: atual.get(id) ?? null, mudou: true } : d]))
-    );
+    digitacao.verDeNovo(atual);
     setVez(vez + 1);
-    const primeiro = enviados.find(({ produtoUnidadeId, valorCentavos, vistoCentavos = null }) => trocou(produtoUnidadeId, vistoCentavos) && atual.get(produtoUnidadeId) !== valorCentavos);
+    const primeiro = enviados.find(({ produtoUnidadeId, valorCentavos, vistoCentavos = null }) => trocou(atual, produtoUnidadeId, vistoCentavos) && atual.get(produtoUnidadeId) !== valorCentavos);
     setMensagem({ texto, id: primeiro?.produtoUnidadeId });
     if (primeiro) irPara(primeiro.produtoUnidadeId);
     else setFocar({ em: 'mensagem' });
   }
 
-  function aoSair({ preco: { produtoUnidadeId: id }, digitado, texto, erro }: Linha) {
-    if (!digitado) return;
-    // O aviso empurra o que vem abaixo. Se surgisse no meio do toque em outro campo, o toque se perderia.
-    if (erro) return void setTimeout(() => reclamar(id, true));
-    const lido = lerPreco(texto);
-    const centavos = 'centavos' in lido ? lido.centavos : null;
-    if (centavos === digitado.visto) mudar(semEles([id]));
-    else if (centavos !== null) mudar((atuais) => ({ ...atuais, [id]: { ...digitado, texto: mostrarPreco(centavos) } }));
-  }
-
   const lista = (daLista: Linha[]) => (
     <ul className={styles.linhas}>
       {daLista.map((linha) => {
-        const { preco, digitado, texto, erro, mudou } = linha;
+        const { preco, texto, erro, mudou } = linha;
         const { produtoUnidadeId: id, disponivel, ativo, precoCentavos, desde, itensSemPreco } = preco;
         return (
           <li key={id} className={`${styles.linha} ${ativo ? '' : styles.desativada}`}>
@@ -255,12 +222,8 @@ function PrecosComBusca({ dados: { precos, avulsos }, buscar }: { dados: Dados; 
               autoComplete="off"
               maxLength={12}
               value={texto}
-              onChange={(event) => {
-                const novo = event.target.value;
-                reclamar(id, false);
-                mudar((atuais) => ({ ...atuais, [id]: { ...(digitado ?? { visto: precoCentavos }), texto: novo } }));
-              }}
-              onBlur={() => aoSair(linha)}
+              onChange={(event) => digitacao.digitar(id, event.target.value, precoCentavos)}
+              onBlur={() => digitacao.aoSair(id, linha)}
               erro={reclamados.has(id) ? erro : undefined}
               dica={desde ? `Desde ${diaEHora(desde)}` : 'Sem preço'}
             />
@@ -310,18 +273,7 @@ function PrecosComBusca({ dados: { precos, avulsos }, buscar }: { dados: Dados; 
             linhas={linhas}
             conferir={conferir}
             buscar={buscar}
-            // Só o que foi enviado: quem saiu e voltou antes da resposta pode ter digitado outro valor.
-            esquecer={(enviados) => {
-              const valores = new Map(enviados.map((novo) => [novo.produtoUnidadeId, novo.valorCentavos]));
-              guardar((atuais) =>
-                Object.fromEntries(
-                  Object.entries(atuais).filter(([id, { texto }]) => {
-                    const lido = lerPreco(texto);
-                    return !('centavos' in lido && valores.get(id) === lido.centavos);
-                  })
-                )
-              );
-            }}
+            esquecer={(enviados) => digitacao.esquecer(new Map(enviados.map((novo) => [novo.produtoUnidadeId, novo.valorCentavos])))}
             aoSalvar={aoSalvar}
             aoMudar={aoMudar}
           />

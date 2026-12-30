@@ -56,6 +56,7 @@ const REGRAS = {
     funcionario: (l, v) => funcionarioVeNota(l.nota) || l.recebidoPor === v.id,
   },
   coletas: { cliente: () => false, funcionario: () => true },
+  coleta_precos: soAdmin,
   fornecedores: soAdmin,
   encomendas: soAdmin,
   encomenda_coletas: soAdmin,
@@ -220,6 +221,13 @@ function montar(hoje) {
     if (situacao === 'completa') criar('encomenda_coletas', { encomenda_id: encomenda, coleta_id: doFuncionario.id, quantidade: 1 }, { situacao });
     criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '38.00', definido_por: admin, definido_em: agora, trocado_em: agora }, { situacao, trocado: true });
     criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '40.00', definido_por: admin, definido_em: agora }, { situacao });
+  }
+
+  // Preço de compra em lançamento de cada pessoa, com o anterior guardado: nem quem lançou lê.
+  for (const coleta of tabelas.coletas.filter((k) => k.fornecedor_id)) {
+    const info = { lancadoPor: coleta.lancado_por };
+    criar('coleta_precos', { coleta_id: coleta.id, preco_unitario: '38.00', da_encomenda: true, definido_por: admin, definido_em: agora, trocado_em: agora }, { ...info, trocado: true });
+    criar('coleta_precos', { coleta_id: coleta.id, preco_unitario: '40.00', da_encomenda: false, definido_por: admin, definido_em: agora }, info);
   }
 
   const categoria = {};

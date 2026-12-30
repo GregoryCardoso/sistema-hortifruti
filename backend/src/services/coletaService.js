@@ -6,9 +6,11 @@ const { porFornecedor, porNome, porNomeEUnidade } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const coletaModel = require('../models/coletaModel');
+const compraModel = require('../models/compraModel');
 const encomendaModel = require('../models/encomendaModel');
 const fornecedorModel = require('../models/fornecedorModel');
 const { lerProdutos, lerUnidades } = require('./catalogoService');
+const compraService = require('./compraService');
 const encomendaService = require('./encomendaService');
 const { invalido } = require('./notaService');
 const { conferirDia } = require('./painelService');
@@ -78,14 +80,16 @@ function conferirPessoa(pessoaId, usuario) {
 }
 
 // `pessoaId` é de quem estava no aparelho ao lançar: se a conta mudou, nada é gravado no nome de outra pessoa.
-// Reenviar com o mesmo `id` devolve o que está gravado, mesmo anulado, antes de conferir qualquer regra.
-async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quantidade, haSegundos, ...qual }) {
+// Reenviar com o mesmo `id` devolve o que está gravado, mesmo anulado, antes de conferir qualquer regra. O preço também não muda.
+// O preço de compra só entra: nada daqui o devolve, nem para o admin (RN61).
+async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quantidade, haSegundos, precoCentavos, ...qual }) {
   conferirPessoa(pessoaId, usuario);
   if (!ehUuid(id)) throw invalido('id');
   const agora = now();
   return escrever(pool, async (db) => {
     const gravado = await coletaModel.buscar(db, id);
     if (gravado) return { lancamento: doMesmoAutor(gravado, usuario), repetido: true };
+    if (precoCentavos !== undefined) compraService.conferirPrecoAoLancar(precoCentavos, usuario);
     if (haSegundos < 0 || haSegundos > TRINTA_DIAS) throw invalido('haSegundos');
     const produto = await lerProduto(db, qual);
     conferirQuantidades([{ ...produto, quantidade }], 'quantidade');
@@ -95,7 +99,10 @@ async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quan
     const lancadoEm = new Date(agora.getTime() - haSegundos * 1000);
     const novo = await coletaModel.lancar(db, { id, ...produto, fornecedorId, quantidade, usuarioId: usuario.id, lancadoEm, agora });
     const lancamento = await coletaModel.buscar(db, id);
-    if (novo) await encomendaService.abater(db, lancamento);
+    if (novo) {
+      if (precoCentavos !== undefined) await compraModel.trocarPrecos(db, { precos: [{ lancamentoId: id, precoCentavos }], usuarioId: usuario.id, agora });
+      await compraService.herdar(db, await encomendaService.abater(db, lancamento), agora);
+    }
     // Só a marcação antiga zerada, que não aparece, tem o `id` e não é encontrada.
     if (!lancamento) throw new ConflictError('ID_JA_USADO', 'Não foi possível enviar. Tente de novo.');
     return { lancamento: doMesmoAutor(lancamento, usuario), repetido: !novo };
@@ -110,12 +117,13 @@ async function anular({ pool, now }, usuario, id, { motivo: digitado, pessoaId =
   const motivo = limparTexto(digitado, { field: 'motivo', maximo: 200 });
   const agora = now();
   return escrever(pool, async (db) => {
+    await compraModel.travarParaAnular(db);
     const atual = await coletaModel.buscar(db, id);
     const alcanca = atual && (usuario.papel === 'admin' || (atual.autorId === usuario.id && funcionarioVe(diaEmSaoPaulo(atual.lancadoEm), diasDe(agora))));
     if (!alcanca) throw naoEncontrado();
     const anulou = await coletaModel.anular(db, { id, motivo, usuarioId: usuario.id, agora });
     // A marcação antiga, sem fornecedor, nunca abateu nada.
-    if (anulou && atual.fornecedorId) await encomendaService.passarSobra(db, atual);
+    if (anulou && atual.fornecedorId) await compraService.herdar(db, await encomendaService.passarSobra(db, atual), agora);
     return paraTela(await coletaModel.buscar(db, id), usuario);
   });
 }

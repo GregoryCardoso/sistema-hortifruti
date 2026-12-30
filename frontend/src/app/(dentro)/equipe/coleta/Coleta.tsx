@@ -13,7 +13,7 @@ import { useFila, type Envio } from '@/lib/fila';
 import { guardarLugarNoFim } from '@/lib/margemDoFoco';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { useQuemEntrou } from '@/lib/sessao';
-import { telaDeLancar } from '@/lib/telas';
+import { PRECOS_DA_COMPRA, telaDeLancar } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import { ApiRequestError } from '@/services/api';
 import type { ABuscar as LinhaABuscar, Coleta as ListaDeColeta, LinhaDaColeta, Usuario } from '@/types/api';
@@ -185,6 +185,12 @@ function Tela({ usuario }: { usuario: Usuario }) {
   return (
     <div className={styles.tela}>
       {usuario.papel === 'admin' ? <DataAteHoje {...campo} /> : <DataDoDia {...campo} outro={{ nome: 'Ontem', dia: consulta.data?.ontem }} />}
+      {/* Sempre aqui e sem contagem: um número que chegasse depois mudaria o tamanho dele. */}
+      {usuario.papel === 'admin' && (
+        <Link href={PRECOS_DA_COMPRA} prefetch={false} className={`${botao.button} ${botao.secundaria}`}>
+          Preços da compra
+        </Link>
+      )}
       <ColetaDoDia key={data} usuario={usuario} data={data} consulta={consulta} fila={fila} />
       <AcaoDaTela>
         <Link href={telaDeLancar()} prefetch={false} className={`${botao.button} ${botao.principal}`}>

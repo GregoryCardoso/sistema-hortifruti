@@ -5,11 +5,11 @@ const MUDOU_DE_LUGAR_MS = 500;
 
 type Lugares = Map<Element, { x: number; y: number }>;
 
-// Onde está cada link e botão, a partir do canto de `caixa`: rolar a página não muda nada aqui.
+// Onde está cada link, botão e campo, a partir do canto de `caixa`: rolar a página não muda nada aqui.
 function medir(caixa: Element): Lugares {
   const { left, top } = caixa.getBoundingClientRect();
   return new Map(
-    [...caixa.querySelectorAll('a, button')].map((el) => {
+    [...caixa.querySelectorAll('a, button, input')].map((el) => {
       const lugar = el.getBoundingClientRect();
       return [el, { x: lugar.left - left, y: lugar.top - top }];
     })
@@ -25,7 +25,7 @@ function mudaram(antes: Lugares, agora: Lugares): boolean {
   });
 }
 
-// Com a tela já aberta, o que chega pode pôr outro link ou botão debaixo do dedo. O toque que começou antes disso, ou logo depois, é
+// Com a tela já aberta, o que chega pode pôr outro link, botão ou campo debaixo do dedo. O toque que começou antes disso, ou logo depois, é
 // ignorado: abre o certo ou nada. O teclado (`detail` zero) não erra de lugar.
 // Quem mede é o próprio desenho: use no componente que desenha os links e botões e passe tudo o que volta daqui à caixa deles. Outra
 // lista, como a de outro dia, precisa de outra `key`: a primeira medida nunca conta como mudança.
@@ -34,6 +34,7 @@ export function useToqueNaLinhaCerta() {
   const lugares = useRef<Lugares | null>(null);
   const mudouEm = useRef(-Infinity);
   const comecou = useRef<number | null>(null);
+  const cedoDemais = () => (comecou.current ?? performance.now()) < mudouEm.current + MUDOU_DE_LUGAR_MS;
 
   // Depois de cada desenho, e antes de ele aparecer.
   useLayoutEffect(() => {
@@ -60,10 +61,14 @@ export function useToqueNaLinhaCerta() {
     ref,
     onPointerDownCapture: () => void (comecou.current = performance.now()),
     onPointerCancelCapture: () => void (comecou.current = null),
+    // O campo recebe o foco aqui, antes do `click`: o preço seria digitado na linha errada.
+    onMouseDownCapture: (event: MouseEvent) => {
+      if (event.target instanceof HTMLInputElement && cedoDemais()) event.preventDefault();
+    },
     onClickCapture: (event: MouseEvent) => {
-      const desde = comecou.current ?? performance.now();
+      const cedo = cedoDemais();
       comecou.current = null;
-      if (event.detail === 0 || desde >= mudouEm.current + MUDOU_DE_LUGAR_MS) return;
+      if (event.detail === 0 || !cedo) return;
       event.preventDefault();
       event.stopPropagation();
     },

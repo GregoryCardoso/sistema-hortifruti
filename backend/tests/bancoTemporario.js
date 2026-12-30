@@ -51,7 +51,8 @@ async function pararRelogioDoRls(pool, instante) {
 
 // Para os testes das migrações anteriores, que voltam o banco à mão. Cada um desfaz também as migrações de depois dele.
 // O lançamento feito depois da v012 não cabe na tabela de antes e sai.
-const DESFAZER_V013 = 'drop function encomendas_a_buscar(); drop table encomenda_precos, encomenda_coletas, encomendas;';
+const DESFAZER_V014 = 'drop table coleta_precos;';
+const DESFAZER_V013 = `${DESFAZER_V014} drop function encomendas_a_buscar(); drop table encomenda_precos, encomenda_coletas, encomendas;`;
 const DESFAZER_V012 = `${DESFAZER_V013}
   delete from coletas where data_entrega is null or unidade_digitada_id is not null;
   drop index coletas_por_dia, coletas_por_item, coletas_por_fornecedor;
@@ -79,4 +80,4 @@ async function apagarEsquecidos() {
   });
 }
 
-module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };
+module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, DESFAZER_V014, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };

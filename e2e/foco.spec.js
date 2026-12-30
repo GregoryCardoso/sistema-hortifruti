@@ -230,3 +230,23 @@ test('a folga de cima vale só enquanto "Pedido para" está na tela, e a de baix
   await estaNaTela(page, 'admin', ['Coleta', '/equipe/coleta/']);
   await expect.poll(folgas).toEqual({ cima: 24, baixo: 24 });
 });
+
+test('admin: Lançar coleta com preço e Preços da compra', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await sql("insert into fornecedores (nome) values ('Horta das compras')");
+  for (let i = 10; i < 16; i += 1) {
+    await sql(
+      `insert into coletas (produto_unidade_id, nome, unidade, quantidade, fornecedor_id, lancado_por)
+       select $1, $2, 'Caixa', 5, f.id, p.id from fornecedores f, perfis p where f.nome = 'Horta das compras' and p.telefone = $3`,
+      [await vinculo(`Verdura ${i}`, 'Caixa'), `Verdura ${i}`, contas.admin.telefone]
+    );
+  }
+  const { page } = await celular(browser, contas.admin);
+  await page.goto(servidor.url + LANCAR[1]);
+  await escolherProduto(page, 'Verdura 10, Caixa');
+  await expect(page.getByLabel(/^Preço de 1 Caixa/)).toBeVisible();
+  await conferirFoco(page, 'Lançar coleta, admin', 7);
+  await page.goto(`${servidor.url}/equipe/coleta/precos/`);
+  await expect(page.getByLabel(/^Preço em R\$ de/).nth(5)).toBeVisible();
+  await conferirFoco(page, 'Preços da compra', 7);
+});

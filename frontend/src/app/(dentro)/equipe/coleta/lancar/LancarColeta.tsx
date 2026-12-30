@@ -4,6 +4,7 @@ import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import AvisoReservado from '@/components/AvisoReservado';
+import CampoDePreco from '@/components/CampoDePreco';
 import Consulta, { Carregando } from '@/components/Consulta';
 import Formulario from '@/components/ui/Formulario';
 import {
@@ -11,10 +12,11 @@ import {
   useOpcoesDaColeta,
 } from '@/lib/coleta';
 import { diaDaSemana, hojeEmSaoPaulo } from '@/lib/datas';
+import { lerPreco, mostrarPreco } from '@/lib/dinheiro';
 import { esquecerListas, useGravacao } from '@/lib/envio';
-import { colocar, segundosDesde, useFila } from '@/lib/fila';
+import { colocar, recusou, segundosDesde, useFila } from '@/lib/fila';
 import { useFalhas } from '@/lib/memoria';
-import { mostrarQuantidade } from '@/lib/quantidade';
+import { mostrarQuantidade, subtotal } from '@/lib/quantidade';
 import { reverSessao, useQuemEntrou } from '@/lib/sessao';
 import { COLETA } from '@/lib/telas';
 import { useMandarFila } from '@/lib/tiposDeEnvio';
@@ -33,6 +35,8 @@ const SEM_REDE = 'Sem internet. Pode lançar: fica guardado no aparelho e vai de
 const COM_REDE = 'Se faltar internet, pode lançar: fica guardado no aparelho e vai depois.';
 const SEM_LISTAS: QueryKey[] = [];
 const SEM_OPCOES = 'Sem internet. Abra a Coleta uma vez com internet para poder lançar sem ela.';
+const SEM_PRECO = 'Sem preço, você pode pôr depois.';
+const SEM_QUANTO = 'Diga quanto para ver o total.';
 type EnvioAberto = { id: string; desde: number | null };
 const comecarEnvio = (antes: EnvioAberto | null) => ({ id: antes?.id ?? crypto.randomUUID(), desde: antes?.desde ?? Date.now() });
 // "6 Caixa de Tomate italiano, de João"
@@ -59,7 +63,16 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
   const fila = useFila(usuario.id);
   // A lista só muda quando o lançamento chega: quem cuida dela é a fila ou o envio direto.
   const { enviando, erro, limparErro, gravar } = useGravacao({ lista: COLETA, muda: SEM_LISTAS });
-  const { campos, ...escolha } = useProdutoEscolhido(opcoes, inicial, limparErro);
+  // Só o admin vê e põe o preço (RN61). É de 1 unidade deste produto: não passa para outro.
+  const comPreco = usuario.papel === 'admin';
+  const [preco, setPreco] = useState('');
+  const [reclamarDoPreco, setReclamarDoPreco] = useState(false);
+  const campoPreco = useRef<HTMLInputElement>(null);
+  const lido = !comPreco || preco.trim() === '' ? null : lerPreco(preco);
+  const { campos, ...escolha } = useProdutoEscolhido(opcoes, inicial, limparErro, () => {
+    setPreco('');
+    setReclamarDoPreco(false);
+  });
   const { produto, quantidade, conferiu } = escolha;
   const [fornecedor, setFornecedor] = useState<FornecedorEscolhido | null>(null);
   const ultimos = useMemo(() => fornecedoresDoDia(usuario.id, hoje), [usuario.id, hoje]);
@@ -67,6 +80,8 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
   const envio = useRef<EnvioAberto | null>(null);
   // O aparelho não guardou. Daqui em diante, só o envio direto: ele confere o que ficou gravado, se um anterior tiver chegado sem resposta.
   const direto = useRef(false);
+  // Os preços dos envios diretos deste `id`: a resposta nunca diz qual foi gravado.
+  const precosEnviados = useRef(new Set<number | null>());
   const id = useId();
   const grupoDeQuem = useRef<HTMLFieldSetElement>(null);
 
@@ -76,9 +91,9 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
   }, [erro]);
 
   // Devolve o que foi lançado, em texto. `null` quando já há outro aviso.
-  async function lancar(certo: Escolhido, quanto: number, deQuem: FornecedorEscolhido): Promise<string | null> {
+  async function lancar(certo: Escolhido, quanto: number, deQuem: FornecedorEscolhido, precoCentavos: number | null): Promise<string | null> {
     const { id: idDoEnvio, desde } = (envio.current = comecarEnvio(envio.current));
-    const corpo: CorpoDoLancamento = { fornecedorId: deQuem.id, quantidade: quanto, ...paraEnviar(certo) };
+    const corpo: CorpoDoLancamento = { fornecedorId: deQuem.id, quantidade: quanto, ...(precoCentavos !== null && { precoCentavos }), ...paraEnviar(certo) };
     const texto = emTexto({ quantidade: quanto, unidade: certo.unidade, nome: certo.nome, fornecedor: deQuem.nome });
     const terminar = () => {
       lembrarFornecedor(usuario.id, hoje, deQuem.id);
@@ -93,12 +108,17 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
       }
       direto.current = true;
     }
+    precosEnviados.current.add(precoCentavos);
     try {
       const { lancamento, repetido } = await enviarLancamento({ id: idDoEnvio, pessoaId: usuario.id, corpo, haSegundos: segundosDesde(desde), desfeito: false });
       esquecerListas(client, MUDA_COM_LANCAMENTO);
       terminar();
-      // O primeiro envio tinha chegado sem a resposta, e a pessoa mudou algo antes de reenviar: vale o primeiro.
+      // Um envio anterior tinha chegado sem a resposta, e a pessoa mudou algo antes de reenviar: vale o que chegou.
       const igual = lancamento.quantidade === quanto && lancamento.fornecedor === deQuem.nome && lancamento.nome === certo.nome && lancamento.unidade === certo.unidade;
+      if (repetido && igual && precosEnviados.current.size > 1) {
+        avisarFalha(`O lançamento já tinha chegado: ${emTexto(lancamento)}. Confira o preço em Preços da compra.`);
+        return null;
+      }
       if (!repetido || igual) return emTexto(lancamento);
       avisarFalha(`O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: ${emTexto(lancamento)}. Se estiver errado, anule e lance de novo.`);
       return null;
@@ -112,6 +132,8 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
       // Passou do prazo: lançar de novo é com a hora do próximo toque. Nas outras recusas, vale a do primeiro.
       if (err.field === 'haSegundos') envio.current = { id: idDoEnvio, desde: null };
       if (err.code === 'ID_JA_USADO') envio.current = null;
+      // Recusado: nada foi gravado, e o próximo envio vale com o preço que tiver. Um defeito no caminho não diz isso.
+      if (recusou(err)) precosEnviados.current.clear();
       if (err.code === 'OUTRA_PESSOA') reverSessao(client);
       if (err.code === 'FORNECEDOR_NAO_ENCONTRADO') void client.invalidateQueries({ queryKey: OPCOES_DA_COLETA });
       throw err;
@@ -120,9 +142,13 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
 
   function aoEnviar() {
     if (!escolha.conferir() || !produto || quantidade === undefined) return;
+    if (lido && 'erro' in lido) {
+      setReclamarDoPreco(true);
+      return campoPreco.current?.focus();
+    }
     if (!fornecedor) return grupoDeQuem.current?.focus();
     void gravar({
-      acao: () => lancar(produto, quantidade, fornecedor),
+      acao: () => lancar(produto, quantidade, fornecedor, lido && lido.centavos),
       aviso: (lancado) => lancado && `Lançado: ${lancado}.`,
       avisoDeFora: (lancado) => (lancado ? `Lançado: ${lancado}.` : undefined),
       sujeito: `O lançamento de ${nomeDoProduto(produto)}`,
@@ -146,6 +172,27 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
       <DadosDoProduto escolha={escolha} titulo={campos.titulo} campoNome={campos.campoNome} campoUnidade={campos.campoUnidade} />
       {deOutroDia && <p className={styles.aviso}>{`O que você lançar agora entra em hoje, ${diaDaSemana(hoje)}.`}</p>}
       <QuantoDoProduto escolha={escolha} campo={campos.campoQuantidade} />
+      {comPreco && (
+        <CampoDePreco
+          ref={campoPreco}
+          rotulo={`Preço de 1 ${produto?.unidade ?? 'unidade'}, em R$ (opcional)`}
+          name="preco"
+          total={lido && 'centavos' in lido && quantidade !== undefined ? subtotal(quantidade, lido.centavos) : null}
+          vazio={lido ? SEM_QUANTO : SEM_PRECO}
+          vazios={[SEM_PRECO, SEM_QUANTO]}
+          value={preco}
+          erro={reclamarDoPreco && lido && 'erro' in lido ? lido.erro : undefined}
+          onChange={(event) => {
+            setPreco(event.target.value);
+            setReclamarDoPreco(false);
+            limparErro();
+          }}
+          onBlur={() => {
+            if (lido && 'centavos' in lido) setPreco(mostrarPreco(lido.centavos));
+            else setReclamarDoPreco(true);
+          }}
+        />
+      )}
       <DeQuem
         ref={grupoDeQuem}
         fornecedores={opcoes.fornecedores}
