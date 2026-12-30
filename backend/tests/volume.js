@@ -110,6 +110,8 @@ async function main() {
     };
     const { rows: [{ atrasadas }] } = await db.query(`select count(*)::int as atrasadas from notas where status = 'em_rota' and data_entrega < ${HOJE}`);
     const pendentes = (data) => async () => (await painelService.verPedidos(contexto, admin, { data })).clientes.flatMap(({ entregas }) => entregas).flatMap(({ pedidos }) => pedidos);
+    const somados = (data) => async () => ({ length: (await painelService.somarPorProduto(contexto, admin, { data })).linhas.reduce((soma, linha) => soma + linha.total, 0) });
+    const { rows: [{ pendente }] } = await db.query("select sum(i.qtd_entregue)::float as pendente from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.status = 'aberta' and i.situacao = 'ok'");
     const LISTA = `select * from notas_resumo where data_entrega = ${HOJE}`;
     // O último de cada linha é quantas são esperadas. A consulta é um texto ou a função do model que a tela usa.
     const consultas = [
@@ -129,6 +131,8 @@ async function main() {
       ['notas atrasadas, admin', admin, async () => (await notaService.listar(contexto, admin, { status: 'atrasadas' })).notas, atrasadas],
       ['pedidos pendentes, admin', admin, pendentes(), 200],
       ['pedidos pendentes de amanhã, admin', admin, pendentes(amanha), 200],
+      ['somar por produto, admin (soma)', admin, somados(), pendente],
+      ['somar por produto de amanhã, admin (soma)', admin, somados(amanha), pendente],
       ['painel de hoje, funcionário', funcionario, async () => (await painelService.ver(contexto, funcionario, {})).notas, 100],
       ['uma nota do dia, funcionário', funcionario, async () => [await painelService.buscarNota(contexto, funcionario, notaDeHoje)], 1],
       ['coleta de hoje, admin (soma)', admin, coleta(admin, 'admin', hoje), await somaDoDia(hoje)],

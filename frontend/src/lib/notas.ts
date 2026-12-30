@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
 import { LISTA, NOTAS } from '@/lib/catalogo';
 import { useMemoria } from '@/lib/memoria';
-import { buscarNota, buscarNotaDoDia, listarNotas, listarOutrasNotas, verPainel, verPedidosPendentes } from '@/services/api';
+import { buscarNota, buscarNotaDoDia, listarNotas, listarOutrasNotas, somarPorProduto, verPainel, verPedidosPendentes } from '@/services/api';
 import type { FiltrosDasNotas, StatusDaNota } from '@/types/api';
 
 // A lista anterior continua na tela até a nova chegar.
@@ -17,6 +17,8 @@ export const usePainel = (data: string) =>
 // `data` vazia é todas. Enquanto a resposta não chega, `data` ainda é a do filtro anterior: a tela só usa os avisos dela.
 export const usePedidosPendentes = (data: string) =>
   useQuery({ queryKey: [...NOTAS, 'pendentes', data], queryFn: ({ signal }) => verPedidosPendentes(data, signal), placeholderData: keepPreviousData, ...LISTA });
+export const usePedidosPorProduto = (data: string) =>
+  useQuery({ queryKey: [...NOTAS, 'por-produto', data], queryFn: ({ signal }) => somarPorProduto(data, signal), ...LISTA });
 export const consultaDaNotaDoDia = (id: string) => queryOptions({ queryKey: [...NOTAS, 'do-dia', id], queryFn: ({ signal }) => buscarNotaDoDia(id, signal), ...LISTA });
 
 // A tela que abriu a nota, para o "Voltar". Vazia é Notas.

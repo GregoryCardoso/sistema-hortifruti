@@ -14,9 +14,10 @@ import { diaDaSemana, diaEHora } from '@/lib/datas';
 import { useDataAoEmitir, useFiltrosDosPedidos, useOrigemDaNota, usePedidosPendentes, type FiltrosDosPedidos } from '@/lib/notas';
 import { numeroDaNota, quantosItens } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { AGUARDANDO, PEDIDOS_PENDENTES, PEDIR_PARA, PRECOS, telaDeEmitir, telaDeResolver, verNota } from '@/lib/telas';
+import { AGUARDANDO, PEDIDOS_PENDENTES, PEDIR_PARA, POR_PRODUTO, PRECOS, telaDeEmitir, telaDeResolver, verNota } from '@/lib/telas';
 import type { ClienteComPedidos, EntregaPendente, ItemPendente, PedidoPendente, PedidosPendentes as Pendentes } from '@/types/api';
 import { SECUNDARIA } from '../notas/PartesDaNota';
+import FiltroDeData from './FiltroDeData';
 import styles from './Pedidos.module.css';
 
 function Avisos({ avisos: { aguardando, semPreco, atrasados }, verAtrasados }: { avisos: Pendentes['avisos']; verAtrasados: () => void }) {
@@ -223,6 +224,9 @@ export default function PedidosPendentes() {
       ) : (
         <>
           {data && <Avisos avisos={data.avisos} verAtrasados={() => verAtrasados(true)} />}
+          <Link href={POR_PRODUTO} prefetch={false} className={SECUNDARIA}>
+            Somar por produto
+          </Link>
           <div className={styles.secao}>
             <Campo
               rotulo="Buscar cliente"
@@ -233,27 +237,7 @@ export default function PedidosPendentes() {
               value={filtros.busca}
               onChange={(event) => mudar({ busca: event.target.value })}
             />
-            <Campo
-              ref={campoData}
-              rotulo="Data da entrega"
-              name="data"
-              type="date"
-              dica={filtros.data ? undefined : 'Mostrando todas as datas.'}
-              value={filtros.data}
-              onChange={(event) => mudar({ data: event.target.value })}
-            />
-            {filtros.data && (
-              <Button
-                variant="secundaria"
-                onClick={() => {
-                  mudar({ data: '' });
-                  // O botão tocado some.
-                  campoData.current?.focus();
-                }}
-              >
-                Todas as datas
-              </Button>
-            )}
+            <FiltroDeData campo={campoData} data={filtros.data} onMudar={(data) => mudar({ data })} />
           </div>
         </>
       )}

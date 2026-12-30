@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, Endereco,
-  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
+  FiltrosDasNotas, ItemAguardando, ItemResolvido, LinhaDaColeta, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -307,6 +307,11 @@ export function verPainel(data: string, signal?: AbortSignal): Promise<Painel> {
 // Sem data, o servidor traz todas.
 export function verPedidosPendentes(data: string, signal?: AbortSignal): Promise<PedidosPendentes> {
   return request<PedidosPendentes>(data ? `/painel/pedidos?${new URLSearchParams({ data })}` : '/painel/pedidos', { signal });
+}
+
+// Sem data, a soma é de todas.
+export function somarPorProduto(data: string, signal?: AbortSignal): Promise<PedidosPorProduto> {
+  return request<PedidosPorProduto>(data ? `/painel/pedidos/por-produto?${new URLSearchParams({ data })}` : '/painel/pedidos/por-produto', { signal });
 }
 
 export async function buscarNotaDoDia(id: string, signal?: AbortSignal): Promise<NotaDoDia> {

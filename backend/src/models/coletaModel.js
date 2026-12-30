@@ -6,17 +6,21 @@ async function lerHoje(db) {
   return rows[0].hoje;
 }
 
+// Os itens com a nota, o cliente e o pedido deles. Quem usa escolhe quais notas.
+const ITENS = `
+  select i.id, i.produto_unidade_id, i.unidade_digitada_id, i.nome, i.unidade, i.observacao, i.situacao, i.qtd_entregue, n.cliente_id, c.nome as cliente,
+         p.status = 'enviado' and n.status <> 'cancelada' as vale
+  from notas n
+  join clientes c on c.id = n.cliente_id
+  join pedidos p on p.nota_id = n.id
+  join pedido_itens i on i.pedido_id = p.id`;
+
 // A soma do dia por produto e unidade, os avulsos um a um e os aguardando, com o que já foi coletado. Soma e diferença em numeric.
 // Em uma consulta só: um item resolvido no meio não pode sumir dos dois blocos. O já coletado vem mesmo sem ninguém pedir mais.
 async function listar(db, data) {
   const { rows } = await db.query(
     `with itens as (
-       select i.id, i.produto_unidade_id, i.nome, i.unidade, i.observacao, i.situacao, i.qtd_entregue, c.nome as cliente,
-              p.status = 'enviado' and n.status <> 'cancelada' as vale
-       from notas n
-       join clientes c on c.id = n.cliente_id
-       join pedidos p on p.nota_id = n.id
-       join pedido_itens i on i.pedido_id = p.id
+       ${ITENS}
        where n.data_entrega = $1
      ), marcados as (
        select produto_unidade_id, pedido_item_id, qtd_coletada from coletas where data_entrega = $1
@@ -47,6 +51,39 @@ async function listar(db, data) {
     [data]
   );
   return rows.map((row) => mapRow(row, { quantidade: ['total', 'coletado', 'falta'] }));
+}
+
+// A mesma conta de `chave_do_nome` (v006), que só as escritas podem executar. `porProduto.test.js` confere que as duas dão igual.
+const CHAVE_DO_NOME = String.raw`trim(lower(regexp_replace(regexp_replace(normalize(nome, NFD), '[\u0300-\u036f]', '', 'g'), '\s+', ' ', 'g')))`;
+
+// A soma do que está em Pedidos: só nota aberta, sem `data` de todos os dias. Os "só desta vez" somam por nome e unidade.
+// A linha `aguardando` traz em `total` quantos itens ficaram de fora. Em uma consulta só, pelo mesmo motivo de `listar`.
+async function somarPendentes(db, data = null) {
+  const { rows } = await db.query(
+    `with itens as (
+       ${ITENS}
+       where n.status = 'aberta' and ($1::date is null or n.data_entrega = $1)
+     ), somados as (
+       select * from itens where vale and situacao = 'ok' and qtd_entregue > 0
+     ), por_produto as (
+       select produto_unidade_id as id, sum(qtd_entregue) as total, count(distinct cliente_id)::int as clientes
+       from somados where produto_unidade_id is not null group by produto_unidade_id
+     ), escritos as (
+       select min(id::text) as id, min(nome) as nome, unidade_digitada_id, sum(qtd_entregue) as total, count(distinct cliente_id)::int as clientes
+       from somados where produto_unidade_id is null group by ${CHAVE_DO_NOME}, unidade_digitada_id
+     )
+     select 'produto' as tipo, x.id::text as id, d.nome, u.nome as unidade, v.conteudo, x.total, x.clientes
+     from por_produto x
+     join produto_unidades v on v.id = x.id
+     join produtos d on d.id = v.produto_id
+     join unidades u on u.id = v.unidade_id
+     union all
+     select 'escrito', x.id, x.nome, u.nome, null, x.total, x.clientes from escritos x join unidades u on u.id = x.unidade_digitada_id
+     union all
+     select 'aguardando', null, null, null, null, count(*), 0 from itens where vale and situacao = 'aguardando'`,
+    [data]
+  );
+  return rows.map((row) => mapRow(row, { quantidade: ['total'] }));
 }
 
 async function contarAtrasadas(db, { antesDe, status }) {
@@ -110,4 +147,4 @@ async function mudarData(db, { notaId, data }) {
   );
 }
 
-module.exports = { buscarAvulso, buscarProduto, contarAtrasadas, lerHoje, listar, listarMarcados, marcar, mudarData };
+module.exports = { buscarAvulso, buscarProduto, contarAtrasadas, lerHoje, listar, listarMarcados, marcar, mudarData, somarPendentes };

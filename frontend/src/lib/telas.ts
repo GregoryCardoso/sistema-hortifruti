@@ -20,6 +20,7 @@ const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
 const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
 export const PEDIDOS_PENDENTES = '/equipe/pedidos/';
 export const AGUARDANDO = `${PEDIDOS_PENDENTES}aguardando/`;
+export const POR_PRODUTO = `${PEDIDOS_PENDENTES}por-produto/`;
 const EMITIR_NOTA = `${PEDIDOS_PENDENTES}emitir/`;
 export const HOJE = '/equipe/hoje/';
 const RESOLVER_ITEM = `${HOJE}item/`;
@@ -64,6 +65,7 @@ export const TELAS: Tela[] = [
   { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
   { caminho: PEDIDOS_PENDENTES, titulo: 'Pedidos', papeis: ADMIN, Icone: ShoppingBasket },
   { caminho: AGUARDANDO, titulo: 'Itens aguardando', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
+  { caminho: POR_PRODUTO, titulo: 'Somar por produto', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
   { caminho: EMITIR_NOTA, titulo: 'Emitir nota', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
   { caminho: HOJE, titulo: 'Hoje', papeis: FUNCIONARIO, Icone: CalendarDays },
   // Continua no endereço antigo, como as de criar pedido: há link guardado.

@@ -171,6 +171,9 @@ export type EntregaPendente = { notaId: string; numero: number; dataEntrega: str
 export type ClienteComPedidos = { id: string; nome: string; entregas: EntregaPendente[] };
 // Pedidos, do admin: o que está em nota aberta. `avisos` são sempre de todas as datas.
 export type PedidosPendentes = { hoje: string; amanha: string; avisos: { aguardando: number; semPreco: number; atrasados: number }; clientes: ClienteComPedidos[] };
+// O que está em Pedidos, somado. Em `escrito`, os aceitos "só desta vez" com o mesmo nome e unidade. `aguardando` é quantos itens ficaram fora da soma.
+export type LinhaPorProduto = { tipo: 'produto' | 'escrito'; id: string; nome: string; unidade: string; conteudo: string | null; total: number; clientes: number };
+export type PedidosPorProduto = { hoje: string; amanha: string; aguardando: number; linhas: LinhaPorProduto[] };
 // Um produto em uma unidade ou, em `item`, um aceito "só desta vez", com o cliente. `falta` negativa é sobra.
 export type LinhaDaColeta = {
   tipo: 'produto' | 'item';

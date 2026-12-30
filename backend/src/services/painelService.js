@@ -4,6 +4,7 @@ const { lerComo } = require('../config/transacao');
 const { diaEmSaoPaulo, ehDia, somarDias } = require('../lib/datas');
 const { porEntrega, porNome, porNomeEUnidade } = require('../lib/ordem');
 const { ehUuid } = require('../lib/uuid');
+const coletaModel = require('../models/coletaModel');
 const notaModel = require('../models/notaModel');
 const pedidoModel = require('../models/pedidoModel');
 const { invalido, naoEncontrada, paraEquipe } = require('./notaService');
@@ -75,6 +76,18 @@ async function verPedidos({ pool, now }, usuarioId, { data }) {
   });
 }
 
+// Só para o admin: o que está em Pedidos, somado por produto e unidade, com o mesmo filtro de data. O aguardando fica fora da soma.
+async function somarPorProduto({ pool, now }, usuarioId, { data }) {
+  if (data !== undefined) conferirDia(data);
+  const dias = diasDe(now());
+  const todas = await lerComo(pool, usuarioId, (db) => coletaModel.somarPendentes(db, data));
+  return {
+    ...dias,
+    aguardando: todas.find(({ tipo }) => tipo === 'aguardando').total,
+    linhas: todas.filter(({ tipo }) => tipo !== 'aguardando').sort((a, b) => porNomeEUnidade(a, b) || (a.id < b.id ? -1 : 1)),
+  };
+}
+
 // Só para o funcionário: o admin tem a nota inteira em `/notas/:id`. Fora do que ele pode ver, é como se não existisse.
 async function buscarNota({ pool, now }, usuarioId, id) {
   const nota = ehUuid(id) && (await lerComo(pool, usuarioId, (db) => notaModel.buscar(db, id, { comAutores: false })));
@@ -82,4 +95,4 @@ async function buscarNota({ pool, now }, usuarioId, id) {
   return paraEquipe(nota);
 }
 
-module.exports = { buscarNota, dataInvalida, diasDe, limparData, ver, verPedidos };
+module.exports = { buscarNota, dataInvalida, diasDe, limparData, somarPorProduto, ver, verPedidos };

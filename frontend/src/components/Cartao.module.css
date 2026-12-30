@@ -40,6 +40,11 @@ a.cartao:active {
   line-height: 1.35;
 }
 
+.destaque {
+  font-size: var(--letra-grande);
+  line-height: 1.35;
+}
+
 .detalhe {
   color: var(--cor-texto-suave);
 }

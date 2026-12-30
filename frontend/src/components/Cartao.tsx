@@ -11,6 +11,8 @@ type Props = {
   // Sem ele, o cartão só mostra.
   href?: string;
   titulo: string;
+  // O número que a tela existe para mostrar.
+  destaque?: string;
   detalhes?: (string | null)[];
   etiquetas?: string[];
   // `null` mostra o desenho no lugar. Sem `foto`, o cartão só tem texto.
@@ -19,13 +21,14 @@ type Props = {
 };
 
 // Item de lista, que pode abrir outra tela. Usar dentro de Cartoes.
-export default function Cartao({ href, titulo, detalhes = [], etiquetas = [], foto, desativado = false }: Props) {
+export default function Cartao({ href, titulo, destaque, detalhes = [], etiquetas = [], foto, desativado = false }: Props) {
   const className = `${styles.cartao} ${desativado ? styles.desativado : ''}`;
   const conteudo = (
     <>
       {foto !== undefined && <Foto url={foto} />}
       <span className={styles.textos}>
         <span className={styles.titulo}>{titulo}</span>
+        {destaque && <span className={styles.destaque}>{destaque}</span>}
         {detalhes.map((texto) => texto && <span key={texto} className={styles.detalhe}>{texto}</span>)}
         {etiquetas.map((texto) => <span key={texto} className={styles.etiqueta}>{texto}</span>)}
       </span>
