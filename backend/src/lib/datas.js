@@ -5,6 +5,8 @@ const DIA_E_HORA = new Intl.DateTimeFormat('sv-SE', { timeZone: FUSO, dateStyle:
 
 // O dia em São Paulo, seja qual for o fuso do servidor.
 const diaEmSaoPaulo = (instante) => DIA.format(instante);
+// "14:05".
+const horaEmSaoPaulo = (instante) => DIA_E_HORA.format(instante).slice(11, 16);
 
 function somarDias(dia, dias) {
   const data = new Date(`${dia}T00:00:00Z`);
@@ -27,4 +29,4 @@ function ehDia(texto) {
 // "2026-12-28" vira "28/12".
 const diaEMes = (dia) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
-module.exports = { diaEMes, diaEmSaoPaulo, ehDia, instanteEmSaoPaulo, somarDias };
+module.exports = { diaEMes, diaEmSaoPaulo, ehDia, horaEmSaoPaulo, instanteEmSaoPaulo, somarDias };

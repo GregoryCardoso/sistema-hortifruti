@@ -1,9 +1,9 @@
 // O estoque (RN64). Tudo aqui é só do admin. Só a contagem é gravada: o resto é calculado, em numeric.
-const { CHAVE_DO_NOME, ENCOMENDADO } = require('./coletaModel');
+const { CHAVE_DO_PRODUTO: CHAVE } = require('./chaveDoNome');
+const { ENCOMENDADO } = require('./coletaModel');
 const { mapRow, paraData } = require('./modelHelpers');
 
-// Toda fonte usa a mesma `chave`: o produto e unidade do catálogo ou, no escrito à mão, a unidade e o nome.
-const CHAVE = `coalesce(produto_unidade_id::text, unidade_digitada_id::text || ' ' || ${CHAVE_DO_NOME})`;
+// Toda fonte usa a mesma `chave`.
 // O item escrito à mão e depois ligado ao catálogo guarda as duas: vale a do catálogo, para somar na mesma linha.
 const PRODUTO = `${CHAVE} as chave, produto_unidade_id, case when produto_unidade_id is null then unidade_digitada_id end as unidade_digitada_id, nome`;
 

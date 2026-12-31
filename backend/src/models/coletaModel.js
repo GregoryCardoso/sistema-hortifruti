@@ -1,3 +1,4 @@
+const { CHAVE_DO_NOME } = require('./chaveDoNome');
 const { mapRow } = require('./modelHelpers');
 
 // Os itens com a nota, o cliente e o pedido deles. Quem usa escolhe quais notas.
@@ -8,9 +9,6 @@ const ITENS = `
   join clientes c on c.id = n.cliente_id
   join pedidos p on p.nota_id = n.id
   join pedido_itens i on i.pedido_id = p.id`;
-
-// A mesma conta de `chave_do_nome` (v006), que só as escritas podem executar. `porProduto.test.js` confere que as duas dão igual.
-const CHAVE_DO_NOME = String.raw`trim(lower(regexp_replace(regexp_replace(normalize(nome, NFD), '[\u0300-\u036f]', '', 'g'), '\s+', ' ', 'g')))`;
 
 // O que falta chegar das encomendas, por produto e unidade, de todos os fornecedores e datas. `nome` e `em` são os da mais recente. A tela Estoque também usa.
 const ENCOMENDADO = `
@@ -149,4 +147,4 @@ async function listarMarcados(db, pedidoId) {
   return rows.map(({ id }) => id);
 }
 
-module.exports = { CHAVE_DO_NOME, ENCOMENDADO, anular, buscar, buscarProduto, lancar, listar, listarFornecedores, listarMarcados, somarPendentes };
+module.exports = { ENCOMENDADO, anular, buscar, buscarProduto, lancar, listar, listarFornecedores, listarMarcados, somarPendentes };

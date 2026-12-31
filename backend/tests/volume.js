@@ -8,6 +8,8 @@ const coletaService = require('../src/services/coletaService');
 const compraService = require('../src/services/compraService');
 const entregaService = require('../src/services/entregaService');
 const encomendaService = require('../src/services/encomendaService');
+const exportacaoService = require('../src/services/exportacaoService');
+const financeiroService = require('../src/services/financeiroService');
 const fornecedorService = require('../src/services/fornecedorService');
 const minhasNotasService = require('../src/services/minhasNotasService');
 const notaService = require('../src/services/notaService');
@@ -20,6 +22,7 @@ const vendaPedraService = require('../src/services/vendaPedraService');
 const { criarBanco } = require('./bancoTemporario');
 
 const LIMITE_MS = 2000;
+const LIMITE_DA_EXPORTACAO_MS = 5000;
 const HOJE = "(now() at time zone 'America/Sao_Paulo')::date";
 
 // 100 clientes, 100 notas por dia, de 298 dias atrás até amanhã. Dois pedidos de quatro itens por nota.
@@ -31,7 +34,7 @@ const DADOS = `
   insert into perfis (nome, telefone, papel, cliente_id) select nome, telefone, 'cliente', id from clientes;
   insert into notas (cliente_id, endereco_id, data_entrega, status, entregue_por, entregue_em)
     select e.cliente_id, e.id, ${HOJE} - d, case when d > 0 then 'entregue' else 'confirmada' end::status_nota,
-           case when d > 0 then f.id end, case when d > 0 then now() end
+           case when d > 0 then f.id end, case when d > 0 then (${HOJE} - d + time '09:00') at time zone 'America/Sao_Paulo' end
     from enderecos e cross join generate_series(-1, 298) d cross join (select id from perfis where papel = 'funcionario') f;
   -- algumas atrasadas
   update notas set status = 'em_rota', entregue_por = null, entregue_em = null where numero % 1000 = 0 and data_entrega < ${HOJE};
@@ -216,8 +219,43 @@ async function main() {
     // `recebido_em` é a meia-noite de Londres do dia da entrega: em São Paulo, ainda é a véspera.
     const anteontem = await dia(-2);
     const { rows: [{ recebidos }] } = await db.query("select count(*)::int as recebidos from pagamentos where (recebido_em at time zone 'America/Sao_Paulo')::date = $1", [anteontem]);
+    // Um mês cheio, já passado: as linhas dos quatro arquivos contra uma contagem à parte.
+    const mesCheio = (await dia(-40)).slice(0, 7);
+    const noMesCheio = (coluna) => `to_char(${coluna}, 'YYYY-MM') = '${mesCheio}'`;
+    const emSaoPaulo = (coluna) => `${coluna} at time zone 'America/Sao_Paulo'`;
+    const { rows: [{ exportadas }] } = await db.query(
+      `select ((select count(*) from notas where status = 'entregue' and ${noMesCheio('data_entrega')})
+             + (select count(*) from pagamentos where ${noMesCheio(emSaoPaulo('recebido_em'))})
+             + (select count(*) from vendas_pedra where ${noMesCheio('data')})
+             + (select count(*) from coletas k join coleta_precos x on x.coleta_id = k.id and x.trocado_em is null where k.anulado_em is null and ${noMesCheio(emSaoPaulo('k.lancado_em'))})
+             + (select count(*) from pagamentos_fornecedor where ${noMesCheio('pago_em')})
+             + (select count(*) from pagamentos_fornecedor where ${noMesCheio(emSaoPaulo('estornado_em'))}))::int as exportadas`
+    );
+    const exportarMes = async () => ({ length: (await exportacaoService.exportar(contexto, admin, { mes: mesCheio })).arquivos.reduce((soma, { linhas }) => soma + linhas, 0) });
+    // O Financeiro em um mês e em um ano, em centavos, contra contas à parte sobre as linhas cruas.
+    const { rows: [{ aPagar }] } = await db.query(
+      `select (sum(greatest(coalesce(c.valor, 0) - coalesce(g.valor, 0), 0)) * 100)::float as "aPagar" from fornecedores f
+       left join (select k.fornecedor_id as id, sum(round(k.quantidade * p.preco_unitario, 2)) as valor from coletas k join coleta_precos p on p.coleta_id = k.id and p.trocado_em is null where k.anulado_em is null group by 1) c on c.id = f.id
+       left join (select fornecedor_id as id, sum(valor) as valor from pagamentos_fornecedor where estornado_em is null group by 1) g on g.id = f.id`
+    );
+    const doFinanceiro = [];
+    for (const [nome, dias] of [['um mês', 30], ['um ano', 365]]) {
+      const periodo = { inicio: await dia(-dias), fim: hoje };
+      const { rows: [{ recebeu, vendeu }] } = await db.query(
+        `select ((select coalesce(sum(valor), 0) from pagamentos where (recebido_em at time zone 'America/Sao_Paulo')::date between $1 and $2)
+                + (select sum(valor_total) from vendas_pedra where data between $1 and $2)) * 100 as recebeu,
+                ((select sum(round(i.qtd_entregue * i.preco_unitario, 2)) from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.status = 'entregue' and n.data_entrega between $1 and $2)
+                + (select sum(round(i.quantidade * i.preco_unitario, 2)) from venda_pedra_itens i join vendas_pedra v on v.id = i.venda_id where v.data between $1 and $2)) * 100 as vendeu`,
+        [periodo.inicio, periodo.fim]
+      );
+      doFinanceiro.push(
+        [`resumo de ${nome}, admin (a pagar)`, admin, async () => ({ length: (await financeiroService.verResumo(contexto, admin, periodo)).aPagarCentavos }), aPagar],
+        [`recebido por pessoa em ${nome}, admin (centavos)`, admin, async () => ({ length: (await financeiroService.verRecebidoPorPessoa(contexto, admin, periodo)).total.recebeu.totalCentavos }), Number(recebeu)],
+        [`mais vendidos em ${nome}, admin (centavos)`, admin, async () => ({ length: (await financeiroService.verMaisVendidos(contexto, admin, periodo)).totalCentavos }), Number(vendeu)]
+      );
+    }
     const LISTA = `select * from notas_resumo where data_entrega = ${HOJE}`;
-    // O último de cada linha é quantas são esperadas. A consulta é um texto ou a função do model que a tela usa.
+    // Depois da consulta, quantas linhas são esperadas e, se não for o comum, o limite de tempo. A consulta é um texto ou a função do model que a tela usa.
     const consultas = [
       ['lista do dia, admin', await pessoa('admin'), LISTA, 100],
       ['lista do dia, funcionário', await pessoa('func'), LISTA, 100],
@@ -267,6 +305,10 @@ async function main() {
       ['estoque, admin (um produto)', admin, async () => ({ length: (await estoqueService.ver(contexto, admin)).linhas.find(({ id }) => id === umProduto).galpao }), noGalpao],
       ['falta na nota, admin', admin, async () => [await estoqueService.verFaltaNaNota(contexto, admin, aberta)], 1],
       ['resumo financeiro do mês, admin', admin, `select * from resumo_financeiro(${HOJE} - 30, ${HOJE})`, 1],
+      ['exportar um mês cheio, admin', admin, exportarMes, exportadas, LIMITE_DA_EXPORTACAO_MS],
+      ...doFinanceiro,
+      ['a receber no financeiro, admin (centavos)', admin, async () => ({ length: (await financeiroService.listarAReceber(contexto, admin)).totalCentavos }), emAberto],
+      ['a pagar, admin (centavos)', admin, async () => ({ length: (await financeiroService.listarAPagar(contexto, admin)).totalCentavos }), aPagar],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
     const informativas = [
@@ -279,7 +321,7 @@ async function main() {
       const certo = vezes.every(({ linhas, demorou }) => linhas === 800 && demorou <= LIMITE_MS);
       if (!certo) falhou = true;
       console.log(`${certo ? 'ok    ' : 'FALHOU'} ${momento} | lançar 400 preços: ${vezes.map((v) => Math.round(v.demorou)).join(', ')} ms, ${vezes.map((v) => v.linhas).join(', ')} itens preenchidos (esperados 800)`);
-      for (const [i, [nome, usuario, sql, linhas]] of [...consultas, ...informativas].entries()) {
+      for (const [i, [nome, usuario, sql, linhas, limite = LIMITE_MS]] of [...consultas, ...informativas].entries()) {
         const tempos = [];
         let obtidas;
         try {
@@ -292,7 +334,7 @@ async function main() {
           obtidas = err.message;
         }
         const medida = i < consultas.length;
-        const ok = obtidas === linhas && Math.max(...tempos) <= LIMITE_MS;
+        const ok = obtidas === linhas && Math.max(...tempos) <= limite;
         if (medida && !ok) falhou = true;
         console.log(`${ok ? 'ok    ' : medida ? 'FALHOU' : 'aviso '} ${momento} | ${nome}: ${tempos.join(', ')} ms, ${obtidas} linhas (esperadas ${linhas})`);
       }

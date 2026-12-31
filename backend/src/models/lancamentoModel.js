@@ -45,6 +45,27 @@ async function listar(db, inicio) {
   return rows.map(mapLancamento);
 }
 
+// RN39: a despesa sem data de pagamento, de todos os meses, da mais antiga para a mais nova.
+async function listarAPagar(db) {
+  const { rows } = await db.query(`select ${DO_LANCAMENTO} where l.tipo = 'despesa' and l.pago_em is null and l.anulado_em is null order by l.data, l.criado_em, l.id`);
+  return rows.map(mapLancamento);
+}
+
+// RN41: se alguma despesa aconteceu no período, paga ou não.
+async function temDespesa(db, { inicio, fim }) {
+  return (await db.query("select 1 from lancamentos where tipo = 'despesa' and anulado_em is null and data between $1 and $2 limit 1", [inicio, fim])).rowCount > 0;
+}
+
+// Quanto cada sócio retirou, pela data em que o dinheiro saiu.
+async function somarRetiradas(db, { inicio, fim }) {
+  const { rows } = await db.query(
+    `select s.id, s.nome, sum(l.valor) as valor from lancamentos l join perfis s on s.id = l.socio_id
+     where l.tipo = 'retirada' and l.anulado_em is null and l.pago_em between $1 and $2 group by s.id order by s.id`,
+    [inicio, fim]
+  );
+  return rows.map((row) => mapRow(row, { dinheiro: ['valor'] }));
+}
+
 async function buscar(db, id) {
   const { rows } = await db.query(`select ${DO_LANCAMENTO} where l.id = $1`, [id]);
   return mapLancamento(rows[0]);
@@ -84,4 +105,6 @@ async function guardarComprovante(db, id, caminho) {
   await db.query('update lancamentos set comprovante_path = $2 where id = $1 and comprovante_path is null and anulado_em is null', [id, caminho]);
 }
 
-module.exports = { anular, buscar, buscarComprovante, categoriaVale, criar, guardarComprovante, listar, listarCategorias, listarMeses, listarSocios, pagar, socioVale, travar };
+module.exports = {
+  anular, buscar, buscarComprovante, categoriaVale, criar, guardarComprovante, listar, listarAPagar, listarCategorias, listarMeses, listarSocios, pagar, socioVale, somarRetiradas, temDespesa, travar,
+};
