@@ -403,6 +403,8 @@ type FornecedorSemConta = { id: string; nome: string; telefone: string | null; a
 // `faltaPagarCentavos` negativo é adiantado (RN62). `semPreco` são os lançamentos da coleta que ainda não entram na conta.
 export type FornecedorDaLista = FornecedorSemConta & { faltaPagarCentavos: number; semPreco: number };
 export type Fornecedor = FornecedorSemConta & { documento: string | null; versao: number };
+// O horário limite do cliente. `limiteHora` é "18:00". `exemplos` tem uma entrega para cada escolha possível de dias, com o último dia para pedir.
+export type Configuracao = { limiteDiasAntes: number; limiteHora: string; versao: number; exemplos: { diasAntes: number; entrega: string; pedirAte: string }[] };
 export type DadosDoFornecedor = { nome: string; telefone: string; documento: string };
 // O cheque só existe aqui: o cliente paga com Pix, dinheiro e cartão (RN25).
 export type MetodoAoFornecedor = 'pix' | 'dinheiro' | 'cartao' | 'cheque';

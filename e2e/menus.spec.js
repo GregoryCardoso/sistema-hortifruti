@@ -5,7 +5,6 @@ const { abrirContas, entrar, estaDentro, estaFora } = require('./contas');
 const { MENUS, DENTRO_DE_MAIS, CADASTROS, telasDe, alheiasA, inicioDe, menu, item, titulo, estaNaTela, estaNoInicio, anotarQuadros } = require('./telas');
 
 const PAPEIS = Object.keys(MENUS);
-const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
 const CONTA = ['Conta', '/conta/'];
 // O banco deste arquivo é novo: só tem as sete unidades da migração, as pessoas de teste e o cliente de uma delas.
 const SEM_ENTREGA = 'Nenhuma nota para entregar. As notas aparecem aqui depois de emitidas.';
@@ -53,6 +52,8 @@ const PRONTAS = {
     // O título inteiro não cabe no botão com letra a 200%.
     acao: 'Nova pessoa',
   },
+  // A data do exemplo depende do dia: está em configuracoes.spec.js.
+  Configurações: { conteudo: /^Até quando o cliente pode pedirHoraQuandoNo dia da entregaNo dia anterior2 dias antes.*13 dias antesPara entrega .*, o cliente pede até .*, às 18:00\..*A equipe não tem horário limite\.Salvar$/, comBotoes: true },
 };
 const COM_ROLAGEM = ['Mais', 'Financeiro', 'Exportar mês', 'Venda na pedra', 'Unidades', 'Novo produto', 'Novo cliente'];
 
@@ -85,7 +86,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perdas|estoque|receber|vendas-pedra|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|entregas|coleta|coleta\/opcoes|compras|financeiro\/[^/]*|pedir-para|notas\?[^/]*|minhas-notas(\?[^/]*)?|minhas-entregas|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|configuracoes|clientes|perdas|estoque|receber|vendas-pedra|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|entregas|coleta|coleta\/opcoes|compras|financeiro\/[^/]*|pedir-para|notas\?[^/]*|minhas-notas(\?[^/]*)?|minhas-entregas|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -114,7 +115,7 @@ for (const papel of PAPEIS) {
     for (const tela of [...outros, primeiro]) {
       await item(page, tela[0]).tap();
       await conferir(tela, [[tela[0], 'page']]);
-      if (tela[0] !== 'Mais') await expect(page.getByRole('main')).toHaveText(PRONTAS_DO_MENU[papel][tela[0]] ?? EM_CONSTRUCAO);
+      if (tela[0] !== 'Mais') await expect(page.getByRole('main')).toHaveText(PRONTAS_DO_MENU[papel][tela[0]]);
     }
     if (papel === 'admin') {
       await item(page, 'Mais').tap();
@@ -123,18 +124,15 @@ for (const papel of PAPEIS) {
       for (const tela of DENTRO_DE_MAIS) {
         await page.getByRole('main').getByRole('link', { name: tela[0], exact: true }).tap();
         await conferir(tela, [['Mais', 'true']], PRONTAS[tela[0]]);
-        if (!PRONTAS[tela[0]]) await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
-        else {
-          const { conteudo, nova, acao = nova?.[0], pronto = 'Salvar' } = PRONTAS[tela[0]];
-          await expect(page.getByRole('main')).toHaveText(conteudo);
-          // A tela de dentro também marca "Mais", e "Voltar" leva à lista.
-          if (nova) {
-            await page.getByRole('link', { name: acao, exact: true }).tap();
-            await expect(page.getByRole('main').getByRole('button', { name: pronto })).toBeVisible();
-            await conferir(nova, [['Mais', 'true']], { comBotoes: true });
-            await page.getByRole('link', { name: 'Voltar', exact: true }).tap();
-            await conferir(tela, [['Mais', 'true']]);
-          }
+        const { conteudo, nova, acao = nova?.[0], pronto = 'Salvar' } = PRONTAS[tela[0]];
+        await expect(page.getByRole('main')).toHaveText(conteudo);
+        // A tela de dentro também marca "Mais", e "Voltar" leva à lista.
+        if (nova) {
+          await page.getByRole('link', { name: acao, exact: true }).tap();
+          await expect(page.getByRole('main').getByRole('button', { name: pronto })).toBeVisible();
+          await conferir(nova, [['Mais', 'true']], { comBotoes: true });
+          await page.getByRole('link', { name: 'Voltar', exact: true }).tap();
+          await conferir(tela, [['Mais', 'true']]);
         }
         await page.getByRole('link', { name: 'Voltar', exact: true }).tap();
         await conferir(['Mais', '/equipe/mais/'], [['Mais', 'page']]);

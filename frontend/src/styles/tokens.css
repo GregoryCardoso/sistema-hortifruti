@@ -18,19 +18,21 @@
   /* Letra: nunca abaixo de 1rem (16 px). */
   --fonte: 'Manrope Variable', system-ui, sans-serif;
   --letra-base: 1rem;
-  --letra-media: 1.125rem;
-  --letra-grande: 1.375rem;
+  /* Com letra ampliada, "R$ 1.999.999,99" ainda cabe inteiro na largura de um cartão. Com letra normal, nada muda a partir de 320 px. */
+  --letra-media: min(1.125rem, 9vw);
+  --letra-grande: min(1.375rem, 10vw);
   --letra-titulo: 2.75rem;
-  --letra-titulo-menor: 2rem;
+  --letra-titulo-menor: min(2rem, 10vw);
   --peso-normal: 500;
   --peso-forte: 750;
 
-  --espaco-1: 0.25rem;
-  --espaco-2: 0.5rem;
-  --espaco-3: 0.75rem;
-  --espaco-4: 1rem;
-  --espaco-5: 1.5rem;
-  --espaco-6: 2rem;
+  /* Com letra ampliada, o espaço fica em px, para o texto ter a largura toda. */
+  --espaco-1: min(0.25rem, 4px);
+  --espaco-2: min(0.5rem, 8px);
+  --espaco-3: min(0.75rem, 12px);
+  --espaco-4: min(1rem, 16px);
+  --espaco-5: min(1.5rem, 24px);
+  --espaco-6: min(2rem, 32px);
 
   --raio-botao: 0.75rem;
   --raio-campo: 0.5rem;

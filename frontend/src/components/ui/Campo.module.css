@@ -88,6 +88,8 @@ input.entrada:read-only {
 .selecao select {
   appearance: none;
   padding-right: var(--espaco-6);
+  /* A opção não quebra a linha: com letra ampliada, "Fevereiro de 2026" precisa caber em uma. */
+  font-size: min(var(--letra-media), 7.5vw);
   text-overflow: ellipsis;
 }
 

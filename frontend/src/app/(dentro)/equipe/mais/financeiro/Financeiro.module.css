@@ -28,6 +28,8 @@
   border: 1px solid var(--cor-borda);
   border-radius: var(--raio-botao);
   color: var(--cor-texto);
+  /* Dentro de um cartão e ao lado da seta, "R$ 999.999,99" precisa caber em uma linha. */
+  font-size: min(var(--letra-base), 8vw);
   font-weight: var(--peso-forte);
   text-decoration: none;
 }

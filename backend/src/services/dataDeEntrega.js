@@ -36,4 +36,16 @@ function conferirDataDaEquipe(dia, agora) {
   throw new ValidationError('DATA_INVALIDA', `Escolha uma data de ${diaEMes(dias[0])} a ${diaEMes(dias.at(-1))}.`, { field: 'dataEntrega' });
 }
 
-module.exports = { conferirData, conferirDataDaEquipe, listarDatas, listarDatasDaEquipe, pedirAte };
+// O cliente pede até 14 dias à frente (RN56): com um limite 14 dias antes, haveria hora em que nenhuma data aceitaria pedido.
+const MAXIMO_DE_DIAS_ANTES = DIAS_A_FRENTE - 1;
+
+// Para mostrar em Configurações o que cada escolha dá: a entrega em que o cliente pede até amanhã. A hora não muda o dia.
+function exemplosDeLimite(agora) {
+  const hoje = diaEmSaoPaulo(agora);
+  return Array.from({ length: MAXIMO_DE_DIAS_ANTES + 1 }, (_, limiteDiasAntes) => {
+    const entrega = somarDias(hoje, limiteDiasAntes + 1);
+    return { diasAntes: limiteDiasAntes, entrega, pedirAte: diaEmSaoPaulo(pedirAte(entrega, { limiteDiasAntes, limiteHora: '12:00' })) };
+  });
+}
+
+module.exports = { MAXIMO_DE_DIAS_ANTES, conferirData, conferirDataDaEquipe, exemplosDeLimite, listarDatas, listarDatasDaEquipe, pedirAte };

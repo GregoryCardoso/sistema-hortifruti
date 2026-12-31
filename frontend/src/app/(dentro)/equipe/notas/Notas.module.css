@@ -29,6 +29,7 @@
 }
 
 .etiqueta {
+  align-self: flex-start;
   padding: 0 var(--espaco-2);
   border-radius: var(--espaco-1);
   background: var(--cor-caixa);

@@ -4,7 +4,7 @@ const { createClient } = require('../database');
 const { criarExemplo } = require('../exemplo');
 const { migrar } = require('../migrar');
 const { MIGRATIONS } = require('.');
-const { criarBanco } = require('../../../tests/bancoTemporario');
+const { DESFAZER_V026, criarBanco } = require('../../../tests/bancoTemporario');
 
 const doTexto = (migracao, inicio, fim) => migracao.sql.slice(migracao.sql.indexOf(inicio), fim ? migracao.sql.indexOf(fim) : undefined);
 // Volta às contas da v015 e da v021, sem apagar o que depende delas.
@@ -50,7 +50,7 @@ test('as contas novas dão o mesmo que as antigas, e quem lê não muda', async 
       await sql("select relacl::text, reloptions from pg_class where relname = 'fornecedores_resumo'"),
       await sql("select proacl::text, prosecdef, proconfig, provolatile from pg_proc where proname = 'resumo_financeiro'"),
     ];
-    await sql(`${DESFAZER}; delete from migracoes where versao >= 25`);
+    await sql(`${DESFAZER}; ${DESFAZER_V026} delete from migracoes where versao >= 25`);
     const antes = await contas();
     expect(await sql('select f.nome, r.comprado, r.pago, r.falta_pagar, r.sem_preco from fornecedores_resumo r join fornecedores f using (id) order by f.criado_em, f.nome')).toEqual(
       expect.arrayContaining([

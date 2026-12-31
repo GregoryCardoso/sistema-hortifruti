@@ -1,5 +1,5 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, Configuracao, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
   AReceber, FiltrosDasNotas, Fornecedor, Inicio, NotaPaga, NovoPagamento, PagamentoAberto, PagamentoFeito, Recebidos, UsoDoCredito, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, MinhaNotaAberta, MinhasNotas, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, Resolucao, Sessao, SituacaoDaMinhaNota, SituacaoDasEncomendas, Unidade,
   Lancamento, LancamentoAberto, LancamentoParaGravar, Exportacao, LancamentosDoMes, Metodo, OpcoesDoFinanceiro,
   Contagem, Estoque, FaltaNaNota, NovaContagem, NovaVendaNaPedra, UnidadeParaPedir, Usuario, VendaNaPedra, VendasDoDia,
@@ -487,6 +487,15 @@ export async function listarFornecedores(signal?: AbortSignal): Promise<Forneced
 }
 
 const doFornecedor = (id: string) => `/fornecedores/${encodeURIComponent(id)}`;
+
+export async function buscarConfiguracao(signal?: AbortSignal): Promise<Configuracao> {
+  return (await request<{ configuracao: Configuracao }>('/configuracoes', { signal })).configuracao;
+}
+
+// `versao` é a que estava na tela: se alguém salvou depois, a API recusa.
+export async function alterarConfiguracao(dados: Omit<Configuracao, 'exemplos'>): Promise<Configuracao> {
+  return (await request<{ configuracao: Configuracao }>('/configuracoes', { method: 'PUT', body: dados })).configuracao;
+}
 
 export async function buscarFornecedor(id: string, signal?: AbortSignal): Promise<Fornecedor> {
   return (await request<{ fornecedor: Fornecedor }>(doFornecedor(id), { signal })).fornecedor;
