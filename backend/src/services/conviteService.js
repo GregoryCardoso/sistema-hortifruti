@@ -9,13 +9,13 @@ const { ehUuid } = require('../lib/uuid');
 const clienteModel = require('../models/clienteModel');
 const conviteModel = require('../models/conviteModel');
 const credencialModel = require('../models/credencialModel');
+const fornecedorModel = require('../models/fornecedorModel');
 const perfilModel = require('../models/perfilModel');
 const sessaoModel = require('../models/sessaoModel');
+const { naoEncontrado: fornecedorNaoEncontrado } = require('./fornecedorService');
 const { MAXIMO_DO_NOME, naoEncontrado, proprioAcesso, recusarTelefoneRepetido, travarComoAdmin } = require('./perfilService');
 const { abrirSessao, paraTela } = require('./sessaoService');
 
-// A pessoa do fornecedor ainda não é cadastrada por aqui: isso chega com as telas dela.
-const PAPEIS_DO_CONVITE = PAPEIS.filter((papel) => papel !== 'fornecedor');
 const VALIDADE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const conviteUsado = () => new AppError(410, 'CONVITE_USADO', 'Este link já foi usado. Entre com seu telefone e senha.');
@@ -33,14 +33,19 @@ async function criarConvite(db, { nome, telefone, papel, clienteId, fornecedorId
   return { nome, telefone, papel, expiraEm, caminho: `/convite/#${token}` };
 }
 
+// Só o papel daquele cadastro tem o vínculo, e sempre.
+function conferirVinculo(precisa, id, field) {
+  if (precisa && !id) throw campoObrigatorio(field);
+  if (id !== null && (!precisa || !ehUuid(id))) throw campoInvalido(field);
+}
+
 // Cadastra a pessoa, ainda sem senha, e gera o link dela: os dois ou nenhum. Sem senha, ela não entra.
-async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascara, papel, clienteId = null }, criadoPor) {
+async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascara, papel, clienteId = null, fornecedorId = null }, criadoPor) {
   const nome = limparTexto(digitado, { field: 'nome', maximo: MAXIMO_DO_NOME, comLetra: true });
   const telefone = normalizarTelefone(comMascara);
-  if (!PAPEIS_DO_CONVITE.includes(papel)) throw campoInvalido('papel');
-  if (papel === 'cliente' && !clienteId) throw campoObrigatorio('clienteId');
-  if (papel !== 'cliente' && clienteId !== null) throw campoInvalido('clienteId');
-  if (clienteId !== null && !ehUuid(clienteId)) throw campoInvalido('clienteId');
+  if (!PAPEIS.includes(papel)) throw campoInvalido('papel');
+  conferirVinculo(papel === 'cliente', clienteId, 'clienteId');
+  conferirVinculo(papel === 'fornecedor', fornecedorId, 'fornecedorId');
 
   return escrever(pool, async (db) => {
     await travarComoAdmin(db, criadoPor);
@@ -52,9 +57,16 @@ async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascar
         throw new ConflictError('CLIENTE_INATIVO', 'Este cliente está desativado. Reative o cadastro para enviar o link.');
       }
     }
+    if (fornecedorId) {
+      const fornecedor = await fornecedorModel.buscar(db, fornecedorId);
+      if (!fornecedor) throw fornecedorNaoEncontrado();
+      if (!fornecedor.ativo) {
+        throw new ConflictError('FORNECEDOR_INATIVO', 'Este fornecedor está desativado. Reative o cadastro para enviar o link.');
+      }
+    }
     await recusarTelefoneRepetido(db, telefone);
-    await perfilModel.criar(db, { nome, telefone, papel, clienteId });
-    return criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, agora: now() });
+    await perfilModel.criar(db, { nome, telefone, papel, clienteId, fornecedorId });
+    return criarConvite(db, { nome, telefone, papel, clienteId, fornecedorId, criadoPor, agora: now() });
   });
 }
 

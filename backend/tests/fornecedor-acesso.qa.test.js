@@ -1,4 +1,5 @@
-// Etapa 1.13a, critérios 6 a 10: a pessoa do fornecedor, posta direto no banco porque nada ainda a cadastra, com senha e sessão de verdade.
+// Etapa 1.13a, critérios 6 a 10, e 1.13b, 8 a 14: a pessoa do fornecedor com senha e sessão de verdade. As três primeiras são postas direto no banco.
+const { randomUUID } = require('crypto');
 const { escrever, lerComo } = require('../src/config/transacao');
 const { ROTAS } = require('../src/routes');
 const { criarLinkDoPerfil } = require('../src/services/conviteService');
@@ -41,7 +42,7 @@ afterEach(async () => {
   await banco?.apagar();
 });
 
-test('6: com sessão de verdade, 403 em toda rota protegida, sem gravar nada, e pelo banco só o próprio perfil', async () => {
+test('6: com sessão de verdade, 403 em toda rota protegida menos a dele, sem gravar nada, e pelo banco só o próprio perfil', async () => {
   expect((await aparelhos[ZE].chamar('get', '/sessao')).body.data.usuario).toEqual({ id: ids[ZE], nome: 'Zé', papel: 'fornecedor' });
   const tabelas = (await sql("select relname as nome from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v') and has_table_privilege('app_leitura', oid, 'select') order by 1")).map(({ nome }) => nome);
   const antes = await foto();
@@ -51,6 +52,7 @@ test('6: com sessão de verdade, 403 em toda rota protegida, sem gravar nada, e 
       if (route.stack[0].handle.acesso === 'publica') continue;
       for (const metodo of new Set(route.stack.map(({ method }) => method))) {
         const url = `${caminho}${route.path}`.replace(/:\w+/g, ids[ZE]).replace(/\/$/, '');
+        if (url === '/minhas-entregas') continue;
         const res = await aparelhos[ZE].chamar(metodo, url);
         expect([metodo, url, ...erroDe(res)]).toEqual([metodo, url, 403, 'SEM_PERMISSAO', undefined]);
         conferidas += 1;
@@ -103,15 +105,73 @@ test('7: o link é de um fornecedor só: se a pessoa passar a ser de outro, ele 
   expect(erroDe(await abrir(link))).toEqual([410, 'CONVITE_INVALIDO', undefined]);
 });
 
-test('8: ninguém cadastra pessoa de fornecedor por POST /convites, nem o admin', async () => {
+test('8 e 13: convite com papel e vínculo trocados, ou para fornecedor desativado, é recusado sem gravar nada', async () => {
+  const loja = (await sistema.comoCliente('Bar', '10900000030')).clienteId;
   const antes = await foto();
   const novo = { nome: 'Novo', telefone: '10900000020', papel: 'fornecedor' };
   const enviar = async (quem, corpo) => erroDe(await quem.chamar('post', '/convites', corpo));
-  expect(await enviar(admin, novo)).toEqual([400, 'CAMPO_INVALIDO', 'papel']);
-  expect(await enviar(admin, { ...novo, clienteId: fornecedores['João'] })).toEqual([400, 'CAMPO_INVALIDO', 'papel']);
-  expect((await enviar(admin, { ...novo, fornecedorId: fornecedores['João'] })).slice(0, 2)).toEqual([400, 'CAMPO_DESCONHECIDO']);
-  expect((await enviar(aparelhos[ZE], novo)).slice(0, 2)).toEqual([403, 'SEM_PERMISSAO']);
-  expect(await foto()).toEqual(antes);
+  const fornecedorId = fornecedores['João'];
+  for (const [dados, ...erro] of [
+    [{}, 400, 'CAMPO_OBRIGATORIO', 'fornecedorId'],
+    [{ clienteId: loja }, 400, 'CAMPO_INVALIDO', 'clienteId'],
+    [{ fornecedorId, clienteId: loja }, 400, 'CAMPO_INVALIDO', 'clienteId'],
+    [{ fornecedorId: 'x' }, 400, 'CAMPO_INVALIDO', 'fornecedorId'],
+    [{ fornecedorId, papel: 'funcionario' }, 400, 'CAMPO_INVALIDO', 'fornecedorId'],
+    [{ fornecedorId, papel: 'admin' }, 400, 'CAMPO_INVALIDO', 'fornecedorId'],
+    [{ fornecedorId, papel: 'cliente', clienteId: loja }, 400, 'CAMPO_INVALIDO', 'fornecedorId'],
+    [{ fornecedorId: loja }, 404, 'FORNECEDOR_NAO_ENCONTRADO', undefined],
+  ]) expect([dados, ...(await enviar(admin, { ...novo, ...dados }))]).toEqual([dados, ...erro]);
+  await ligarFornecedor('João', false);
+  expect(await enviar(admin, { ...novo, fornecedorId })).toEqual([409, 'FORNECEDOR_INATIVO', undefined]);
+  await ligarFornecedor('João', true);
+  const funcionario = await sistema.dentro(FUNCIONARIO);
+  const comFuncionario = await foto();
+  for (const quem of [aparelhos[ZE], funcionario]) {
+    expect(await enviar(quem, { ...novo, fornecedorId })).toEqual([403, 'SEM_PERMISSAO', undefined]);
+    expect(erroDe(await quem.chamar('get', `/fornecedores/${fornecedorId}/pessoas`))).toEqual([403, 'SEM_PERMISSAO', undefined]);
+    expect(erroDe(await quem.chamar('post', `/perfis/${ids[BIA]}/convite`))).toEqual([403, 'SEM_PERMISSAO', undefined]);
+  }
+  expect(erroDe(await sistema.navegador().chamar('get', `/fornecedores/${fornecedorId}/pessoas`))).toEqual([401, 'SEM_SESSAO', undefined]);
+  expect(await foto()).toEqual(comFuncionario);
+  expect(comFuncionario.filter(({ t }) => t === 'p')).toHaveLength(antes.filter(({ t }) => t === 'p').length + 1);
+});
+
+test('9, 11 e 12: o admin cadastra pela API, a pessoa cria a senha e entra; desativar, novo link e telefone novo seguem a RN54', async () => {
+  const fornecedorId = fornecedores['João'];
+  const dadosDe = (res) => res.body.data;
+  const convidado = await admin.chamar('post', '/convites', { nome: 'Léo', telefone: '10900000020', papel: 'fornecedor', fornecedorId });
+  expect(convidado.status).toBe(201);
+  expect(dadosDe(await abrir(dadosDe(convidado)))).toEqual({ nome: 'Léo', telefone: '10900000020', trocaDeSenha: false });
+  const leo = sistema.navegador();
+  expect(dadosDe(await leo.usar(dadosDe(convidado))).usuario).toEqual({ id: await sistema.idDe('10900000020'), nome: 'Léo', papel: 'fornecedor' });
+  const minhas = async (aparelho) => aparelho.chamar('get', '/minhas-entregas');
+  expect(dadosDe(await minhas(leo))).toEqual(dadosDe(await minhas(aparelhos[ZE])));
+
+  const { pessoas } = dadosDe(await admin.chamar('get', `/fornecedores/${fornecedorId}/pessoas`));
+  expect(pessoas.map((p) => [p.nome, p.papel, p.fornecedorId, p.clienteId, p.temSenha])).toEqual(['Léo', 'Rita', 'Zé'].map((nome) => [nome, 'fornecedor', fornecedorId, null, true]));
+  for (const id of ['x', ids[ZE]]) expect(erroDe(await admin.chamar('get', `/fornecedores/${id}/pessoas`))).toEqual([404, 'FORNECEDOR_NAO_ENCONTRADO', undefined]);
+  const [pessoa] = pessoas;
+
+  // Desativar o cadastro não mexe na conta, e o dono ainda paga.
+  await admin.chamar('patch', `/fornecedores/${fornecedorId}`, { ativo: false });
+  expect(erroDe(await minhas(leo))).toEqual([401, 'SEM_SESSAO', undefined]);
+  expect((await admin.chamar('post', `/fornecedores/${fornecedorId}/pagamentos`, { id: randomUUID(), valorCentavos: 500, metodo: 'pix', pagoEm: '2026-01-05' })).status).toBe(201);
+  await admin.chamar('patch', `/fornecedores/${fornecedorId}`, { ativo: true });
+  expect(dadosDe(await minhas(leo))).toMatchObject({ recebidoCentavos: 500, aReceberCentavos: -500 });
+
+  // Telefone novo encerra a sessão; a senha é a mesma.
+  const { nome, versao } = pessoa;
+  expect((await admin.chamar('put', `/perfis/${pessoa.id}`, { nome, versao, telefone: '10900000021' })).status).toBe(200);
+  expect((await minhas(leo)).status).toBe(401);
+  expect((await leo.entrar('10900000021')).status).toBe(200);
+  // Link novo também, e só ele vale.
+  const link = dadosDe(await admin.chamar('post', `/perfis/${pessoa.id}/convite`));
+  expect((await minhas(leo)).status).toBe(401);
+  expect((await leo.usar(link, `${SENHA} nova`)).status).toBe(200);
+  // Desativar a pessoa não toca nas outras.
+  await admin.chamar('patch', `/perfis/${pessoa.id}`, { ativo: false });
+  expect((await minhas(leo)).status).toBe(401);
+  expect((await minhas(aparelhos[ZE])).status).toBe(200);
 });
 
 test('9: não aparece em Equipe, ninguém entra nem sai do papel fornecedor, e o telefone repetido diz de quem é', async () => {

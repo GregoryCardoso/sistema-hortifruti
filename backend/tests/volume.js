@@ -11,6 +11,7 @@ const encomendaService = require('../src/services/encomendaService');
 const exportacaoService = require('../src/services/exportacaoService');
 const financeiroService = require('../src/services/financeiroService');
 const fornecedorService = require('../src/services/fornecedorService');
+const minhasEntregasService = require('../src/services/minhasEntregasService');
 const minhasNotasService = require('../src/services/minhasNotasService');
 const notaService = require('../src/services/notaService');
 const pagamentoFornecedorService = require('../src/services/pagamentoFornecedorService');
@@ -186,6 +187,9 @@ async function main() {
              + (select count(*) from pagamentos_fornecedor where fornecedor_id = $1 and to_char(pago_em, 'YYYY-MM') = to_char(${HOJE} - 40, 'YYYY-MM')))::int as "noMes"`,
       [umFornecedor]
     );
+    // A pessoa dele, que só existe aqui: vê a mesma conta por função.
+    const { rows: [{ id: doFornecedor }] } = await db.query("insert into perfis (nome, telefone, papel, fornecedor_id) values ('forn', 'forn', 'fornecedor', $1) returning id", [umFornecedor]);
+    const entregasDele = (mes) => minhasEntregasService.ver(contexto, doFornecedor, { mes });
     const contaDele = (mes) => pagamentoFornecedorService.verConta(contexto, admin, umFornecedor, { mes });
     const { rows: [{ atrasadas }] } = await db.query(`select count(*)::int as atrasadas from notas where status = 'em_rota' and data_entrega < ${HOJE}`);
     const entregas = (id, papel) => async () => { const { emRota, paraSair, entreguesHoje } = await entregaService.ver(contexto, { id, papel }); return [...emRota, ...paraSair, ...entreguesHoje]; };
@@ -296,6 +300,8 @@ async function main() {
       ['fornecedores com o que falta pagar, admin (centavos)', admin, async () => ({ length: (await fornecedorService.listar(contexto, admin)).reduce((soma, f) => soma + f.faltaPagarCentavos, 0) }), await faltaPagar(null)],
       ['conta de um fornecedor, admin (centavos)', admin, async () => ({ length: (await contaDele()).faltaPagarCentavos }), await faltaPagar(umFornecedor)],
       ['conta de outro mês, admin (linhas)', admin, async () => { const { lancamentos, pagamentos } = await contaDele((await dia(-40)).slice(0, 7)); return [...lancamentos, ...pagamentos]; }, noMes],
+      ['minhas entregas, fornecedor (centavos)', doFornecedor, async () => ({ length: (await entregasDele()).aReceberCentavos }), await faltaPagar(umFornecedor)],
+      ['minhas entregas de outro mês, fornecedor (linhas)', doFornecedor, async () => { const { entregas: dele2, recebimentos } = await entregasDele((await dia(-40)).slice(0, 7)); return [...dele2, ...recebimentos]; }, noMes],
       ['opções da coleta, funcionário', funcionario, async () => (await coletaService.opcoes(contexto, { id: funcionario })).produtos, 200],
       ['a receber, admin (centavos)', admin, receber(admin, 'admin'), emAberto],
       ['a receber, funcionário (centavos)', funcionario, receber(funcionario, 'funcionario'), emAberto],

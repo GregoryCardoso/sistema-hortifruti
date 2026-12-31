@@ -23,7 +23,8 @@ const v020 = require('./v020_contagens');
 const v021 = require('./v021_financeiro');
 const v022 = require('./v022_papel_fornecedor');
 const v023 = require('./v023_acesso_do_fornecedor');
+const v024 = require('./v024_minhas_entregas');
 
-const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013, v014, v015, v016, v017, v018, v019, v020, v021, v022, v023]);
+const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013, v014, v015, v016, v017, v018, v019, v020, v021, v022, v023, v024]);
 
 module.exports = { MIGRATIONS };

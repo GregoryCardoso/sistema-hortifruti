@@ -10,6 +10,11 @@ async function listarDoCliente(req, res) {
   res.json({ success: true, data: { pessoas } });
 }
 
+async function listarDoFornecedor(req, res) {
+  const pessoas = await perfilService.listarDoFornecedor(req.app.locals, req.usuario.id, req.params.id);
+  res.json({ success: true, data: { pessoas } });
+}
+
 async function buscar(req, res) {
   const pessoa = await perfilService.buscar(req.app.locals, req.usuario.id, req.params.id);
   res.json({ success: true, data: { pessoa } });
@@ -25,4 +30,4 @@ async function mudarAtivo(req, res) {
   res.json({ success: true, data: { pessoa } });
 }
 
-module.exports = { alterar, buscar, listarDoCliente, listarEquipe, mudarAtivo };
+module.exports = { alterar, buscar, listarDoCliente, listarDoFornecedor, listarEquipe, mudarAtivo };

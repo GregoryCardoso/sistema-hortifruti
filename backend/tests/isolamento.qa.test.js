@@ -114,7 +114,7 @@ async function conferirEstrutura(db) {
   for (const f of funcoes) {
     if (f.publica) erros.push(`função ${f.nome} executável por public`);
     if (!f.config?.some((c) => c.startsWith('search_path='))) erros.push(`função ${f.nome} sem search_path fixo`);
-    if (f.definer && !['e_da_equipe', 'encomendas_a_buscar', 'saldos_a_receber', 'fornecedores_da_coleta', 'meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
+    if (f.definer && !['e_da_equipe', 'encomendas_a_buscar', 'saldos_a_receber', 'fornecedores_da_coleta', 'meu_cliente', 'meu_fornecedor', 'meu_papel', 'meus_recebimentos', 'minha_conta', 'minhas_entregas'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
   }
   return erros;
 }
@@ -174,12 +174,13 @@ test('1.13a, 4: a pessoa do fornecedor lê só o próprio perfil, e a do cadastr
   });
 });
 
-test('1.13a: as funções não entregam nada ao fornecedor, e ele não conta como equipe', async () => {
+test('1.13a: as funções da equipe não entregam nada ao fornecedor, e ele não conta como equipe', async () => {
   const FUNCOES = ['fornecedores_da_coleta()', 'encomendas_a_buscar()', 'saldos_a_receber()', "resumo_financeiro('2000-01-01', '2100-01-01')"];
   const { rows: existentes } = await pool.query("select proname from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('app_leitura', p.oid, 'execute') order by 1");
   // Função nova precisa entrar aqui.
   expect(existentes.map(({ proname }) => proname)).toEqual([
-    'e_da_equipe', 'encomendas_a_buscar', 'fornecedores_da_coleta', 'meu_cliente', 'meu_papel', 'resumo_financeiro', 'saldos_a_receber', 'usuario_atual',
+    'e_da_equipe', 'encomendas_a_buscar', 'fornecedores_da_coleta', 'meu_cliente', 'meu_fornecedor', 'meu_papel', 'meus_recebimentos', 'minha_conta', 'minhas_entregas',
+    'resumo_financeiro', 'saldos_a_receber', 'usuario_atual',
   ]);
   const linhas = (viewer) => Promise.all(FUNCOES.map(async (funcao) => (await ler(viewer, (db) => db.query(`select 1 from ${funcao}`))).rowCount));
   for (const n of await linhas(cenario.viewer.admin)) expect(n).toBeGreaterThan(0);
@@ -194,6 +195,45 @@ test('1.13a: as funções não entregam nada ao fornecedor, e ele não conta com
   expect(rows).toEqual([
     { papel: 'admin', todos: true, algum: true }, { papel: 'cliente', todos: false, algum: false },
     { papel: 'fornecedor', todos: false, algum: false }, { papel: 'funcionario', todos: true, algum: true },
+  ]);
+});
+
+// Quem deve ler cada linha das funções do fornecedor. As linhas são conferidas pelo id, no banco, com o papel dono.
+async function conferirFuncoesDoFornecedor(leitor, db, viewers = cenario.viewers) {
+  const erros = [];
+  const { rows: donos } = await db.query(`
+    select k.id, f.nome from coletas k join fornecedores f on f.id = k.fornecedor_id
+    union all select g.id, f.nome from pagamentos_fornecedor g join fornecedores f on f.id = g.fornecedor_id`);
+  const donoDe = new Map(donos.map(({ id, nome }) => [id, nome]));
+  for (const viewer of viewers) {
+    const esperado = viewer.papel === 'fornecedor' && viewer.ativo && viewer.fornecedor !== 'C' ? `Fornecedor ${viewer.fornecedor}` : null;
+    const lido = await leitor(viewer, async (c) => ({
+      meu: (await c.query('select f as id from meu_fornecedor() f')).rows[0].id,
+      conta: (await c.query('select nome from minha_conta()')).rows.map(({ nome }) => nome),
+      entregas: (await c.query('select id from minhas_entregas()')).rows.map(({ id }) => id),
+      recebimentos: (await c.query('select id from meus_recebimentos()')).rows.map(({ id }) => id),
+    }));
+    if ((lido.meu !== null) !== (esperado !== null)) erros.push(`${viewer.nome}: meu_fornecedor()`);
+    if (lido.conta.join() !== (esperado ?? '')) erros.push(`${viewer.nome} LEU minha_conta() de ${lido.conta.join()}`);
+    for (const [funcao, ids, quantas] of [['minhas_entregas', lido.entregas, 9], ['meus_recebimentos', lido.recebimentos, 2]]) {
+      if (ids.some((id) => donoDe.get(id) !== esperado)) erros.push(`${viewer.nome} LEU ${funcao}() de outro`);
+      if (esperado && ids.length !== quantas) erros.push(`${viewer.nome} não leu tudo de ${funcao}()`);
+    }
+  }
+  return erros;
+}
+
+test('1.13b, 5: nas funções dele, cada fornecedor ativo recebe só o próprio, e todos os outros, nada', async () => {
+  expect(await conferirFuncoesDoFornecedor(ler, pool)).toEqual([]);
+  // Só o que ele pode saber. Coluna nova precisa ser decidida aqui.
+  const { rows } = await pool.query(`
+    select p.proname as nome, pg_get_function_arguments(p.oid) as entrada, pg_get_function_result(p.oid) as saida from pg_proc p
+    where p.proname in ('meu_fornecedor', 'minha_conta', 'minhas_entregas', 'meus_recebimentos') order by 1`);
+  expect(rows).toEqual([
+    { nome: 'meu_fornecedor', entrada: '', saida: 'uuid' },
+    { nome: 'meus_recebimentos', entrada: '', saida: 'TABLE(id uuid, pago_em date, valor numeric, metodo metodo_ao_fornecedor, estornado boolean)' },
+    { nome: 'minha_conta', entrada: '', saida: 'TABLE(nome text, comprado numeric, pago numeric, falta_pagar numeric, sem_preco bigint)' },
+    { nome: 'minhas_entregas', entrada: '', saida: 'TABLE(id uuid, lancado_em timestamp with time zone, nome text, unidade text, conteudo text, quantidade numeric, preco numeric, total numeric, anulada boolean)' },
   ]);
 });
 
@@ -369,6 +409,20 @@ describe('as conferências falham quando a proteção é estragada', () => {
 
   test.each([`${papel} <> 'cliente'`, `${papel} not in ('cliente', 'funcionario')`, `${papel} is distinct from 'cliente'`])('política pela negativa: %s', async (using) => {
     expect(await estragando(trocar('coletas', using), conferirEstrutura)).toEqual(['coletas não nomeia os papéis que leem']);
+  });
+
+  test.each(['minha_conta', 'minhas_entregas', 'meus_recebimentos'])('%s() sem o filtro do próprio fornecedor', async (funcao) => {
+    const { rows } = await pool.query('select pg_get_functiondef(oid) as sql from pg_proc where proname = $1', [funcao]);
+    const estragada = rows[0].sql.replace(/= \(select public\.meu_fornecedor\(\)\)/, 'is not null');
+    expect(estragada).not.toBe(rows[0].sql);
+    const erros = await estragando(estragada, (db) => conferirFuncoesDoFornecedor(lerNaTransacao(db), db));
+    for (const quem of ['fornecedorA', 'clienteA', 'funcionario1', 'nao-definido']) expect(erros).toContainEqual(expect.stringMatching(`^${quem} LEU ${funcao}`));
+  });
+
+  test.each([['a pessoa', 'p.ativo'], ['o cadastro', 'f.ativo']])('meu_fornecedor() sem conferir %s', async (_nome, condicao) => {
+    const { rows } = await pool.query("select pg_get_functiondef(oid) as sql from pg_proc where proname = 'meu_fornecedor'");
+    const erros = await estragando(rows[0].sql.replace(` and ${condicao}`, ''), (db) => conferirFuncoesDoFornecedor(lerNaTransacao(db), db));
+    expect(erros).toContainEqual(expect.stringMatching(condicao === 'p.ativo' ? /^fornecedor-inativo LEU/ : /^fornecedor-desativado LEU/));
   });
 
   // Uma por tabela: abrir qualquer uma ao fornecedor precisa acusar, também as que chegarem depois.

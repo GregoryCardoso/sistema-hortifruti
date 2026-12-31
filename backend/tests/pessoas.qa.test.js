@@ -218,7 +218,7 @@ test('23: a equipe não traz gente de cliente, cada cliente só traz os seus, e 
   const equipe = dadosDe(await pessoas.admin.chamar('get', '/perfis')).pessoas;
   expect(equipe.map(({ id }) => id).sort()).toEqual((await sql("select id from perfis where papel <> 'cliente'")).map(({ id }) => id).sort());
   for (const pessoa of [...equipe, ...doCliente]) {
-    expect(Object.keys(pessoa).sort()).toEqual(['ativo', 'clienteId', 'id', 'linkAte', 'nome', 'papel', 'telefone', 'temSenha', 'versao']);
+    expect(Object.keys(pessoa).sort()).toEqual(['ativo', 'clienteId', 'fornecedorId', 'id', 'linkAte', 'nome', 'papel', 'telefone', 'temSenha', 'versao']);
   }
   expect(dadosDe(await pessoas.admin.chamar('get', `/clientes/${lojas.A.id}/pessoas`)).pessoas.map(({ id }) => id)).toEqual([ids.A]);
 });

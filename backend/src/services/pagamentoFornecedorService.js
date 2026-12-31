@@ -9,6 +9,7 @@ const { ehUuid } = require('../lib/uuid');
 const fornecedorModel = require('../models/fornecedorModel');
 const pagamentoModel = require('../models/pagamentoFornecedorModel');
 const { naoEncontrado } = require('./fornecedorService');
+const { juntarMeses, limparMes } = require('./mesDaConta');
 const { invalido } = require('./notaService');
 
 // R$ 999.999,99
@@ -16,7 +17,6 @@ const VALOR_MAXIMO = 99_999_999;
 const METODOS = ['pix', 'dinheiro', 'cartao', 'cheque'];
 
 const pagamentoNaoEncontrado = () => new NotFoundError('PAGAMENTO_NAO_ENCONTRADO', 'Pagamento não encontrado.');
-const mesDe = (dia) => dia.slice(0, 7);
 
 const paraTela = ({ id, valorCentavos, metodo, pagoEm, lancadoPor, lancadoEm, estornadoPor, estornadoEm, motivoEstorno }) => ({
   id, valorCentavos, metodo, pagoEm, lancadoPor, lancadoEm, estorno: estornadoEm && { por: estornadoPor, em: estornadoEm, motivo: motivoEstorno },
@@ -29,10 +29,7 @@ const lancamentoParaTela = ({ anuladoPor, anuladoEm, motivoAnulacao, ...lancamen
 // Os totais são de todo o histórico, e as listas, só do mês. Sem `mes`, vale o de hoje.
 async function verConta({ pool, now }, usuarioId, id, { mes: pedido }) {
   const hoje = diaEmSaoPaulo(now());
-  const mes = pedido ?? mesDe(hoje);
-  const inicio = `${mes}-01`;
-  // O ano zero não existe no banco.
-  if (!ehDia(inicio) || inicio < '0001') throw invalido('mes');
+  const { mes, inicio } = limparMes(pedido, hoje);
   if (!ehUuid(id)) throw naoEncontrado();
   return lerComo(
     pool,
@@ -43,10 +40,10 @@ async function verConta({ pool, now }, usuarioId, id, { mes: pedido }) {
       const { nome, telefone, ativo } = fornecedor;
       const doMes = { fornecedorId: id, inicio };
       const totais = await pagamentoModel.buscarResumo(db, id);
-      const meses = new Set([mesDe(hoje), ...(await pagamentoModel.listarMeses(db, id))]);
+      const meses = juntarMeses(await pagamentoModel.listarMeses(db, id), hoje);
       const lancamentos = (await pagamentoModel.listarLancamentos(db, doMes)).map(lancamentoParaTela);
       const pagamentos = (await pagamentoModel.listarPagamentos(db, doMes)).map(paraTela);
-      return { hoje, fornecedor: { id: fornecedor.id, nome, telefone, ativo }, ...totais, mes, meses: [...meses].sort().reverse(), lancamentos, pagamentos };
+      return { hoje, fornecedor: { id: fornecedor.id, nome, telefone, ativo }, ...totais, mes, meses, lancamentos, pagamentos };
     },
     { mesmoInstante: true }
   );

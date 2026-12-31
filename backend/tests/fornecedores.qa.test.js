@@ -52,7 +52,7 @@ const rotasDe = (router) => router.stack.flatMap(({ route }) => [...new Set(rout
 test('3: as rotas de fornecedores são só estas, e nenhuma apaga', () => {
   const [, router] = ROTAS.find(([caminho]) => caminho === '/fornecedores');
   expect(rotasDe(router).map((r) => r.join(' ')).sort()).toEqual([
-    'get /', 'get /:id', 'get /:id/conta', 'patch /:id', 'post /', 'post /:id/pagamentos', 'post /:id/pagamentos/:pagamentoId/estornar', 'put /:id',
+    'get /', 'get /:id', 'get /:id/conta', 'get /:id/pessoas', 'patch /:id', 'post /', 'post /:id/pagamentos', 'post /:id/pagamentos/:pagamentoId/estornar', 'put /:id',
   ]);
 });
 

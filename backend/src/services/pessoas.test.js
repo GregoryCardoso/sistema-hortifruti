@@ -54,7 +54,7 @@ test('cadastrar cria a pessoa e o link juntos; ela aparece na lista e só entra 
 
   const { pessoas } = (await admin.chamar('get', `/clientes/${joao.clienteId}/pessoas`)).body.data;
   expect(pessoas).toEqual([{
-    id: await sistema.idDe(joao.telefone), nome: 'João Paulo', telefone: joao.telefone, papel: 'cliente', clienteId: joao.clienteId,
+    id: await sistema.idDe(joao.telefone), nome: 'João Paulo', telefone: joao.telefone, papel: 'cliente', clienteId: joao.clienteId, fornecedorId: null,
     ativo: true, versao: 1, temSenha: false, linkAte: '2027-01-02T15:00:00.000Z',
   }]);
   expect(await buscar(joao.telefone)).toEqual(pessoas[0]);

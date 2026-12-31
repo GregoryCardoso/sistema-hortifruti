@@ -13,7 +13,7 @@ const ACESSO = `
   select p.id, p.nome, p.telefone, p.papel, p.cliente_id, p.fornecedor_id, ${PODE_ENTRAR} as pode_entrar, c.senha_hash
   from perfis p
   left join credenciais c on c.perfil_id = p.id`;
-const PESSOA = 'select id, nome, telefone, papel, cliente_id, ativo, versao from perfis';
+const PESSOA = 'select id, nome, telefone, papel, cliente_id, fornecedor_id, ativo, versao from perfis';
 
 // Entrar, gerar link e criar senha do mesmo telefone acontecem um de cada vez. Solta no fim da transação.
 async function travarTelefone(db, telefone) {
@@ -44,6 +44,11 @@ async function listarEquipe(db) {
 
 async function listarDoCliente(db, clienteId) {
   const { rows } = await db.query(`${PESSOA} where cliente_id = $1`, [clienteId]);
+  return rows.map((row) => mapRow(row));
+}
+
+async function listarDoFornecedor(db, fornecedorId) {
+  const { rows } = await db.query(`${PESSOA} where fornecedor_id = $1`, [fornecedorId]);
   return rows.map((row) => mapRow(row));
 }
 
@@ -109,6 +114,7 @@ module.exports = {
   criar,
   existeAdmin,
   listarDoCliente,
+  listarDoFornecedor,
   listarEquipe,
   mudarAtivo,
   travarAdmins,

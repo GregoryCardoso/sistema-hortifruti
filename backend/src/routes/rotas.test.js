@@ -18,7 +18,7 @@ const PUBLICAS = [
 ];
 
 // As únicas que aceitam o papel fornecedor. Rota nova que o inclua por engano falha, e `exigirPapel(...PAPEIS)` também.
-const DO_FORNECEDOR = [];
+const DO_FORNECEDOR = ['GET /minhas-entregas'];
 
 const temParam = (router) => Object.keys(router.params).length > 0;
 

@@ -6,9 +6,11 @@ const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const clienteModel = require('../models/clienteModel');
 const conviteModel = require('../models/conviteModel');
+const fornecedorModel = require('../models/fornecedorModel');
 const perfilModel = require('../models/perfilModel');
 const sessaoModel = require('../models/sessaoModel');
 const { naoEncontrado: clienteNaoEncontrado } = require('./clienteService');
+const { naoEncontrado: fornecedorNaoEncontrado } = require('./fornecedorService');
 
 const MAXIMO_DO_NOME = 60;
 // Os papéis de quem é da equipe. De um para o outro, só outro admin troca.
@@ -47,6 +49,15 @@ async function listarDoCliente({ pool, now }, usuarioId, clienteId) {
   const pessoas = await lerComo(pool, usuarioId, async (db) => {
     if (!(await clienteModel.buscar(db, clienteId))) throw clienteNaoEncontrado();
     return perfilModel.listarDoCliente(db, clienteId);
+  });
+  return comSituacao(pool, pessoas.sort(porNome), now());
+}
+
+async function listarDoFornecedor({ pool, now }, usuarioId, fornecedorId) {
+  if (!ehUuid(fornecedorId)) throw fornecedorNaoEncontrado();
+  const pessoas = await lerComo(pool, usuarioId, async (db) => {
+    if (!(await fornecedorModel.buscar(db, fornecedorId))) throw fornecedorNaoEncontrado();
+    return perfilModel.listarDoFornecedor(db, fornecedorId);
   });
   return comSituacao(pool, pessoas.sort(porNome), now());
 }
@@ -127,5 +138,5 @@ async function mudarAtivo(contexto, usuarioId, id, ativo) {
 }
 
 module.exports = {
-  MAXIMO_DO_NOME, alterar, buscar, listarDoCliente, listarEquipe, mudarAtivo, naoEncontrado, proprioAcesso, recusarTelefoneRepetido, travarComoAdmin,
+  MAXIMO_DO_NOME, alterar, buscar, listarDoCliente, listarDoFornecedor, listarEquipe, mudarAtivo, naoEncontrado, proprioAcesso, recusarTelefoneRepetido, travarComoAdmin,
 };

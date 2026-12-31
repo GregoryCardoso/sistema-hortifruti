@@ -11,7 +11,7 @@ router.post('/usar', publica, validarCorpo(['token', 'senha']), controller.usar)
 router.post(
   '/',
   exigirPapel('admin'),
-  validarCorpo(['nome', 'telefone', 'papel'], { opcionais: ['clienteId'] }),
+  validarCorpo(['nome', 'telefone', 'papel'], { opcionais: ['clienteId', 'fornecedorId'] }),
   controller.gerar
 );
 

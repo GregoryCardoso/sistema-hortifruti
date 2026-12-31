@@ -1,6 +1,7 @@
 const { Router } = require('express');
 const controller = require('../controllers/fornecedorController');
 const pagamentoController = require('../controllers/pagamentoFornecedorController');
+const perfilController = require('../controllers/perfilController');
 const { exigirPapel } = require('../middlewares/sessao');
 const { validarConsulta, validarCorpo } = require('../middlewares/validarCorpo');
 
@@ -14,6 +15,7 @@ router.get('/:id', exigirPapel('admin'), controller.buscar);
 router.put('/:id', exigirPapel('admin'), validarCorpo(['nome', 'versao'], { opcionais: OPCIONAIS, tipos: { versao: 'inteiro' } }), controller.alterar);
 router.patch('/:id', exigirPapel('admin'), validarCorpo(['ativo'], { tipos: { ativo: 'booleano' } }), controller.mudarAtivo);
 
+router.get('/:id/pessoas', exigirPapel('admin'), perfilController.listarDoFornecedor);
 router.get('/:id/conta', exigirPapel('admin'), validarConsulta(['mes']), pagamentoController.verConta);
 router.post(
   '/:id/pagamentos',
