@@ -50,7 +50,7 @@ test('apaga o de outra pessoa e o estragado, mantém o da mesma, e "tudo" apaga 
   expect({ ...localStorage }).toEqual({ 'quem-entrou': 'y' });
 });
 
-test.each(['coleta', 'fornecedores-do-dia'] as const)('%s segue o catálogo: some no toque em sair e quando outra pessoa entra', (chave) => {
+test.each(['coleta', 'entregas', 'fornecedores-do-dia'] as const)('%s segue o catálogo: some no toque em sair e quando outra pessoa entra', (chave) => {
   for (const apagar of [comecarSaida, () => apagarDeOutros('b'), apagarTudo]) {
     salvar(chave, 'a', 'x');
     apagarDeOutros('a');

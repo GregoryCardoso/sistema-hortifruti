@@ -118,6 +118,8 @@ export async function enviarLancamento({ id, pessoaId, corpo, haSegundos, desfei
 
 const VEZES = 5;
 export const envioDaColeta: TipoDeEnvio = {
+  desfaz: true,
+  aoTirar: 'O sistema não aceitou este lançamento. Se ainda vale, lance de novo.',
   enviar: async ({ corpo, ...envio }) => void (await enviarLancamento({ ...envio, corpo: corpo as CorpoDoLancamento })),
   // A lista de hoje precisa ser de uma busca começada agora: a que já está em andamento pode ter saído antes do lançamento.
   // Vale mesmo com Coleta fechada, para a cópia do aparelho ficar certa. As de outros dias só são buscadas se estiverem na tela.

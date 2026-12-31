@@ -165,11 +165,32 @@ describe('a rota', () => {
     expect(doAdmin.emRota[0]).toEqual({ id: rota.id, numero: rota.numero, cliente: 'Loja de A', endereco: 'Rua de A', dataEntrega: '2026-12-26', status: 'em_rota', totalCentavos: 15000, pendencias: 0, saldoCentavos: 15000, situacaoPagamento: 'pendente' });
   });
 
+  test('`notas`: inteiras e iguais às da tela, só em rota e emitidas até amanhã, na janela de cada um', async () => {
+    const amanha = await criarNota({ dia: 1 });
+    const hoje = await criarNota();
+    const longe = await criarNota({ dia: 5 });
+    const rotaLonge = await criarNota({ dia: 4, status: 'em_rota' });
+    const rota = await criarNota({ dia: -1, status: 'em_rota' });
+    await criarNota({ status: 'aberta', dia: 2 });
+    await criarNota({ dia: 1, status: 'entregue', entregueEm: new Date(INICIO - 1000) });
+    const esperadas = { admin: [rota, rotaLonge, hoje, amanha], funcionario: [rota, hoje, amanha] };
+    for (const [quem, quais] of Object.entries(esperadas)) {
+      const dados = await ver(quem);
+      expect(dados.notas.map(({ id }) => id)).toEqual(quais.map(({ id }) => id));
+      expect(JSON.stringify(dados).includes(longe.id)).toBe(quem === 'admin');
+      for (const nota of dados.notas) expect(nota).toEqual((await pessoas[quem].chamar('get', `/entregas/${nota.id}`)).body.data.nota);
+    }
+    expect((await pessoas.A.chamar('get', '/entregas')).status).toBe(403);
+    expect((await pessoas.ninguem.chamar('get', '/entregas')).status).toBe(401);
+  });
+
   test('101 notas para sair: vêm todas, mas não saem de uma vez', async () => {
     await sql("insert into enderecos (cliente_id, descricao) select $1, 'Muitas ' || g from generate_series(1, 101) g", [loja]);
     await sql("insert into notas (cliente_id, endereco_id, data_entrega, status) select $1, id, $2, 'confirmada' from enderecos where descricao like 'Muitas %'", [loja, HOJE]);
-    const { paraSair } = await ver('funcionario');
-    expect(paraSair).toHaveLength(101);
+    const comeco = performance.now();
+    const { paraSair, notas } = await ver('funcionario');
+    expect(performance.now() - comeco).toBeLessThan(2000);
+    expect([paraSair.length, notas.length]).toEqual([101, 100]);
     const muitas = await sair(paraSair.map(({ id }) => id));
     expect([muitas.status, codigo(muitas), muitas.body.error.field]).toEqual([400, 'CAMPO_INVALIDO', 'notas']);
     expect((await sair(paraSair.slice(1).map(({ id }) => id))).body.data).toEqual({ sairam: 100 });

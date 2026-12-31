@@ -1,18 +1,20 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
 import FotoDaEntrega from '@/components/FotoDaEntrega';
 import Consulta, { NaoEncontrado } from '@/components/Consulta';
 import Button from '@/components/ui/Button';
-import { consultaDaEntrega, enderecoNoMapa, MUDA_COM_ENTREGA } from '@/lib/entregas';
+import { diaEHora } from '@/lib/datas';
+import { consultaDaEntrega, enderecoNoMapa, MUDA_COM_ENTREGA, SEM_COPIA, useEntrega } from '@/lib/entregas';
 import { useGravacao } from '@/lib/envio';
 import { useAviso } from '@/lib/memoria';
 import { numeroDaNota } from '@/lib/pedidos';
+import { useQuemEntrou } from '@/lib/sessao';
 import { ENTREGAS, telaDaEntrega } from '@/lib/telas';
-import { ApiRequestError, sairParaARota } from '@/services/api';
+import { ApiRequestError, sairParaARota, semResposta } from '@/services/api';
 import type { NotaDaEntrega } from '@/types/api';
 import { notaSumiu } from '../../notas/NotaNaoEncontrada';
 import styles from '../../notas/Notas.module.css';
@@ -37,7 +39,8 @@ function Sair({ nota: { id, numero }, aoFalhar }: { nota: NotaDaEntrega; aoFalha
     try {
       return await sairParaARota([id]);
     } catch (err) {
-      aoFalhar(err instanceof ApiRequestError ? err.message : 'Algo deu errado. Tente de novo.');
+      const erro = err instanceof ApiRequestError ? err : null;
+      aoFalhar(erro && semResposta(erro) ? 'Para marcar a saída, é preciso internet.' : (erro?.message ?? 'Algo deu errado. Tente de novo.'));
       void client.invalidateQueries({ queryKey: consultaDaEntrega(id).queryKey });
       throw err;
     }
@@ -61,7 +64,9 @@ function Sair({ nota: { id, numero }, aoFalhar }: { nota: NotaDaEntrega; aoFalha
   );
 }
 
-function TelaDaEntrega({ nota }: { nota: NotaDaEntrega }) {
+type PropsDaTela = { nota: NotaDaEntrega; usuarioId: string; deAgora: boolean; semRede: boolean };
+
+function TelaDaEntrega({ nota, usuarioId, deAgora, semRede }: PropsDaTela) {
   const [falha, setFalha] = useState('');
   return (
     <div className={styles.tela}>
@@ -82,24 +87,34 @@ function TelaDaEntrega({ nota }: { nota: NotaDaEntrega }) {
         </p>
       )}
       {/* Quem esqueceu de marcar a saída entrega direto. */}
-      {(nota.status === 'confirmada' || nota.status === 'em_rota') && (
-        <Entregar nota={nota} antes={nota.status === 'confirmada' ? <Sair nota={nota} aoFalhar={setFalha} /> : undefined} />
+      {nota.status !== 'entregue' && (
+        <Entregar
+          {...{ nota, usuarioId, deAgora, semRede }}
+          pode={nota.status === 'confirmada' || nota.status === 'em_rota'}
+          antes={nota.status === 'confirmada' ? <Sair nota={nota} aoFalhar={setFalha} /> : undefined}
+        />
       )}
     </div>
   );
 }
 
-function Aberta({ id }: { id: string }) {
-  const consulta = useQuery(consultaDaEntrega(id));
-  if (notaSumiu(consulta.error)) return <Sumiu />;
+function Aberta({ id, usuarioId }: { id: string; usuarioId: string }) {
+  const { nota, em, falha, semRede, refetch, temCopia, deAgora } = useEntrega(usuarioId, id);
+  if (notaSumiu(falha)) return <Sumiu />;
   return (
-    <Consulta consulta={consulta} textoAntiga="Não foi possível atualizar. A nota pode ter mudado.">
-      {(nota) => <TelaDaEntrega nota={nota} />}
+    <Consulta
+      consulta={{ data: nota, error: falha, refetch }}
+      textoAntiga={semRede ? `Sem internet. Nota vista em ${diaEHora(new Date(em).toISOString())}. Pode ter mudado.` : 'Não foi possível atualizar. A nota pode ter mudado.'}
+      textoSemInternet={temCopia ? undefined : SEM_COPIA}
+    >
+      {(aberta) => <TelaDaEntrega nota={aberta} {...{ usuarioId, deAgora, semRede }} />}
     </Consulta>
   );
 }
 
 export default function VerEntrega() {
   const id = useSearchParams().get('id');
-  return id ? <Aberta key={id} id={id} /> : <Sumiu />;
+  const { usuario } = useQuemEntrou();
+  if (!id) return <Sumiu />;
+  return usuario ? <Aberta key={`${usuario.id} ${id}`} id={id} usuarioId={usuario.id} /> : null;
 }

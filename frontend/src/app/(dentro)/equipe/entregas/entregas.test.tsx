@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// Entregas, Sair para a rota e a entrega aberta, dentro da moldura e com uma API falsa.
+// Entregas, Sair para a rota e a entrega aberta, dentro da moldura e com uma API falsa. O jsdom não tem onde guardar a fila: aqui a foto vai
+// direto. Com a fila, em entregas.fila.test.tsx.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
@@ -13,6 +14,7 @@ import SairParaARota from './sair/SairParaARota';
 import VerEntrega from './ver/VerEntrega';
 
 vi.mock('@/lib/foto', async (original) => ({ ...(await original<object>()), reduzirFoto: vi.fn() }));
+configure({ asyncUtilTimeout: 3000 });
 const router = { replace: vi.fn(), push: vi.fn() };
 vi.mock('next/navigation', () => ({
   useRouter: () => router, usePathname: () => window.location.pathname, useSearchParams: () => new URLSearchParams(window.location.search),
@@ -21,7 +23,7 @@ vi.mock('next/navigation', () => ({
 const nota = (id: string, dados: Partial<NotaDaLista> = {}): NotaDaLista => ({
   id, numero: 152, cliente: `Loja ${id}`, endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'confirmada', totalCentavos: 75000, pendencias: 0, saldoCentavos: 75000, situacaoPagamento: 'pendente', ...dados,
 });
-const VAZIA: Entregas = { hoje: '2026-12-28', amanha: '2026-12-29', emRota: [], paraSair: [], entreguesHoje: [] };
+const VAZIA: Entregas = { hoje: '2026-12-28', amanha: '2026-12-29', emRota: [], paraSair: [], entreguesHoje: [], notas: [] };
 const PARA_SAIR = [nota('velha', { dataEntrega: '2026-12-26' }), nota('ontem', { dataEntrega: '2026-12-27' }), nota('a'), nota('b', { numero: 160 }), nota('c', { dataEntrega: '2026-12-29' }), nota('d', { dataEntrega: '2026-12-31' })];
 const ABERTA: NotaDaEntrega = { ...nota('a', { endereco: 'Praça São João, 5 & fundos' }), motivoCancelamento: null, entregueEm: null, fotos: [], pagoCentavos: 0, semItens: false, pedidos: [], referencia: 'Portão azul', marca: 'm' };
 
@@ -198,7 +200,10 @@ describe('entrega com foto', () => {
     abrir(<VerEntrega />, '/equipe/entregas/ver/?id=a');
     await screen.findByRole('link', { name: 'Abrir mapa' });
     fireEvent.change(screen.getByLabelText('Foto da entrega', { selector: 'input' }), { target: { files: [new File(['x'], 'x.jpg')] } });
-    return screen.findByRole('button', { name: 'Entregar' });
+    const entregar = await screen.findByRole('button', { name: 'Entregar' });
+    // Espera um segundo pela fila, que este aparelho não abre.
+    await waitFor(() => expect(entregar).not.toHaveAttribute('aria-busy'));
+    return entregar;
   }
 
   test('sem resposta, a foto fica e o reenvio leva o mesmo id; ao entregar, volta para Entregas', async () => {

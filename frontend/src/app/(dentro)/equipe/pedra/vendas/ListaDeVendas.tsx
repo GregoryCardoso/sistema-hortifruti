@@ -2,16 +2,17 @@
 
 import Link from 'next/link';
 import AcaoDaTela from '@/components/AcaoDaTela';
+import AguardandoEnvio from '@/components/AguardandoEnvio';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
 import { diaEHora, hora } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
-import { CAMPO_DA_FORMA, DIA_DA_PEDRA, FORMAS, useVendasDoDia } from '@/lib/pedra';
+import { CAMPO_DA_FORMA, DIA_DA_PEDRA, FORMAS, useVendasDoDia, useVendasEsperando } from '@/lib/pedra';
 import { METODOS } from '@/lib/recebimentos';
 import { useQuemEntrou } from '@/lib/sessao';
 import { PEDRA, telaDeAnularVenda } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
-import type { VendaNaPedra, VendasDoDia } from '@/types/api';
+import type { Usuario, VendaNaPedra, VendasDoDia } from '@/types/api';
 import { DataAteHoje, useDataDoDia } from '../../DataDoDia';
 import DetalhesDaVenda from '../DetalhesDaVenda';
 import styles from '../Pedra.module.css';
@@ -67,11 +68,13 @@ function Lista({ lista: { data, totais, vendas }, admin }: { lista: VendasDoDia;
   );
 }
 
-function Tela({ admin }: { admin: boolean }) {
+function Tela({ usuario: { id, papel } }: { usuario: Usuario }) {
+  const admin = papel === 'admin';
   const [escolhido, mudarDia] = useDataDoDia(DIA_DA_PEDRA);
   // O funcionário só vê hoje.
   const dia = admin ? escolhido : '';
   const consulta = useVendasDoDia(dia);
+  const esperando = useVendasEsperando(id, consulta);
   return (
     <>
       <div className={styles.tela}>
@@ -79,6 +82,7 @@ function Tela({ admin }: { admin: boolean }) {
         <Consulta consulta={consulta} textoAtualizando="Procurando...">
           {(lista) => <Lista key={lista.data} lista={lista} admin={admin} />}
         </Consulta>
+        <AguardandoEnvio envios={esperando} explicacao="Entram no total quando chegarem." />
       </div>
       <AcaoDaTela>
         <Link href={PEDRA} prefetch={false} className={`${botao.button} ${botao.principal}`}>
@@ -91,5 +95,5 @@ function Tela({ admin }: { admin: boolean }) {
 
 export default function ListaDeVendas() {
   const { usuario } = useQuemEntrou();
-  return usuario ? <Tela key={usuario.id} admin={usuario.papel === 'admin'} /> : null;
+  return usuario ? <Tela key={usuario.id} usuario={usuario} /> : null;
 }

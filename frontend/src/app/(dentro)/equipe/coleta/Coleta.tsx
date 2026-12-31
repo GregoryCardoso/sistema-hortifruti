@@ -1,9 +1,9 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
+import { Aguardando } from '@/components/AguardandoEnvio';
 import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
@@ -15,6 +15,7 @@ import { mostrarQuantidade } from '@/lib/quantidade';
 import { useQuemEntrou } from '@/lib/sessao';
 import { PRECOS_DA_COMPRA, telaDeLancar } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
+import { useFilaSemSumir } from '@/lib/useFilaSemSumir';
 import { ApiRequestError } from '@/services/api';
 import type { ABuscar as LinhaABuscar, Coleta as ListaDeColeta, LinhaDaColeta, Usuario } from '@/types/api';
 import DataDoDia, { DataAteHoje, useDataDoDia } from '../DataDoDia';
@@ -70,11 +71,6 @@ function Lista({ lista: { data, linhas }, usuario, semRede }: PropsDaLista) {
   );
 }
 
-const situacaoDe = ({ situacao, desfeito }: Envio) => {
-  if (situacao === 'enviado') return 'Já chegou. Falta atualizar a lista.';
-  return desfeito ? 'Desfeito. Vai entrar como anulado.' : null;
-};
-
 // O que o dono encomendou e ainda não chegou, um cartão por fornecedor. Só para ver: quem busca lança o que pegou de verdade.
 function ABuscar({ linhas }: { linhas: LinhaABuscar[] }) {
   const id = useId();
@@ -99,25 +95,6 @@ function ABuscar({ linhas }: { linhas: LinhaABuscar[] }) {
   );
 }
 
-// O que ainda não está na lista, de qualquer dia. Fica fora da soma: o número é sempre o do servidor.
-function Aguardando({ envios }: { envios: Envio[] }) {
-  const id = useId();
-  if (envios.length === 0) return null;
-  return (
-    <section aria-labelledby={id} className={styles.secao}>
-      <h2 id={id} className={styles.titulo}>
-        {`Aguardando envio (${envios.length})`}
-      </h2>
-      <p>Entram na soma e saem de A buscar quando chegarem.</p>
-      <Cartoes>
-        {envios.map((envio) => (
-          <Cartao key={envio.id} titulo={envio.texto} detalhes={[diaEHora(new Date(envio.em).toISOString()), situacaoDe(envio)]} />
-        ))}
-      </Cartoes>
-    </section>
-  );
-}
-
 // Nada aqui se toca. Vem depois da lista, e o lugar continua quando algo some, enquanto estiver à vista: uma encomenda nova ou um item
 // que chega ao servidor não pode mover as linhas debaixo do dedo.
 function DepoisDaLista({ aBuscar, envios }: { aBuscar: LinhaABuscar[]; envios: Envio[] }) {
@@ -128,28 +105,10 @@ function DepoisDaLista({ aBuscar, envios }: { aBuscar: LinhaABuscar[]; envios: E
     <div ref={guardarLugarNoFim}>
       <div className={styles.tela}>
         <ABuscar linhas={aBuscar} />
-        <Aguardando envios={envios} />
+        <Aguardando envios={envios} explicacao="Entram na soma e saem de A buscar quando chegarem." />
       </div>
     </div>
   );
-}
-
-// O que outra aba enviou sai da fila antes de esta buscar a lista de novo. Até a busca, continua como "já chegou": não pode sumir dos dois lugares.
-function useFilaSemSumir(usuarioId: string, fila: Envio[] | undefined, { data, dataUpdatedAt }: ReturnType<typeof useColeta>): Envio[] {
-  const client = useQueryClient();
-  const [visto, setVisto] = useState<{ fila?: Envio[]; foram: Envio[]; em: number }>({ foram: [], em: 0 });
-  if (fila && fila !== visto.fila) {
-    const sairam = (visto.fila ?? []).filter(({ id, situacao }) => situacao !== 'recusado' && !fila.some((envio) => envio.id === id));
-    const continuam = visto.em === dataUpdatedAt ? visto.foram : [];
-    setVisto({ fila, foram: [...continuam, ...sairam.map((envio) => ({ ...envio, situacao: 'enviado' as const }))], em: dataUpdatedAt });
-  }
-  const foram = visto.em === dataUpdatedAt ? visto.foram : [];
-  // Na aba que enviou, a lista já veio.
-  const falta = esperandoFora(foram, data).length;
-  useEffect(() => {
-    if (falta > 0) void client.invalidateQueries({ queryKey: [...COLETA, usuarioId] });
-  }, [client, usuarioId, falta]);
-  return [...(fila ?? []), ...foram].sort((a, b) => a.ordem! - b.ordem!);
 }
 
 type PropsDoDia = { usuario: Usuario; data: string; consulta: ReturnType<typeof useColeta>; fila: Envio[] | undefined };
@@ -157,7 +116,7 @@ type PropsDoDia = { usuario: Usuario; data: string; consulta: ReturnType<typeof 
 // A lista de uma data. Sem resposta do servidor, mostra a última vista.
 function ColetaDoDia({ usuario, data, consulta, fila }: PropsDoDia) {
   const { lista: vista, em, falha, semRede } = useVistaDaColeta(usuario, data, consulta);
-  const esperando = useFilaSemSumir(usuario.id, fila, consulta);
+  const esperando = useFilaSemSumir(fila, consulta.dataUpdatedAt, (envios) => esperandoFora(envios, consulta.data).length, [...COLETA, usuario.id]);
   return (
     <>
       <div>

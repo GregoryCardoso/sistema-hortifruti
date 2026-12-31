@@ -1,8 +1,9 @@
 // 2.4: vender na pedra só com o total e com itens, repetir sem duplicar, anular e voltar, em 360 px e com banco de verdade.
 const { test, expect } = require('@playwright/test');
+const { voltarParaFrente } = require('./contas');
 const { campo, principal, conferir } = require('./loja');
 const { estaNaTela, item, inicioDe, VENDA_NA_PEDRA, DE_PEDRA, ANULAR_VENDA } = require('./telas');
-const { CAIXA, abrirColetas, escolherProduto, escreverProduto } = require('./coletas');
+const { CAIXA, abrirColetas, escolherProduto, escreverProduto, naFila, esperarFila } = require('./coletas');
 
 const [ADICIONAR, VENDAS] = DE_PEDRA;
 const RECEBER = ['Receber', '/equipe/receber/'];
@@ -53,7 +54,7 @@ test('só o total: duas vendas seguidas, dividida e com o toque duplo, sem nada 
   await conferir(page, 'Venda na pedra');
   await page.screenshot({ path: test.info().outputPath('venda.png'), fullPage: true });
   await botao(page, 'Salvar e nova venda').evaluate((b) => { b.click(); b.click(); });
-  await expect(page.getByText(/^Venda salva: R\$\s255,00\.$/)).toBeVisible();
+  await expect(page.getByText(/^Venda guardada: R\$\s255,00\.$/)).toBeVisible();
   await expect(total(page)).toHaveValue('');
   await expect(total(page)).toBeFocused();
   await total(page).fill('90');
@@ -62,6 +63,7 @@ test('só o total: duas vendas seguidas, dividida e com o toque duplo, sem nada 
   await estaNaTela(page, 'funcionario', VENDAS);
   await expect(principal(page)).toContainText(/Suas vendas de hoje.*Total R\$\s345,00/);
   await expect(page.getByRole('link', { name: /^Anular/ })).toHaveCount(0);
+  await esperarFila(page);
   expect(await gravadas()).toEqual([
     { total: 255, pix: 155, dinheiro: 100, cartao: 0, por: 'Rui', anulada: null },
     { total: 90, pix: 0, dinheiro: 0, cartao: 90, por: 'Rui', anulada: null },
@@ -98,32 +100,31 @@ test('com itens: do catálogo e escrito à mão; "Tirar" duas vezes seguidas tir
   await forma(page, 'Pix').tap();
   await expect(valor(page, 'Pix')).toHaveValue('228,00');
   await botao(page, 'Salvar e nova venda').tap();
-  await expect(page.getByText(/^Venda salva: R\$\s228,00\.$/)).toBeVisible();
+  await expect(page.getByText(/^Venda guardada: R\$\s228,00\.$/)).toBeVisible();
+  await esperarFila(page);
   expect(await sql('select nome, unidade, quantidade::float as qtd, preco_unitario::float as preco from venda_pedra_itens order by nome')).toEqual([
     { nome: 'Coentro', unidade: 'Molho', qtd: 1, preco: 3 }, { nome: 'Tomate italiano', unidade: 'Caixa', qtd: 3, preco: 75 },
   ]);
   expect(await gravadas()).toMatchObject([{ total: 228, por: 'Tio do Teste' }]);
 });
 
-test('a resposta se perde: tocar de novo, também depois de sair e voltar, não duplica', async ({ browser }) => {
+test('a resposta se perde: a venda espera na fila, a tela não a oferece de novo, e o reenvio não duplica', async ({ browser }) => {
   const { page } = await abrir(browser, rui, 'funcionario');
   await total(page).fill('255');
   await forma(page, 'Pix').tap();
-  await page.route('**/api/vendas-pedra', async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    await route.fetch();
-    return route.abort();
-  });
+  servidor.antes = (req, res) => {
+    if (req.method === 'POST') res.end = () => res.destroy();
+    return false;
+  };
   await botao(page, 'Salvar e nova venda').tap();
-  await expect(page.getByText('Sem resposta do sistema. Toque de novo em salvar: a venda não entra duas vezes.')).toBeVisible();
-  await page.unroute('**/api/vendas-pedra');
-  await page.getByRole('link', { name: 'Ver vendas do dia' }).tap();
-  await estaNaTela(page, 'funcionario', VENDAS);
-  await page.getByRole('link', { name: 'Nova venda' }).tap();
-  await expect(total(page)).toHaveValue('255,00');
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('255,00');
-  await botao(page, 'Salvar e nova venda').tap();
-  await expect(page.getByText(/^Venda salva: R\$\s255,00\.$/)).toBeVisible();
+  await expect(page.getByText(/^Venda guardada: R\$\s255,00\.$/)).toBeVisible();
+  await expect(total(page)).toHaveValue('');
+  await expect.poll(async () => (await gravadas()).length).toBe(1);
+  expect(await naFila(page)).toHaveLength(1);
+  servidor.antes = null;
+  await voltarParaFrente(page);
+  await esperarFila(page);
+  await expect(principal(page)).toContainText(/Você vendeu hoje: R\$\s255,00/);
   expect(await gravadas()).toHaveLength(1);
 });
 
@@ -136,6 +137,7 @@ test('o admin vê todas e anula; o funcionário não abre Anular; "Voltar" de ca
   await forma(doRui, 'Dinheiro').tap();
   await botao(doRui, 'Salvar').tap();
   await estaNaTela(doRui, 'funcionario', VENDAS);
+  await esperarFila(doRui);
 
   const { page } = await abrir(browser, contas.admin, 'admin');
   await expect(principal(page)).toContainText(/Vendido na pedra hoje: R\$\s80,00/);

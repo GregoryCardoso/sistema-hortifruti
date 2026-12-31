@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Venda na pedra, as vendas do dia e anular, dentro da moldura e com uma API falsa.
+// Venda na pedra, as vendas do dia e anular, dentro da moldura e com uma API falsa. O jsdom não tem onde guardar a fila: aqui tudo vai direto.
+// Com a fila, em pedra.fila.test.tsx.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -50,6 +51,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -96,12 +98,42 @@ test('a conta: total vazio vale a soma, itens arredondam um a um, e só vai o mo
   expect(corpoDaVenda(venda({ modo: 'itens', formas, itens: [item(2, 75)] }))).toEqual({ pixCentavos: 150, itens: [{ quantidade: 2, precoCentavos: 75, nome: 'Tomate', unidadeId: 'u2' }] });
 });
 
-test('a venda repetida é a mesma com os itens em outra ordem, e não é com outro valor', () => {
+test('a venda repetida: a única tentada é a mesma até com o produto renomeado; com outra tentativa, valem os valores e, se empatam, o nome', () => {
   const daTela = venda({ modo: 'itens', formas: { ...VENDA_VAZIA.formas, itens: { pix: '4', dinheiro: '', cartao: '' } }, itens: [item(1, 100, 'Tomate'), item(3, 100, 'Alface')] });
   const itens = [...daTela.itens].reverse().map(({ nome, unidade, conteudo, quantidade, precoCentavos }) => ({ nome, unidade, conteudo, quantidade, precoCentavos, totalCentavos: 0 }));
-  expect(mesmaVenda(gravada({ pixCentavos: 400, itens }), daTela)).toBe(true);
-  expect(mesmaVenda(gravada({ pixCentavos: 400, itens: itens.slice(1) }), daTela)).toBe(false);
-  expect(mesmaVenda(gravada({ pixCentavos: 500, itens }), daTela)).toBe(false);
+  const renomeados = itens.map((um) => ({ ...um, nome: `${um.nome} novo` }));
+  const tentadas = (...outras: VendaAberta[]) => ({ ...daTela, envio: { id: 'x', desde: 0, direto: true, corpos: [...outras, daTela].map((uma) => JSON.stringify(corpoDaVenda(uma))) } });
+  expect(mesmaVenda(gravada({ pixCentavos: 400, itens: renomeados }), tentadas())).toBe(true);
+  const outroValor = tentadas(venda({ formas: { ...VENDA_VAZIA.formas, total: { pix: '5', dinheiro: '', cartao: '' } } }));
+  expect(mesmaVenda(gravada({ pixCentavos: 400, itens: renomeados }), outroValor)).toBe(true);
+  expect(mesmaVenda(gravada({ pixCentavos: 500, itens: [] }), outroValor)).toBe(false);
+  expect(mesmaVenda(gravada({ pixCentavos: 400, itens: itens.slice(1) }), outroValor)).toBe(false);
+  const outroProduto = tentadas({ ...daTela, itens: [item(1, 100, 'Jiló'), item(3, 100, 'Alface')] });
+  expect(mesmaVenda(gravada({ pixCentavos: 400, itens }), outroProduto)).toBe(true);
+  expect(mesmaVenda(gravada({ pixCentavos: 400, itens: renomeados }), outroProduto)).toBe(false);
+});
+
+test('a hora do primeiro toque só vale para a mesma venda: a digitada depois, com o mesmo id, vai com a hora dela', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-31T02:50:00Z') });
+  abrir(<Venda />, PEDRA);
+  await screen.findByLabelText(TOTAL);
+  api['POST /api/vendas-pedra'] = semRede;
+  const salvar = async (vezes: number) => {
+    tocar('Salvar e nova venda');
+    await waitFor(() => expect(enviados()).toHaveLength(vezes));
+    await screen.findByText(/^Este aparelho não conseguiu guardar a venda/);
+  };
+  digitar('Pix, em R$', '255');
+  await salvar(1);
+  vi.setSystemTime(Date.now() + 60_000);
+  await salvar(2);
+  vi.setSystemTime(Date.now() + 9 * 3_600_000);
+  digitar('Pix, em R$', '90');
+  await salvar(3);
+  vi.setSystemTime(Date.now() + 5000);
+  await salvar(4);
+  expect(enviados().map(({ pixCentavos, haSegundos }) => [pixCentavos, haSegundos])).toEqual([[25500, 0], [25500, 60], [9000, 0], [9000, 5]]);
+  expect(new Set(enviados().map(({ id }) => id)).size).toBe(1);
 });
 
 test('só o total: total, Pix e "Salvar e nova venda" enviam uma venda, e a tela fica pronta para a próxima', async () => {
@@ -155,7 +187,7 @@ test('resposta perdida: o mesmo id, também depois de sair e voltar; com outro v
   forma('Pix');
   api['POST /api/vendas-pedra'] = semRede;
   tocar('Salvar e nova venda');
-  expect(await screen.findByText('Sem resposta do sistema. Toque de novo em salvar: a venda não entra duas vezes.')).toBeInTheDocument();
+  expect(await screen.findByText('Este aparelho não conseguiu guardar a venda, e não há internet. Não feche esta tela e tente de novo.')).toBeInTheDocument();
   ir(<ListaDeVendas />, '/equipe/pedra/vendas/');
   await screen.findByText('Nenhuma venda neste dia.');
   ir(<Venda />, PEDRA);

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { QueryClient } from '@tanstack/react-query';
 import Dexie from 'dexie';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { TipoDeEnvio } from './fila';
 
 type Recebido = Parameters<TipoDeEnvio['enviar']>[0];
@@ -26,7 +26,7 @@ let aba: Aba;
 let recebidos: Recebido[];
 let responder: (envio: Recebido) => void | Promise<void>;
 const depois = vi.fn<TipoDeEnvio['depois']>();
-const tipos = { carta: { enviar: async (envio: Recebido) => (recebidos.push(envio), responder(envio)), depois } };
+const tipos = { carta: { enviar: async (envio: Recebido) => (recebidos.push(envio), responder(envio)), depois, desfaz: true, aoTirar: '' } };
 const novo = (id: string, dados = {}) => ({ id, pessoaId: 'rui', tipo: 'carta', texto: `Carta ${id}`, corpo: { id }, em: Date.now(), ...dados });
 const colocar = async (...ids: string[]) => {
   for (const id of ids) expect(await aba.colocar(novo(id))).toBe(true);
@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 test('21: não importa nem cita a coleta, e leva um tipo qualquer, com Blob, também depois de reabrir', async () => {
-  expect(readFileSync(path.join(import.meta.dirname, 'fila.ts'), 'utf8')).not.toMatch(/colet|lan[çc]amento/i);
+  expect(readFileSync(path.join(import.meta.dirname, 'fila.ts'), 'utf8')).not.toMatch(/colet|lan[çc]amento|venda|entrega/i);
   const foto = new Blob(['conteúdo da foto'], { type: 'image/jpeg' });
   expect(await aba.colocar(novo('a', { corpo: { nota: 5, foto } }))).toBe(true);
   aba = await abrirAba();
@@ -328,4 +328,56 @@ test('pede ao navegador para não apagar os dados, uma vez, depois do primeiro g
   expect(persist).not.toHaveBeenCalled();
   await colocar('a', 'b');
   expect(persist).toHaveBeenCalledTimes(1);
+});
+
+describe('os pesados', () => {
+  const depoisDaFoto = vi.fn<TipoDeEnvio['depois']>();
+  const comFoto = { ...tipos, foto: { ...tipos.carta, depois: depoisDaFoto, pesado: true } };
+  const enviarTudo = () => aba.enviarFila(aba.client, 'rui', comFoto);
+  beforeEach(() => void depoisDaFoto.mockReset().mockResolvedValue());
+
+  test('vão por último, também depois do que entrou no meio, na ordem entre eles', async () => {
+    for (const id of ['f1', 'f2']) await aba.colocar(novo(id, { tipo: 'foto' }));
+    await colocar('a', 'b');
+    responder = async ({ id }) => {
+      if (id === 'f1') await colocar('c');
+    };
+    await enviarTudo();
+    expect(ids()).toEqual(['a', 'b', 'f1', 'c', 'f2']);
+    expect(await guardados()).toEqual([]);
+  });
+
+  test('um que nunca termina não segura os outros, nem a saída deles da fila', async () => {
+    await aba.colocar(novo('f', { tipo: 'foto' }));
+    await colocar('a');
+    responder = ({ id }) => (id === 'f' ? Promise.reject(aba.erro('TEMPO_ESGOTADO')) : undefined);
+    await enviarTudo();
+    expect(await situacoes()).toEqual(['f aguardando']);
+    await colocar('b');
+    await enviarTudo();
+    expect([ids(), await situacoes()]).toEqual([['a', 'f', 'b', 'f'], ['f aguardando']]);
+    expect([depois.mock.calls.length, depoisDaFoto.mock.calls.length]).toEqual([2, 0]);
+  });
+});
+
+test('refazer troca só o corpo do recusado, com o mesmo id e a mesma hora, e não toca nos outros', async () => {
+  const em = Date.now() - 60_000;
+  await aba.colocar(novo('r', { em }));
+  responder = () => Promise.reject(aba.erro('NAO_SERVE', 409, 'Não serve.'));
+  await enviar();
+  expect(await guardados()).toEqual([expect.objectContaining({ situacao: 'recusado', erro: 'Não serve.', codigo: 'NAO_SERVE' })]);
+  expect(await aba.refazer('r', 'ana', 1)).toBe(false);
+  responder = () => Promise.reject(aba.erro('SEM_CONEXAO'));
+  await colocar('a');
+  expect(await aba.refazer('a', 'rui', 1)).toBe(false);
+  expect(await aba.refazer('nenhum', 'rui', 1)).toBe(false);
+  expect(await aba.refazer('r', 'rui', { novo: true })).toBe(true);
+  expect(await aba.refazer('r', 'rui', 2)).toBe(false);
+  expect(await guardados()).toEqual([expect.objectContaining({ id: 'r', em, corpo: { novo: true }, situacao: 'aguardando', erro: null, codigo: null }), expect.objectContaining({ id: 'a', corpo: { id: 'a' } })]);
+  // Já enviado, com a lista por atualizar.
+  responder = () => {};
+  depois.mockRejectedValueOnce(new Error('sem rede'));
+  await enviar();
+  expect(await situacoes()).toEqual(['r enviado', 'a enviado']);
+  expect(await aba.refazer('r', 'rui', 3)).toBe(false);
 });

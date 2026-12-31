@@ -90,7 +90,7 @@ function FormularioDeSaida({ entregas, buscarDeNovo }: { entregas: Entregas; bus
 export default function SairParaARota() {
   const consulta = useParaSair();
   return (
-    <Consulta consulta={consulta} avisarAntiga={false}>
+    <Consulta consulta={consulta} avisarAntiga={false} textoSemInternet="Para marcar a saída, é preciso internet.">
       {(entregas) => <FormularioDeSaida entregas={entregas} buscarDeNovo={consulta.refetch} />}
     </Consulta>
   );

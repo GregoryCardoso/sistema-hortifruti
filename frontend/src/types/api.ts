@@ -217,7 +217,8 @@ export type NotaDoDia = NotaDaLista & Entregue & { motivoCancelamento: string | 
 // Hoje, do funcionário. As datas são do servidor. `atrasadas` só vem com o painel de hoje.
 export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[] };
 // As datas são do servidor. As listas vêm da entrega mais antiga para a mais nova; `entreguesHoje`, pela hora em que foi entregue.
-export type Entregas = { hoje: string; amanha: string; emRota: NotaDaLista[]; paraSair: NotaDaLista[]; entreguesHoje: NotaDaLista[] };
+// `notas`: as em rota e as emitidas até amanhã, inteiras, para abrir sem internet. No máximo 100.
+export type Entregas = { hoje: string; amanha: string; emRota: NotaDaLista[]; paraSair: NotaDaLista[]; entreguesHoje: NotaDaLista[]; notas: NotaDaEntrega[] };
 // `referencia` é a do endereço. `marca` muda com qualquer item, preço ou data.
 export type NotaDaEntrega = NotaDoDia & { referencia: string | null; marca: string };
 // `quantidade` é a de agora: zero no removido e no não atendido. `soDestaVez`: escrito à mão e aceito fora do catálogo.

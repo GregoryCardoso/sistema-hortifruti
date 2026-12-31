@@ -3,6 +3,7 @@ import Dexie, { liveQuery, type Table } from 'dexie';
 import { useEffect, useState } from 'react';
 import { conferirSessao, reverSessao } from '@/lib/sessao';
 import { ApiRequestError, semResposta, sessaoPerdida } from '@/services/api';
+import type { Papel } from '@/types/api';
 
 // O que foi feito no aparelho e ainda não chegou ao servidor. Não sabe do que se trata: quem sabe é cada tipo, em lib/tiposDeEnvio.ts.
 // Toda leitura e toda mudança pedem de quem é. Sair da conta não apaga nada daqui.
@@ -23,6 +24,8 @@ export type Envio = {
   situacao: 'aguardando' | 'recusado' | 'enviado';
   // Só em `recusado`.
   erro: string | null;
+  // Só em `recusado`: o código que a API deu.
+  codigo?: string | null;
   // Só em `recusado`: o servidor guardou, e ainda conta.
   gravado?: boolean;
 };
@@ -32,6 +35,16 @@ export type TipoDeEnvio = {
   enviar(envio: { id: string; pessoaId: string; corpo: unknown; haSegundos: number; desfeito: boolean }): Promise<void>;
   // Busca de novo o que mudou. Se falhar, o enviado continua aparecendo como "já chegou".
   depois(client: QueryClient, pessoaId: string): Promise<void>;
+  // Se Envios mostra "Desfazer".
+  desfaz: boolean;
+  // A explicação de "Tirar da lista", quando não foi gravado.
+  aoTirar: string;
+  // Vai depois dos outros: demorado, não pode segurar os que entraram depois dele.
+  pesado?: boolean;
+  // O que mais Envios diz sobre o item.
+  dica?(envio: Envio, papel: Papel): string | null;
+  // A tela em que o recusado é conferido antes de ir de novo, com `refazer`.
+  conferir?(envio: Envio): { texto: string; caminho: string } | null;
 };
 export type TiposDeEnvio = Record<string, TipoDeEnvio>;
 
@@ -124,9 +137,18 @@ export const tentarDeNovo = (pessoaId: string): Promise<void> =>
       .where('pessoaId')
       .equals(pessoaId)
       .and(({ situacao }) => situacao === 'recusado')
-      .modify({ situacao: 'aguardando', erro: null, gravado: false })
+      .modify({ situacao: 'aguardando', erro: null, codigo: null, gravado: false })
       .then(() => {})
   );
+
+// O recusado volta a esperar com outro corpo. O `id` e a hora são os mesmos: se o primeiro envio tinha chegado, a API devolve o gravado.
+// Devolve `false` se não há o que refazer.
+export const refazer = (id: string, pessoaId: string, corpo: unknown): Promise<boolean> =>
+  comEnvio(id, pessoaId, async (envio, envios) => {
+    if (envio?.situacao !== 'recusado') return false;
+    await envios.update(envio.ordem!, { corpo, situacao: 'aguardando', erro: null, codigo: null, gravado: false });
+    return true;
+  });
 
 // Só o recusado sai. O que espera não se perde.
 export const tirar = (id: string, pessoaId: string): Promise<void> =>
@@ -177,7 +199,7 @@ export const segundosDesde = (em: number): number => Math.max(0, Math.round((Dat
 export const recusou = (err: unknown): err is ApiRequestError =>
   err instanceof ApiRequestError && err.code !== 'RESPOSTA_INVALIDA' && err.status !== undefined && err.status >= 400 && err.status < 500 && ![408, 429].includes(err.status) && !daConta(err);
 
-// Um por vez, do mais antigo para o mais novo. Relê a cada volta, para pegar o que entrou no meio.
+// Um por vez, do mais antigo para o mais novo, com os pesados por último. Relê a cada volta, para pegar o que entrou no meio.
 async function rodada(client: QueryClient, pessoaId: string, tipos: TiposDeEnvio): Promise<void> {
   const andar = (enviando: string | null, falha?: Error | null) =>
     client.setQueryData<Andamento>(ANDAMENTO, (atual = PARADA) => ({ enviando, falha: falha === undefined ? atual.falha : falha }));
@@ -186,10 +208,20 @@ async function rodada(client: QueryClient, pessoaId: string, tipos: TiposDeEnvio
   const tentativa = ({ id, desfeito }: Envio) => `${id} ${desfeito}`;
   let falha: Error | null = null;
   let parou = false;
+  // Um pesado sem resposta para a rodada antes do fim. O que já chegou não espera por ele para sair da fila.
+  let porTirar = true;
   try {
     while (!parou) {
-      const envio = (await lerFila(pessoaId)).find((e) => e.situacao === 'aguardando' && Object.hasOwn(tipos, e.tipo) && !tentados.has(tentativa(e)));
+      const faltam = (await lerFila(pessoaId)).filter((e) => e.situacao === 'aguardando' && Object.hasOwn(tipos, e.tipo) && !tentados.has(tentativa(e)));
+      const leve = faltam.find((e) => !tipos[e.tipo].pesado);
+      const envio = leve ?? faltam[0];
       if (!envio) break;
+      if (leve) porTirar = true;
+      else if (porTirar) {
+        porTirar = false;
+        await tirarEnviados(client, pessoaId, tipos);
+        continue;
+      }
       tentados.add(tentativa(envio));
       const { id, tipo, corpo, em, desfeito } = envio;
       andar(id);
@@ -197,7 +229,7 @@ async function rodada(client: QueryClient, pessoaId: string, tipos: TiposDeEnvio
       try {
         await tipos[tipo].enviar({ id, pessoaId, corpo, haSegundos: segundosDesde(em), desfeito });
       } catch (err) {
-        if (recusou(err)) mudanca = { situacao: 'recusado', erro: err.message, gravado: err instanceof JaGravado };
+        if (recusou(err)) mudanca = { situacao: 'recusado', erro: err.message, codigo: err.code, gravado: err instanceof JaGravado };
         else {
           mudanca = null;
           falha = err as Error;

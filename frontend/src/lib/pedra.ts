@@ -1,18 +1,21 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { buscarAgora } from '@/lib/buscarAgora';
 import { ESTOQUE, LISTA } from '@/lib/catalogo';
-import { lerPreco } from '@/lib/dinheiro';
+import { lerPreco, reais } from '@/lib/dinheiro';
+import { useFila, type Envio, type TipoDeEnvio } from '@/lib/fila';
 import { useMemoria } from '@/lib/memoria';
-import { subtotal } from '@/lib/quantidade';
+import { mostrarQuantidade, subtotal } from '@/lib/quantidade';
 import { METODOS } from '@/lib/recebimentos';
-import { venderNaPedra, verVendasDaPedra } from '@/services/api';
-import type { CorpoDaVenda, Metodo, VendaNaPedra } from '@/types/api';
+import { useFilaSemSumir } from '@/lib/useFilaSemSumir';
+import { ApiRequestError, venderNaPedra, verVendasDaPedra } from '@/services/api';
+import type { CorpoDaVenda, Metodo, VendaNaPedra, VendasDoDia } from '@/types/api';
 
 const PEDRA = ['pedra'];
 export const MUDA_COM_VENDA = [PEDRA, ESTOQUE];
 // `data` vazia é hoje.
-export const useVendasDoDia = (data: string) =>
-  useQuery({ queryKey: [...PEDRA, data], queryFn: ({ signal }) => verVendasDaPedra(data, signal), placeholderData: keepPreviousData, ...LISTA });
+const consultaDasVendas = (data: string) => queryOptions({ queryKey: [...PEDRA, data], queryFn: ({ signal }) => verVendasDaPedra(data, signal), ...LISTA });
+export const useVendasDoDia = (data: string) => useQuery({ ...consultaDasVendas(data), placeholderData: keepPreviousData });
 // O dia aberto em Vendas do dia, com o nome dele na memória: continua ao ir anular e voltar.
 export const DIA_DA_PEDRA = 'dia-da-pedra';
 
@@ -25,10 +28,13 @@ export type ItemDaVenda = { chave: string; nome: string; unidade: string; conteu
 type Textos = Record<Metodo, string>;
 export type Centavos = Record<Metodo, number>;
 // Como está na tela: os valores são o texto digitado, e cada modo tem as próprias formas.
-// `id` e `desde`, a hora do primeiro toque em salvar, ficam até a venda ser gravada: repetir depois de uma resposta perdida não grava duas.
-export type VendaAberta = { modo: Modo; total: string; formas: Record<Modo, Textos>; itens: ItemDaVenda[]; id: string | null; desde: number | null };
+// `envio` fica até a venda ser guardada ou gravada: repetir com o mesmo `id` depois de uma resposta perdida não grava duas.
+// `corpos` é o que já se tentou salvar com ele, em texto, e `desde`, a hora do primeiro toque com o último deles.
+// `direto`: o aparelho não guardou. Daqui em diante só vai direto, que confere o que ficou gravado.
+type EnvioDaVenda = { id: string; desde: number; corpos: string[]; direto: boolean };
+export type VendaAberta = { modo: Modo; total: string; formas: Record<Modo, Textos>; itens: ItemDaVenda[]; envio: EnvioDaVenda | null };
 const SEM_FORMAS: Textos = { pix: '', dinheiro: '', cartao: '' };
-export const VENDA_VAZIA: VendaAberta = { modo: 'total', total: '', formas: { total: SEM_FORMAS, itens: SEM_FORMAS }, itens: [], id: null, desde: null };
+export const VENDA_VAZIA: VendaAberta = { modo: 'total', total: '', formas: { total: SEM_FORMAS, itens: SEM_FORMAS }, itens: [], envio: null };
 
 const somar = (valores: number[]) => valores.reduce((soma, valor) => soma + valor, 0);
 export const totalDosItens = (itens: ItemDaVenda[]): number => somar(itens.map(({ quantidade, precoCentavos }) => subtotal(quantidade, precoCentavos)));
@@ -70,16 +76,69 @@ export function corpoDaVenda(venda: VendaAberta): CorpoDaVenda {
   return { ...Object.fromEntries(FORMAS.flatMap((qual) => (centavos[qual] > 0 ? [[CAMPO_DA_FORMA[qual], centavos[qual]]] : []))), ...(venda.modo === 'itens' && { itens }) };
 }
 
-// O que ficou gravado é o que foi enviado agora? O servidor devolve os itens em outra ordem.
+// O que ficou gravado é o que foi enviado agora? Se só isto foi tentado com o `id`, é. Se não, compara os valores, e não os nomes, que o admin
+// pode ter mudado no cadastro. O nome só conta quando outra tentativa tinha os mesmos valores. O servidor devolve os itens em outra ordem.
+type Valores = CorpoDaVenda | Pick<VendaNaPedra, (typeof CAMPO_DA_FORMA)[Metodo] | 'itens'>;
+const emOrdem = (itens: unknown[][]) => itens.map((item) => JSON.stringify(item)).sort();
+const valoresDe = (venda: Valores) =>
+  JSON.stringify([FORMAS.map((qual) => venda[CAMPO_DA_FORMA[qual]] ?? 0), emOrdem((venda.itens ?? []).map(({ quantidade, precoCentavos }) => [quantidade, precoCentavos]))]);
+const mesmosValores = (uma: Valores, outra: Valores) => valoresDe(uma) === valoresDe(outra);
 export function mesmaVenda(gravada: VendaNaPedra, enviada: VendaAberta): boolean {
-  const { centavos } = contaDaVenda(enviada);
-  const emTexto = (itens: Pick<ItemDaVenda, 'nome' | 'unidade' | 'conteudo' | 'quantidade' | 'precoCentavos'>[]) =>
-    JSON.stringify(itens.map(({ nome, unidade, conteudo, quantidade, precoCentavos }) => JSON.stringify([nome, unidade, conteudo, quantidade, precoCentavos])).sort());
-  return FORMAS.every((qual) => gravada[CAMPO_DA_FORMA[qual]] === centavos[qual]) && emTexto(gravada.itens) === emTexto(enviada.modo === 'itens' ? enviada.itens : []);
+  const corpo = corpoDaVenda(enviada);
+  const outras = (enviada.envio?.corpos ?? []).filter((outro) => outro !== JSON.stringify(corpo)).map((outro) => JSON.parse(outro) as CorpoDaVenda);
+  if (outras.length === 0) return true;
+  if (!mesmosValores(gravada, corpo)) return false;
+  const nomes = (itens: Pick<ItemDaVenda, 'nome' | 'unidade' | 'conteudo' | 'quantidade' | 'precoCentavos'>[]) =>
+    emOrdem(itens.map(({ nome, unidade, conteudo, quantidade, precoCentavos }) => [nome, unidade, conteudo, quantidade, precoCentavos])).join();
+  return !outras.some((outra) => mesmosValores(outra, corpo)) || nomes(gravada.itens) === nomes(enviada.modo === 'itens' ? enviada.itens : []);
 }
 
 // No formato que a fila do aparelho usa. Repetir é seguro: a API devolve o que está gravado com aquele `id`.
 export const enviarVenda = ({ id, pessoaId, corpo, haSegundos }: { id: string; pessoaId: string; corpo: CorpoDaVenda; haSegundos: number }) => venderNaPedra({ id, pessoaId, haSegundos, ...corpo });
+
+// Para refazer à mão a que não foi aceita: "Venda na pedra de R$ 255,00: Pix R$ 155,00, Dinheiro R$ 100,00."
+const ITENS_NO_TEXTO = 3;
+export function textoDaVenda(venda: VendaAberta): string {
+  const { centavos, recebido } = contaDaVenda(venda);
+  const formas = FORMAS.filter((qual) => centavos[qual] > 0).map((qual) => `${METODOS[qual]} ${reais(centavos[qual])}`);
+  const texto = `Venda na pedra de ${reais(recebido)}: ${formas.join(', ')}`;
+  if (venda.modo !== 'itens') return texto;
+  const ditos = venda.itens.slice(0, ITENS_NO_TEXTO).map(({ quantidade, unidade, nome, precoCentavos }) => `${mostrarQuantidade(quantidade)} ${unidade} de ${nome} a ${reais(precoCentavos)}`);
+  const resto = venda.itens.length - ditos.length;
+  return `${texto}. ${ditos.join(', ')}${resto > 0 ? ` e mais ${resto}` : ''}`;
+}
+
+// A venda na fila do aparelho.
+export const TIPO_PEDRA = 'pedra';
+export const envioDaPedra: TipoDeEnvio = {
+  desfaz: false,
+  aoTirar: 'Esta venda não foi gravada. Se ainda vale, salve de novo.',
+  dica: ({ situacao }, papel) => {
+    if (situacao === 'recusado') return null;
+    return papel === 'admin' ? 'Se estiver errada, anule em Vendas do dia depois que chegar.' : 'Se estiver errada, peça ao dono para anular depois que chegar.';
+  },
+  async enviar({ id, pessoaId, corpo, haSegundos }) {
+    const enviado = corpo as CorpoDaVenda;
+    const { venda, repetido } = await enviarVenda({ id, pessoaId, corpo: enviado, haSegundos });
+    // Só acontece se o aparelho guardou depois do prazo e a pessoa, sem saber, salvou outra coisa direto. Não pode sumir em silêncio.
+    if (repetido && !mesmosValores(venda, enviado)) {
+      throw new ApiRequestError({ code: 'VENDA_JA_SALVA', status: 409, message: `No lugar desta, já estava salva uma venda de ${reais(venda.totalCentavos)}.` });
+    }
+  },
+  // Também com a tela fechada. As de outros dias só são buscadas se estiverem à vista.
+  async depois(client) {
+    void client.invalidateQueries({ queryKey: ESTOQUE });
+    await buscarAgora(client, PEDRA, consultaDasVendas(''));
+  },
+};
+export const valorDoEnvio = ({ corpo }: Envio): number => somar(FORMAS.map((qual) => (corpo as CorpoDaVenda)[CAMPO_DA_FORMA[qual]] ?? 0));
+
+// O que espera na fila, menos o que já aparece na lista mostrada: nunca a mesma venda duas vezes. Fica fora do total, que é sempre o do servidor.
+const vendasFora = (envios: Envio[], lista: VendasDoDia | undefined) =>
+  envios.filter(({ id, tipo, situacao }) => tipo === TIPO_PEDRA && situacao !== 'recusado' && !lista?.vendas.some((venda) => venda.id === id));
+export function useVendasEsperando(pessoaId: string, { data, dataUpdatedAt }: Pick<UseQueryResult<VendasDoDia>, 'data' | 'dataUpdatedAt'>): Envio[] {
+  return vendasFora(useFilaSemSumir(useFila(pessoaId), dataUpdatedAt, (envios) => vendasFora(envios, data).length, PEDRA), data);
+}
 
 // Continua ao trocar de tela, e some ao recarregar ou trocar de conta. Nada disto vai para o aparelho.
 export const useVendaGuardada = () => useMemoria('venda-na-pedra', VENDA_VAZIA);
@@ -96,27 +155,42 @@ export function useVendaAberta() {
     setVenda(nova);
     guardar(nova);
   }
-  const semEnvio = (id: string) => (v: VendaAberta) => (v.id === id ? { ...v, id: null, desde: null } : v);
+  // Quem saiu e voltou pode ter outra na memória.
+  function mudarEnvio(id: string, novo: (envio: EnvioDaVenda) => EnvioDaVenda | null) {
+    const com = (v: VendaAberta) => (v.envio?.id === id ? { ...v, envio: novo(v.envio) } : v);
+    atual.current = com(atual.current);
+    setVenda(com);
+    guardar(com);
+  }
+  // Se a pessoa saiu, voltou e já digitou outra coisa, a memória fica como `outra` disser.
+  function limpar({ envio, ...enviada }: VendaAberta, outra: (v: VendaAberta) => VendaAberta) {
+    const corpo = JSON.stringify(corpoDaVenda({ ...enviada, envio }));
+    guardar((v) => {
+      if (v.envio?.id !== envio?.id) return v;
+      return JSON.stringify(corpoDaVenda(v)) === corpo ? { ...VENDA_VAZIA, modo: v.modo } : outra(v);
+    });
+  }
   return {
     venda,
     mudar: (parte: Partial<VendaAberta>) => trocar({ ...atual.current, ...parte }),
     recomecar: () => trocar({ ...VENDA_VAZIA, modo: atual.current.modo }),
-    // No primeiro toque em salvar. Nos outros, os mesmos.
-    comecarEnvio(): VendaAberta & { id: string; desde: number } {
-      const nova = { ...atual.current, id: atual.current.id ?? crypto.randomUUID(), desde: atual.current.desde ?? Date.now() };
+    // A cada toque em salvar. O `id` continua, porque é ele que evita duplicar. A hora do primeiro toque só vale para a mesma venda:
+    // quem desistiu de uma e digitou outra no dia seguinte não pode gravá-la na véspera.
+    comecarEnvio(): VendaAberta & { envio: EnvioDaVenda } {
+      const { envio: antes } = atual.current;
+      const corpo = JSON.stringify(corpoDaVenda(atual.current));
+      const envio =
+        antes?.corpos.at(-1) === corpo ? antes : { id: antes?.id ?? crypto.randomUUID(), desde: Date.now(), corpos: [...(antes?.corpos ?? []), corpo], direto: antes?.direto ?? false };
+      const nova = { ...atual.current, envio };
       trocar(nova);
       return nova;
     },
-    // O próximo toque é outra venda. Quem saiu e voltou pode ter outra na memória.
-    soltarEnvio(id: string) {
-      atual.current = semEnvio(id)(atual.current);
-      setVenda(semEnvio(id));
-      guardar(semEnvio(id));
-    },
-    // Gravada. Se a pessoa saiu, voltou e já digitou outra coisa, a memória fica como está.
-    esquecer(enviada: VendaAberta) {
-      const corpo = JSON.stringify(corpoDaVenda(enviada));
-      guardar((v) => (v.id === enviada.id && JSON.stringify(corpoDaVenda(v)) === corpo ? { ...VENDA_VAZIA, modo: v.modo } : v));
-    },
+    irDireto: (id: string) => mudarEnvio(id, (envio) => ({ ...envio, direto: true })),
+    // O próximo toque é outra venda.
+    soltarEnvio: (id: string) => mudarEnvio(id, () => null),
+    // Está na fila, que cuida dela: o que houver de diferente é outra venda.
+    guardou: (enviada: VendaAberta) => limpar(enviada, (v) => ({ ...v, envio: null })),
+    // Gravada. A outra continua com o `id`: ao salvar, a pessoa fica sabendo desta.
+    esquecer: (enviada: VendaAberta) => limpar(enviada, (v) => v),
   };
 }

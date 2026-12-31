@@ -3,10 +3,13 @@
 import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
+import AguardandoEnvio from '@/components/AguardandoEnvio';
 import { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
-import { porDia, useEntregas } from '@/lib/entregas';
+import { diaEHora } from '@/lib/datas';
+import { porDia, SEM_COPIA, useEntregas, useEntregasEsperando, type EnvioDaEntrega } from '@/lib/entregas';
+import { useQuemEntrou } from '@/lib/sessao';
 import { SAIR_PARA_A_ROTA, telaDaEntrega } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import type { Entregas, NotaDaLista } from '@/types/api';
@@ -35,13 +38,14 @@ function Secao({ titulo, notas, children }: { titulo: string; notas: NotaDaLista
   );
 }
 
-function Listas({ entregas }: { entregas: Entregas }) {
-  const { emRota, paraSair, entreguesHoje } = entregas;
-  // Uma caixa só: a nota também muda de uma seção para outra.
-  const toque = useToqueNaLinhaCerta();
+// Com a entrega na fila, a nota sai das outras seções: não há outra foto para tirar.
+function Listas({ entregas, esperando }: { entregas: Entregas; esperando: EnvioDaEntrega[] }) {
+  const naFila = new Set(esperando.map(({ corpo }) => corpo.notaId));
+  const foraDaFila = (notas: NotaDaLista[]) => notas.filter(({ id }) => !naFila.has(id));
+  const [emRota, paraSair, entreguesHoje] = [foraDaFila(entregas.emRota), foraDaFila(entregas.paraSair), entregas.entreguesHoje];
   return (
-    <div {...toque} className={styles.tela}>
-      {emRota.length + paraSair.length + entreguesHoje.length === 0 && <p>Nenhuma nota para entregar. As notas aparecem aqui depois de emitidas.</p>}
+    <div className={styles.tela}>
+      {emRota.length + paraSair.length + entreguesHoje.length + esperando.length === 0 && <p>Nenhuma nota para entregar. As notas aparecem aqui depois de emitidas.</p>}
       <Secao titulo="Em rota" notas={emRota} />
       <Secao titulo="Para sair" notas={paraSair}>
         {porDia(paraSair, entregas).map(({ titulo, notas }) => (
@@ -56,11 +60,33 @@ function Listas({ entregas }: { entregas: Entregas }) {
   );
 }
 
-export default function ListaDeEntregas() {
-  const consulta = useEntregas();
+// Uma caixa só: a nota também muda de uma seção para outra.
+function Caixa({ children }: { children: ReactNode }) {
+  const toque = useToqueNaLinhaCerta();
+  return (
+    <div {...toque} className={styles.tela}>
+      {children}
+    </div>
+  );
+}
+
+function Tela({ usuarioId }: { usuarioId: string }) {
+  const vista = useEntregas(usuarioId);
+  const { lista, em, falha, semRede, refetch } = vista;
+  const esperando = useEntregasEsperando(usuarioId, vista);
   return (
     <>
-      <Consulta consulta={consulta}>{(entregas) => <Listas entregas={entregas} />}</Consulta>
+      {/* A primeira lista ainda não é uma mudança de lugar. */}
+      <Caixa key={lista ? 'lista' : 'nada'}>
+        <Consulta
+          consulta={{ data: lista ?? undefined, error: falha, refetch }}
+          textoAntiga={semRede ? `Sem internet. Lista vista em ${diaEHora(new Date(em).toISOString())}. Pode ter mudado.` : undefined}
+          textoSemInternet={SEM_COPIA}
+        >
+          {(entregas) => <Listas entregas={entregas} esperando={esperando} />}
+        </Consulta>
+        <AguardandoEnvio envios={esperando} caminhoDe={(envio) => telaDaEntrega((envio as EnvioDaEntrega).corpo.notaId)} />
+      </Caixa>
       {/* Também sem nota: aparecer depois mudaria o que está debaixo do dedo. */}
       <AcaoDaTela>
         <Link href={SAIR_PARA_A_ROTA} prefetch={false} className={`${botao.button} ${botao.principal}`}>
@@ -69,4 +95,9 @@ export default function ListaDeEntregas() {
       </AcaoDaTela>
     </>
   );
+}
+
+export default function ListaDeEntregas() {
+  const { usuario } = useQuemEntrou();
+  return usuario ? <Tela key={usuario.id} usuarioId={usuario.id} /> : null;
 }

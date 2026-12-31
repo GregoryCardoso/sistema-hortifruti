@@ -1,15 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
 import AvisoReservado from '@/components/AvisoReservado';
 import Confirmacao from '@/components/Confirmacao';
 import Button from '@/components/ui/Button';
+import botao from '@/components/ui/Button.module.css';
 import { diaEHora } from '@/lib/datas';
-import { desfazer, tentarDeNovo, tirar, useAndamentoDaFila, useFila, type Envio } from '@/lib/fila';
+import { desfazer, tentarDeNovo, tirar, useAndamentoDaFila, useFila, type Envio, type TipoDeEnvio } from '@/lib/fila';
 import { useQuemEntrou, useSessao } from '@/lib/sessao';
-import { useMandarFila } from '@/lib/tiposDeEnvio';
+import { TIPOS_DE_ENVIO, useMandarFila } from '@/lib/tiposDeEnvio';
 import { ApiRequestError, semResposta, sessaoPerdida } from '@/services/api';
+import type { Papel, Usuario } from '@/types/api';
 import styles from './Envios.module.css';
 
 const AGUARDANDO = 'Aguardando envio';
@@ -20,9 +23,12 @@ const SEM_CONEXAO = 'Sem conexão. Está tudo guardado neste aparelho.';
 const FORA_DO_AR = 'O sistema está fora do ar. Está tudo guardado neste aparelho.';
 const NAO_DEU = 'Algo deu errado. Tente de novo.';
 
-function explicacaoDeTirar({ gravado, desfeito }: Envio): string {
+// Guardado por uma versão mais nova do app, o tipo pode não existir aqui: só mostra o texto.
+const tipoDe = ({ tipo }: Envio): TipoDeEnvio | undefined => (Object.hasOwn(TIPOS_DE_ENVIO, tipo) ? TIPOS_DE_ENVIO[tipo] : undefined);
+function explicacaoDeTirar(envio: Envio): string {
+  const { gravado, desfeito } = envio;
   if (gravado) return 'Ele está gravado e ainda conta. Só sai desta lista.';
-  return desfeito ? NAO_ENTROU : 'O sistema não aceitou este lançamento. Se ainda vale, lance de novo.';
+  return desfeito ? NAO_ENTROU : (tipoDe(envio)?.aoTirar ?? 'O sistema não aceitou.');
 }
 
 // Sem sessão ou com a conta trocada, a moldura já está encaminhando.
@@ -31,10 +37,13 @@ function avisoDe(falha: Error | null): string | null {
   return semResposta(falha) ? SEM_CONEXAO : FORA_DO_AR;
 }
 
-type PropsDoCartao = { envio: Envio; pessoaId: string; enviando: boolean; aoAbrir: (envio: Envio | null) => void; mandar: () => Promise<void> };
+type PropsDoCartao = { envio: Envio; pessoaId: string; papel: Papel; enviando: boolean; aoAbrir: (envio: Envio | null) => void; mandar: () => Promise<void> };
 
-function CartaoDoEnvio({ envio, pessoaId, enviando, aoAbrir, mandar }: PropsDoCartao) {
+function CartaoDoEnvio({ envio, pessoaId, papel, enviando, aoAbrir, mandar }: PropsDoCartao) {
   const { id, texto, em, desfeito, situacao, erro, gravado } = envio;
+  const tipo = tipoDe(envio);
+  const dica = tipo?.dica?.(envio, papel);
+  const conferir = situacao === 'recusado' ? tipo?.conferir?.(envio) : null;
   const naoEntrou = desfeito && !gravado;
   const dialogo = useRef<HTMLDialogElement>(null);
   const [mudando, setMudando] = useState(false);
@@ -73,6 +82,12 @@ function CartaoDoEnvio({ envio, pessoaId, enviando, aoAbrir, mandar }: PropsDoCa
       {situacao === 'recusado' && <p className={styles.erro}>{naoEntrou ? NAO_ENTROU : erro}</p>}
       {desfeito && situacao !== 'recusado' && <p className={styles.situacao}>Desfeito. Vai entrar como anulado.</p>}
       {enviando && <p className={styles.situacao}>Enviando</p>}
+      {dica && <p>{dica}</p>}
+      {conferir && (
+        <Link href={conferir.caminho} prefetch={false} className={`${botao.button} ${botao.secundaria}`} aria-label={`${conferir.texto}: ${texto}`}>
+          {conferir.texto}
+        </Link>
+      )}
       {situacao === 'recusado' && (
         <Confirmacao
           {...pergunta}
@@ -84,7 +99,7 @@ function CartaoDoEnvio({ envio, pessoaId, enviando, aoAbrir, mandar }: PropsDoCa
           onConfirmar={() => void confirmar(() => tirar(id, pessoaId))}
         />
       )}
-      {situacao !== 'recusado' && !desfeito && (
+      {situacao !== 'recusado' && !desfeito && tipo?.desfaz && (
         <Confirmacao
           {...pergunta}
           gatilho="Desfazer"
@@ -114,7 +129,7 @@ function useFocoNoQueFicou(tela: RefObject<HTMLElement | null>, preferida: strin
   };
 }
 
-function EnviosDe({ pessoaId }: { pessoaId: string }) {
+function EnviosDe({ usuario: { id: pessoaId, papel } }: { usuario: Usuario }) {
   const lida = useFila(pessoaId);
   const { enviando, falha: doEnvio } = useAndamentoDaFila();
   const { falha: daSessao } = useQuemEntrou();
@@ -174,7 +189,7 @@ function EnviosDe({ pessoaId }: { pessoaId: string }) {
           </h2>
           <ul className={styles.lista}>
             {envios.map((envio) => (
-              <CartaoDoEnvio key={envio.id} envio={envio} pessoaId={pessoaId} enviando={enviando === envio.id} aoAbrir={aoAbrir} mandar={mandar} />
+              <CartaoDoEnvio key={envio.id} envio={envio} pessoaId={pessoaId} papel={papel} enviando={enviando === envio.id} aoAbrir={aoAbrir} mandar={mandar} />
             ))}
           </ul>
         </section>
@@ -193,5 +208,5 @@ function EnviosDe({ pessoaId }: { pessoaId: string }) {
 // O que ainda não saiu deste aparelho, só de quem entrou.
 export default function Envios() {
   const { usuario } = useQuemEntrou();
-  return usuario ? <EnviosDe key={usuario.id} pessoaId={usuario.id} /> : null;
+  return usuario ? <EnviosDe key={usuario.id} usuario={usuario} /> : null;
 }

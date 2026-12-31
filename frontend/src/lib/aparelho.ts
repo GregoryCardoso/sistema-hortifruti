@@ -2,11 +2,11 @@
 // `rascunho` é o pedido do próprio cliente. A equipe tem um por cliente que escolheu.
 // Coisa nova entra aqui e em `chaves`, para também ser apagada ao sair e quando outra pessoa entra.
 export type ChaveDoRascunho = 'rascunho' | `rascunho:${string}`;
-type Chave = 'catalogo' | 'coleta' | 'opcoes-da-coleta' | 'fornecedores-do-dia' | ChaveDoRascunho;
+type Chave = 'catalogo' | 'coleta' | 'opcoes-da-coleta' | 'fornecedores-do-dia' | 'entregas' | ChaveDoRascunho;
 type Guardado<T> = { valor: T; em: number };
 
-// As listas vistas por último, que têm original no servidor: o catálogo, do cliente, e a coleta, da equipe. E os fornecedores que ela usou no dia, só um atalho.
-const COPIAS: Chave[] = ['catalogo', 'coleta', 'fornecedores-do-dia'];
+// As listas vistas por último, que têm original no servidor: o catálogo, do cliente, e a coleta e as notas a entregar, da equipe. E os fornecedores que ela usou no dia, só um atalho.
+const COPIAS: Chave[] = ['catalogo', 'coleta', 'entregas', 'fornecedores-do-dia'];
 // Também tem original no servidor, mas sem ela não se lança sem internet, que é quando a saída falha.
 const OPCOES: Chave = 'opcoes-da-coleta';
 

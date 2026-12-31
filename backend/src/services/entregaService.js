@@ -13,11 +13,17 @@ const { invalido, marcaDe, naoEncontrada, paraEquipe } = require('./notaService'
 const { diasDe, funcionarioVe } = require('./painelService');
 
 const MAXIMO_POR_SAIDA = 100;
+// As que vão inteiras com a lista, para o celular entregar sem internet.
+const MAXIMO_DE_INTEIRAS = 100;
 const LADO_MAXIMO = 1600;
 const TRINTA_DIAS = 30 * 24 * 60 * 60;
 
 const alcanca = (papel, dias) => (nota) => papel === 'admin' || funcionarioVe(nota, dias);
 const comZeros = (numero) => String(numero).padStart(4, '0');
+
+// Sem autores nem histórico, também para o admin: ele os tem em Notas.
+const paraEntregar = (nota) => ({ ...paraEquipe(nota), referencia: nota.referencia, marca: marcaDe(nota) });
+const lerNota = (db, id) => notaModel.buscar(db, id, { comAutores: false });
 
 async function ver({ pool, now }, { id: usuarioId, papel }) {
   const dias = diasDe(now());
@@ -28,23 +34,24 @@ async function ver({ pool, now }, { id: usuarioId, papel }) {
     usuarioId,
     async (db) => {
       const listar = async (filtros) => (await notaModel.listar(db, { antigasPrimeiro: true, ...filtros })).filter(vale);
-      return {
-        ...dias,
-        emRota: await listar({ status: ['em_rota'] }),
-        paraSair: await listar({ status: ['confirmada'] }),
-        entreguesHoje: await listar({ status: ['entregue'], entregueEm: dias.hoje }),
-      };
+      const emRota = await listar({ status: ['em_rota'] });
+      const paraSair = await listar({ status: ['confirmada'] });
+      const entreguesHoje = await listar({ status: ['entregue'], entregueEm: dias.hoje });
+      const notas = [];
+      for (const { id } of [...emRota, ...paraSair.filter(({ dataEntrega }) => dataEntrega <= dias.amanha)].slice(0, MAXIMO_DE_INTEIRAS)) {
+        notas.push(paraEntregar(await lerNota(db, id)));
+      }
+      return { ...dias, emRota, paraSair, entreguesHoje, notas };
     },
     // Uma nota que muda de seção no meio não pode vir nas duas nem sumir.
     { mesmoInstante: true }
   );
 }
 
-// Sem autores nem histórico, também para o admin: ele os tem em Notas.
 async function buscar({ pool, now }, { id: usuarioId, papel }, id) {
-  const nota = ehUuid(id) && (await lerComo(pool, usuarioId, (db) => notaModel.buscar(db, id, { comAutores: false })));
+  const nota = ehUuid(id) && (await lerComo(pool, usuarioId, (db) => lerNota(db, id)));
   if (!nota || !alcanca(papel, diasDe(now()))(nota)) throw naoEncontrada();
-  return { ...paraEquipe(nota), referencia: nota.referencia, marca: marcaDe(nota) };
+  return paraEntregar(nota);
 }
 
 function naoSai(notas) {

@@ -2,6 +2,7 @@
 const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { voltarParaFrente } = require('./contas');
+const { naFila, esperarFila } = require('./coletas');
 const { principal, alerta, conferir, abrirLoja } = require('./loja');
 const { SEGREDO, comoDoCelular, desenhar, olhar } = require('./fotos');
 const { estaNaTela } = require('./telas');
@@ -29,7 +30,10 @@ test.beforeEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, (falta + 1) * 1000));
 });
 const outros = [];
-test.afterEach(() => Promise.all(outros.splice(0).map((c) => c.close())));
+test.afterEach(() => {
+  servidor.antes = null;
+  return Promise.all(outros.splice(0).map((c) => c.close()));
+});
 test.afterAll(() => loja?.fechar());
 
 async function celular(browser, pessoa) {
@@ -180,15 +184,18 @@ test('2.1b: entrega com foto de celular, resposta perdida no meio; o cliente vê
   await expect(page.getByAltText('Foto que você tirou')).toHaveCount(0);
   await page.goBack();
   await expect(page.getByAltText('Foto que você tirou')).toBeVisible();
-  await page.route('**/api/entregas/*/fotos/**', async (route) => {
-    await route.fetch();
-    await route.abort();
-  }, { times: 1 });
-  await botao(page, 'Entregar').tap();
-  await expect(alerta(page)).toContainText('Sua foto continua aqui');
+  servidor.antes = (req, res) => {
+    if (req.method === 'PUT') res.end = () => res.destroy();
+    return false;
+  };
   await botao(page, 'Entregar').tap();
   await estaNaTela(page, 'funcionario', ENTREGAS);
-  await expect(page.getByText(/^Nota \d{4} entregue\.$/)).toBeVisible();
+  await expect(page.getByText(/^Entrega da nota \d{4} guardada\.$/)).toBeVisible();
+  await expect.poll(() => situacoes(id)).toEqual(['entregue']);
+  expect(await naFila(page)).toHaveLength(1);
+  servidor.antes = null;
+  await voltarParaFrente(page);
+  await esperarFila(page);
   await expect(page.getByRole('region', { name: 'Entregues hoje (1)' })).toBeVisible();
   expect(await situacoes(id)).toEqual(['entregue']);
   expect(await sql('select 1 from nota_fotos')).toHaveLength(1);

@@ -585,7 +585,7 @@ test('17 e 18: ao sair, avisa quantos faltam e guarda; Ana não vê nem envia na
   await esperar('b', { quantidade: 88, situacao: 'recusado', erro: 'x' });
   antes = (chamada) => (chamada.startsWith('POST') ? recusa(503, 'x', 'x') : undefined);
   abrir('conta');
-  expect(await screen.findByText('2 lançamentos ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.')).toBeInTheDocument();
+  expect(await screen.findByText('2 itens ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.')).toBeInTheDocument();
   fireEvent.click(botao('Sair'));
   await waitFor(() => expect(sessao).toBeNull());
   expect(await naFila()).toHaveLength(2);

@@ -1,24 +1,26 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import CampoDeDinheiro from '@/components/CampoDeDinheiro';
 import Button from '@/components/ui/Button';
 import Formulario from '@/components/ui/Formulario';
 import Marcar from '@/components/ui/Marcar';
-import { nomeDoProduto } from '@/lib/coleta';
+import { nomeDoProduto, useOpcoesDaColeta } from '@/lib/coleta';
 import { podeTerGravado } from '@/lib/contaDoFornecedor';
 import { ERROS_DO_PRECO, mostrarPreco, reais } from '@/lib/dinheiro';
-import { FalhaParcial, useGravacao } from '@/lib/envio';
-import { segundosDesde } from '@/lib/fila';
+import { esquecerListas, FalhaParcial, useGravacao } from '@/lib/envio';
+import { colocar, segundosDesde } from '@/lib/fila';
 import { useAviso, useMemoria } from '@/lib/memoria';
 import {
-  contaDaVenda, corpoDaVenda, DIA_DA_PEDRA, enviarVenda, FORMAS, mesmaVenda, MUDA_COM_VENDA, tocarNaForma, totalDosItens, useVendaAberta, useVendasDoDia, type ItemDaVenda, type Modo,
+  contaDaVenda, corpoDaVenda, DIA_DA_PEDRA, enviarVenda, FORMAS, mesmaVenda, MUDA_COM_VENDA, textoDaVenda, TIPO_PEDRA, tocarNaForma, totalDosItens, useVendaAberta, useVendasDoDia, useVendasEsperando,
+  valorDoEnvio, type ItemDaVenda, type Modo,
 } from '@/lib/pedra';
 import { mostrarQuantidade, subtotal } from '@/lib/quantidade';
 import { reverSessao, useQuemEntrou } from '@/lib/sessao';
 import { PEDRA, PRODUTO_DA_PEDRA, VENDAS_DA_PEDRA } from '@/lib/telas';
+import { useMandarFila } from '@/lib/tiposDeEnvio';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import { ApiRequestError, semResposta } from '@/services/api';
 import type { Metodo, Usuario } from '@/types/api';
@@ -33,6 +35,8 @@ const SEM_TOTAL_DO_DIA = 'Total do dia indisponível.';
 // Para guardar o lugar de um total que ainda vai mudar.
 const TOTAL_GRANDE = 99_999_999;
 const ERROS_DO_TOTAL = Object.values(ERROS_DO_PRECO);
+const SEM_LUGAR = 'Este aparelho não conseguiu guardar a venda, e não há internet. Não feche esta tela e tente de novo.';
+const SEM_LISTAS: QueryKey[] = [];
 type Campo = 'total' | Metodo;
 const TODOS: ReadonlySet<Campo> = new Set<Campo>(['total', ...FORMAS]);
 const NENHUM: ReadonlySet<Campo> = new Set();
@@ -53,18 +57,31 @@ function Item({ item, onTirar }: { item: ItemDaVenda; onTirar: () => void }) {
   );
 }
 
-function VendidoHoje({ admin }: { admin: boolean }) {
-  const { data, error } = useVendasDoDia('');
-  const texto = (centavos: number) => `${admin ? 'Vendido na pedra hoje' : 'Você vendeu hoje'}: ${reais(centavos)}`;
-  return <LinhaReservada texto={error ? SEM_TOTAL_DO_DIA : data ? texto(data.totais.totalCentavos) : ''} textos={[texto(TOTAL_GRANDE), SEM_TOTAL_DO_DIA]} />;
+// O total é sempre o do servidor. O que espera no aparelho fica à parte, e os dois nunca são somados.
+function VendidoHoje({ usuario: { id, papel } }: { usuario: Usuario }) {
+  const consulta = useVendasDoDia('');
+  const { data, error } = consulta;
+  const falta = useVendasEsperando(id, consulta).reduce((soma, envio) => soma + valorDoEnvio(envio), 0);
+  const texto = (centavos: number) => `${papel === 'admin' ? 'Vendido na pedra hoje' : 'Você vendeu hoje'}: ${reais(centavos)}`;
+  const faltaEnviar = (centavos: number) => `Falta enviar: ${reais(centavos)}`;
+  return (
+    <div>
+      <LinhaReservada texto={error ? SEM_TOTAL_DO_DIA : data ? texto(data.totais.totalCentavos) : ''} textos={[texto(TOTAL_GRANDE), SEM_TOTAL_DO_DIA]} />
+      <LinhaReservada texto={falta > 0 ? faltaEnviar(falta) : ''} textos={[faltaEnviar(TOTAL_GRANDE)]} />
+    </div>
+  );
 }
 
 function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
   const client = useQueryClient();
   const { avisar } = useAviso();
   const [, mudarDia] = useMemoria(DIA_DA_PEDRA, '');
-  const { enviando, erro, limparErro, liberar, gravar } = useGravacao({ lista: VENDAS_DA_PEDRA, muda: MUDA_COM_VENDA });
-  const { venda, mudar, recomecar, comecarEnvio, soltarEnvio, esquecer } = useVendaAberta();
+  // As listas só mudam quando a venda chega: quem cuida delas é a fila ou o envio direto.
+  const { enviando, erro, limparErro, liberar, gravar } = useGravacao({ lista: VENDAS_DA_PEDRA, muda: SEM_LISTAS });
+  const mandar = useMandarFila();
+  // Só para ficarem no aparelho: basta abrir esta tela uma vez com internet para depois vender com itens sem ela.
+  useOpcoesDaColeta(usuario.id);
+  const { venda, mudar, recomecar, comecarEnvio, irDireto, soltarEnvio, guardou, esquecer } = useVendaAberta();
   const { modo, itens } = venda;
   const formas = venda.formas[modo];
   const conta = contaDaVenda(venda);
@@ -73,6 +90,9 @@ function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
   // O que faltou ao salvar, ou por que o toque na forma não mudou nada. Sai na próxima mudança.
   const [faltou, setFaltou] = useState<{ itens?: string; formas?: string } | null>(null);
   const [porQue, setPorQue] = useState('');
+  // "Venda guardada: ...". Sem conexão, a faixa dela toma o lugar do aviso, e a pessoa ficaria sem saber que guardou.
+  const [guardada, setGuardada] = useState('');
+  const { falha: semConexao } = useQuemEntrou();
   // Qual dos dois botões foi tocado.
   const [saindo, setSaindo] = useState(false);
   const toque = useToqueNaLinhaCerta();
@@ -99,6 +119,7 @@ function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
   function mexeu() {
     setFaltou(null);
     setPorQue('');
+    setGuardada('');
     limparErro();
   }
   const reclamar = (qual: Campo, sim: boolean) => setReclamados((atuais) => new Set(sim ? [...atuais, qual] : [...atuais].filter((outro) => outro !== qual)));
@@ -145,12 +166,22 @@ function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
     return false;
   }
 
-  async function enviar(): Promise<void> {
+  // Diz como ficou: "salva" é só o que o servidor confirmou.
+  async function enviar(): Promise<'guardada' | 'salva'> {
     const enviada = comecarEnvio();
-    const { id, desde } = enviada;
+    const { id, desde, direto } = enviada.envio;
+    const corpo = corpoDaVenda(enviada);
+    if (!direto) {
+      if (await colocar({ id, pessoaId: usuario.id, tipo: TIPO_PEDRA, texto: textoDaVenda(enviada), corpo, em: desde })) {
+        guardou(enviada);
+        void mandar();
+        return 'guardada';
+      }
+      irDireto(id);
+    }
     const buscarDeNovo = () => MUDA_COM_VENDA.forEach((queryKey) => void client.invalidateQueries({ queryKey }));
     try {
-      const { venda: gravada, repetido } = await enviarVenda({ id, pessoaId: usuario.id, corpo: corpoDaVenda(enviada), haSegundos: segundosDesde(desde) });
+      const { venda: gravada, repetido } = await enviarVenda({ id, pessoaId: usuario.id, corpo, haSegundos: segundosDesde(desde) });
       if (repetido && (gravada.anulacao || !mesmaVenda(gravada, enviada))) {
         // O primeiro envio tinha chegado, e a tela já tem outra coisa: só a pessoa sabe se é correção ou outra venda.
         soltarEnvio(id);
@@ -162,15 +193,18 @@ function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
         throw new FalhaParcial({ code: 'VENDA_JA_SALVA', message: texto }, texto);
       }
       esquecer(enviada);
+      esquecerListas(client, MUDA_COM_VENDA);
+      return 'salva';
     } catch (err) {
       if (err instanceof FalhaParcial || !(err instanceof ApiRequestError)) throw err;
       if (err.code === 'OUTRA_PESSOA') reverSessao(client);
       else if (podeTerGravado(err)) {
         buscarDeNovo();
         const { code, status } = err;
-        const semSinal = semResposta(err) ? 'Sem resposta do sistema.' : 'Algo deu errado.';
+        const mudo = semResposta(err);
+        const semSinal = mudo ? 'Sem resposta do sistema.' : 'Algo deu errado.';
         throw new FalhaParcial(
-          { code, status, message: `${semSinal} Toque de novo em salvar: a venda não entra duas vezes.` },
+          { code, status, message: mudo ? SEM_LUGAR : `${semSinal} Toque de novo em salvar: a venda não entra duas vezes.` },
           `${semSinal} A venda de ${reais(contaDaVenda(enviada).recebido)} pode ter sido salva. Confira em Vendas do dia.`
         );
       }
@@ -184,18 +218,19 @@ function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
     if (enviando || !conferir()) return;
     setSaindo(eSair);
     const valor = reais(conta.recebido);
-    const aviso = `Venda salva: ${valor}.`;
-    const comum = { acao: enviar, sujeito: `A venda de ${valor}`, feito: 'salva' };
+    const avisoDe = (como: string) => `Venda ${como}: ${valor}.`;
+    const comum = { acao: enviar, sujeito: `A venda de ${valor}`, feito: 'guardada' };
     if (eSair) {
       // A lista abre em hoje, onde está a venda.
-      void gravar({ ...comum, aviso: () => { mudarDia(''); return aviso; } });
+      void gravar({ ...comum, aviso: (como) => { mudarDia(''); return avisoDe(como); }, avisoDeFora: avisoDe });
     } else {
       void gravar({
         ...comum,
-        mostrar: () => {
+        mostrar: (como) => {
           recomecar();
           setReclamados(NENHUM);
-          avisar({ texto: aviso, tela: PEDRA });
+          avisar({ texto: avisoDe(como), tela: PEDRA });
+          setGuardada(como === 'guardada' ? avisoDe(como) : '');
           recomecou.current = true;
           liberar();
         },
@@ -271,7 +306,7 @@ function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
         <ComoRecebeu
           textos={formas}
           errados={errados}
-          linha={porQue || diferenca || (conta.recebido > 0 ? `Certo: ${reais(conta.recebido)}` : '')}
+          linha={porQue || diferenca || (conta.recebido > 0 ? `Certo: ${reais(conta.recebido)}` : semConexao ? guardada : '')}
           erro={(primeiroErrado && conta.erros[primeiroErrado]) || faltou?.formas}
           campos={campos}
           onTocar={tocar}
@@ -288,7 +323,7 @@ function FormularioDaVenda({ usuario }: { usuario: Usuario }) {
         <Link href={VENDAS_DA_PEDRA} prefetch={false} className={SECUNDARIA}>
           Ver vendas do dia
         </Link>
-        <VendidoHoje admin={usuario.papel === 'admin'} />
+        <VendidoHoje usuario={usuario} />
       </div>
     </Formulario>
   );

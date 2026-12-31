@@ -19,8 +19,8 @@ function AvisoDePendencia({ pessoaId }: { pessoaId: string }) {
   return (
     <p className={styles.rascunho}>
       {faltam === 1
-        ? '1 lançamento ainda não foi enviado. Ele fica neste aparelho e só vai quando você entrar de novo aqui.'
-        : `${faltam} lançamentos ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.`}
+        ? '1 item ainda não foi enviado. Ele fica neste aparelho e só vai quando você entrar de novo aqui.'
+        : `${faltam} itens ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.`}
     </p>
   );
 }

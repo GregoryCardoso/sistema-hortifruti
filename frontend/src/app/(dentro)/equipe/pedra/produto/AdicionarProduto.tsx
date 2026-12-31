@@ -86,7 +86,7 @@ function FormularioDoProduto({ opcoes: deAgora }: { opcoes: OpcoesDaColeta }) {
 function Tela({ usuarioId }: { usuarioId: string }) {
   const consulta = useOpcoesDaColeta(usuarioId);
   return (
-    <Consulta consulta={consulta} avisarAntiga={false} textoSemInternet="Sem internet. Tente de novo.">
+    <Consulta consulta={consulta} avisarAntiga={false} textoSemInternet="Sem internet. Abra Venda na pedra uma vez com internet para poder vender com itens sem ela.">
       {(opcoes) => <FormularioDoProduto opcoes={opcoes} />}
     </Consulta>
   );

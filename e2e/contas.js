@@ -68,8 +68,8 @@ const AVISO_DO_RASCUNHO = 'Ao sair, o pedido que você está montando será apag
 // Da equipe, o que ainda não saiu do aparelho.
 const avisoDaFila = (n) =>
   n === 1
-    ? '1 lançamento ainda não foi enviado. Ele fica neste aparelho e só vai quando você entrar de novo aqui.'
-    : `${n} lançamentos ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.`;
+    ? '1 item ainda não foi enviado. Ele fica neste aparelho e só vai quando você entrar de novo aqui.'
+    : `${n} itens ainda não foram enviados. Eles ficam neste aparelho e só vão quando você entrar de novo aqui.`;
 async function abrirConta(page, { nome, papel }, { comRascunho = false, naoEnviados = 0 } = {}) {
   await page.getByRole('link', { name: 'Conta', exact: true }).tap();
   await expect(titulo(page)).toHaveText('Conta');

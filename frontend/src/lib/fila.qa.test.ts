@@ -38,6 +38,8 @@ for (const comTrava of [true, false]) {
       const abas = [await abrirAba(), await abrirAba()];
       const tiposDe = (aba: (typeof abas)[number]) => ({
         carta: {
+          desfaz: true,
+          aoTirar: '',
           async enviar({ id, pessoaId, desfeito }: Recebido) {
             await pausa(sorte(3));
             const caso = ruim ? sorte(9) : 8;
