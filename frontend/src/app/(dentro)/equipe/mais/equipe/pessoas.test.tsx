@@ -26,7 +26,7 @@ const MAIS = '/equipe/mais/';
 const DO_JOAO = `${MAIS}clientes/ver/?id=c1`;
 const TOKEN = 'token-secreto_123';
 const cliente: Cliente = { id: 'c1', nome: 'Mercado do João', telefone: '10900000004', documento: null, ativo: true, versao: 1, enderecos: [] };
-const tio: Pessoa = { id: '1', nome: 'Tio', telefone: '10900000001', papel: 'admin', clienteId: null, ativo: true, versao: 1, temSenha: true, linkAte: null };
+const tio: Pessoa = { id: '1', nome: 'Tio', telefone: '10900000001', papel: 'admin', clienteId: null, fornecedorId: null, ativo: true, versao: 1, temSenha: true, linkAte: null };
 const ana: Pessoa = { ...tio, id: 'p2', nome: 'Ana', telefone: '10900000002', papel: 'funcionario', versao: 4 };
 const rosa: Pessoa = { ...ana, id: 'p3', nome: 'Rosa', telefone: '10900000003', papel: 'cliente', clienteId: 'c1', temSenha: false, linkAte: '2027-01-02T18:00:00.000Z' };
 const LINK: LinkGerado = { nome: 'Ana', telefone: '10900000002', papel: 'funcionario', expiraEm: '2027-01-02T18:00:00.000Z', caminho: `/convite/#${TOKEN}` };
@@ -209,7 +209,7 @@ test('compartilhar: envia só texto; desistir não é erro, outra falha manda co
   expect(screen.queryByRole('link', { name: 'Abrir conversa no WhatsApp' })).toBeNull();
   fireEvent.click(botao('Compartilhar'));
   fireEvent.click(botao('Compartilhar'));
-  expect(share.mock.calls).toEqual([[{ text: `Olá, Ana! Este é o seu link para entrar no sistema de pedidos: ${ENDERECO} Vale até 02/01/2027 e só funciona uma vez.` }]]);
+  expect(share.mock.calls).toEqual([[{ text: `Olá, Ana! Este é o seu link para entrar no sistema: ${ENDERECO} Vale até 02/01/2027 e só funciona uma vez.` }]]);
   await act(async () => terminar(new DOMException('x', 'AbortError')));
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(botao('Compartilhar'));
@@ -316,11 +316,11 @@ test('pessoa do cliente: sem papel, dicas de quem não tem senha, e sem link com
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(DO_JOAO));
   expect(corpoDe('PUT')).toEqual({ nome: 'Rosa', telefone: '(10) 90000-0003', versao: 4 });
   cleanup();
-  for (const [doCliente, daPessoa] of [[false, true], [true, false]]) {
+  for (const [doCliente, daPessoa, aviso] of [[false, true, 'O cliente está desativado. Reative o cadastro dele para gerar um link.'], [true, false, 'Reative para gerar um link.']] as const) {
     api['GET /clientes/c1'] = () => ok({ cliente: { ...cliente, ativo: doCliente } });
     api['GET /perfis/p3'] = () => ok({ pessoa: { ...rosa, ativo: daPessoa } });
     abrir('clientes/pessoa/?cliente=c1&id=p3', <EditarPessoa />);
-    expect(await screen.findByText('Reative para gerar um link.')).toBeInTheDocument();
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Gerar novo link' })).toBeNull();
     cleanup();
   }

@@ -15,6 +15,8 @@ test('guarda só id, nome e papel, por 30 dias', () => {
   guardar({ ...ANA, telefone: '10900000001' } as typeof ANA);
   expect(JSON.parse(localStorage.getItem('quem-entrou')!)).toEqual({ usuario: ANA, em: expect.any(Number) });
   expect(lerGuardado()).toEqual(ANA);
+  guardar({ ...ANA, papel: 'fornecedor' } as never);
+  expect(lerGuardado()).toEqual({ ...ANA, papel: 'fornecedor' });
   gravar({ usuario: ANA, em: Date.now() - 29 * DIA });
   expect(lerGuardado()).toEqual(ANA);
   gravar({ usuario: ANA, em: Date.now() - 31 * DIA });

@@ -2,7 +2,7 @@ import { isCancelledError, keepPreviousData, queryOptions, useQuery, useQueryCli
 import { ler, salvar } from '@/lib/aparelho';
 import { semAcento } from '@/lib/busca';
 import { MUDA_COM_FORNECEDOR } from '@/lib/cadastros';
-import { ESTOQUE, LISTA } from '@/lib/catalogo';
+import { ESTOQUE, FINANCEIRO, LISTA } from '@/lib/catalogo';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { JaGravado, type Envio, type TipoDeEnvio } from '@/lib/fila';
 import { lerGuardado } from '@/lib/quemEntrou';
@@ -128,6 +128,7 @@ export const envioDaColeta: TipoDeEnvio = {
     await client.cancelQueries({ queryKey: todas });
     // Sem a marca, um relógio atrasado no meio faria a cópia da memória parecer nova.
     await client.invalidateQueries({ queryKey: todas, refetchType: 'none' });
+    client.removeQueries({ queryKey: FINANCEIRO, type: 'inactive' });
     for (const queryKey of [...MUDA_COM_PRECO_DA_COMPRA, ESTOQUE]) void client.invalidateQueries({ queryKey });
     const deOutroDia = client.refetchQueries({ queryKey: todas, type: 'active', predicate: ({ queryKey }) => queryKey.at(-1) !== '' });
     for (let vez = 1; ; vez += 1) {

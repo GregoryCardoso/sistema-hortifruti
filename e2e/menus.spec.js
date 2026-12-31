@@ -28,9 +28,11 @@ const PRONTAS_DO_MENU = {
     Coleta: /^Dia da coletaHoje, [^,]+, \d\d\/\d\dOntem, [^,]+, \d\d\/\d\dColeta de [^,]+, \d\d\/\d\dNada lançado neste dia\.$/,
     Receber: `Venda na pedra${SEM_NADA_A_RECEBER}`,
   },
+  fornecedor: { 'Minhas entregas': 'Horta de Pessoa fornecedorNenhuma entrega ainda.' },
 };
 const PRONTAS = {
-  Financeiro: { conteudo: 'Lançamentos' },
+  // As setas do mês são botões. Os números dependem do dia: estão em financeiro.spec.js.
+  Financeiro: { conteudo: /^PeríodoHojeSemanaMêsEscolher datas.*Resultado.*Caixa.*Hoje, de todos os mesesA receber R\$\s0,00A pagar R\$\s0,00Lançamentos Recebido por pessoa Mais vendidos Exportar mês $/, comBotoes: true },
   Receber: { conteudo: SEM_NADA_A_RECEBER },
   // O cursor já começa no total.
   'Venda na pedra': { conteudo: /Como recebeu.*Ver vendas do diaVendido na pedra hoje: R\$\s0,00$/, comBotoes: true, foco: 'Total da venda, em R$' },
@@ -39,7 +41,7 @@ const PRONTAS = {
   // Sem nada para pôr preço, não há campo nem botão.
   'Preços do dia': { conteudo: 'Nenhum produto cadastrado.' },
   Clientes: { conteudo: /^Buscar clienteLoja de Pessoa cliente\(10\) 9\d{4}-\d{4}Sem endereço$/, nova: CADASTROS.find(([nome]) => nome === 'Novo cliente') },
-  Fornecedores: { conteudo: 'Nenhum fornecedor cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo fornecedor') },
+  Fornecedores: { conteudo: 'Buscar fornecedorHorta de Pessoa fornecedorNada a pagar', nova: CADASTROS.find(([nome]) => nome === 'Novo fornecedor') },
   Perdas: { conteudo: 'Nenhuma perda lançada.', nova: CADASTROS.find(([nome]) => nome === 'Lançar perda'), pronto: 'Escrever o nome' },
   Estoque: {
     conteudo: 'Para começar, conte o que tem no galpão. Só o que acontecer depois da contagem entra na conta.',
@@ -52,7 +54,7 @@ const PRONTAS = {
     acao: 'Nova pessoa',
   },
 };
-const COM_ROLAGEM = ['Mais', 'Venda na pedra', 'Unidades', 'Novo produto', 'Novo cliente'];
+const COM_ROLAGEM = ['Mais', 'Financeiro', 'Exportar mês', 'Venda na pedra', 'Unidades', 'Novo produto', 'Novo cliente'];
 
 let contas;
 let servidor;
@@ -83,7 +85,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perdas|estoque|receber|vendas-pedra|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|entregas|coleta|coleta\/opcoes|compras|pedir-para|notas\?[^/]*|minhas-notas(\?[^/]*)?|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perdas|estoque|receber|vendas-pedra|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|entregas|coleta|coleta\/opcoes|compras|financeiro\/[^/]*|pedir-para|notas\?[^/]*|minhas-notas(\?[^/]*)?|minhas-entregas|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -104,6 +106,11 @@ for (const papel of PAPEIS) {
 
     // O primeiro item é a tela atual: começa pelo segundo e termina nele.
     const [primeiro, ...outros] = MENUS[papel];
+    // Com um item só, sai por Conta para poder voltar por ele.
+    if (outros.length === 0) {
+      await page.getByRole('link', { name: 'Conta', exact: true }).tap();
+      await conferir(CONTA, []);
+    }
     for (const tela of [...outros, primeiro]) {
       await item(page, tela[0]).tap();
       await conferir(tela, [[tela[0], 'page']]);
@@ -139,6 +146,7 @@ for (const papel of PAPEIS) {
   });
 
   test(`11: ${papel} abre pelo endereço as telas dos outros e não vê nenhum quadro delas`, async ({ page, context }) => {
+    test.setTimeout(90_000);
     await comoPapel(context, papel);
     const vistos = await anotarQuadros(context);
     await page.goto(servidor.url);
@@ -154,9 +162,9 @@ for (const papel of PAPEIS) {
         .trim()
         .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
         .replace(' Pagamentos Nada em aberto.', '')
-        .replace(/Nenhuma entrega marcada\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
+        .replace(/Nenhuma entrega marcada\.|Horta de Pessoa fornecedor Nenhuma entrega ainda\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 76, funcionario: 66, admin: 11 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 85, funcionario: 75, admin: 12, fornecedor: 93 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);
@@ -169,6 +177,8 @@ for (const papel of PAPEIS) {
       await page.goBack();
       await expect(page).not.toHaveURL((url) => url.pathname === caminho.split('?')[0]);
       await page.goForward();
+      // Sem esperar, a próxima navegação interromperia esta.
+      await estaNoInicio(page, papel);
     }
   });
 
@@ -308,7 +318,8 @@ test('11 e 21: papel adulterado no aparelho mostra só telas vazias, e a respost
   });
   await page.goto(`${servidor.url}/equipe/mais/financeiro/`);
   await estaNaTela(page, 'admin', ['Financeiro', '/equipe/mais/financeiro/']);
-  await expect(page.getByRole('main')).toHaveText('Lançamentos');
+  await expect(page.getByRole('main')).toContainText('Hoje, de todos os mesesA receber A pagar Lançamentos Recebido por pessoa Mais vendidos Exportar mês');
+  await expect(page.getByRole('main')).not.toContainText('R$');
   // Ao reconectar, o app consulta sozinho. A resposta fica presa para a tela continuar adulterada.
   const presas = [];
   servidor.antes = (req, res) => req.method === 'GET' && req.url === '/api/sessao' && presas.push([req, res]) > 0;

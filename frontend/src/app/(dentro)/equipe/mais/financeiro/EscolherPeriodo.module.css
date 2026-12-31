@@ -1,0 +1,43 @@
+/* As setas são em px na largura: com letra ampliada, o nome do mês precisa do espaço. */
+.mes {
+  display: flex;
+  align-items: center;
+}
+
+.seta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  min-height: var(--toque);
+  padding: 0;
+  border: 0.125rem solid var(--cor-folha);
+  border-radius: var(--raio-botao);
+  background: var(--cor-fundo);
+  color: var(--cor-folha);
+  cursor: pointer;
+}
+
+.seta:active,
+.seta[aria-disabled='true'] {
+  background: var(--cor-campo-fixo);
+}
+
+.seta[aria-disabled='true'] {
+  border-color: var(--cor-campo-fixo);
+  color: var(--cor-borda);
+  cursor: default;
+}
+
+.nome {
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  font-weight: var(--peso-forte);
+  text-align: center;
+}
+
+.dias {
+  font-weight: var(--peso-forte);
+}

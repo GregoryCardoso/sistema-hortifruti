@@ -161,7 +161,7 @@ test('vazia, muitos produtos com nomes longos, a 200%, com teclado, e sem intern
   const { page, context } = await doAdmin(browser);
   await page.goto(servidor.url + SOMA[1]);
   await estaNaTela(page, 'admin', SOMA);
-  await expect(principal(page)).toHaveText(`${EXPLICA}A chegar é a soma de todas as encomendas, de qualquer data.Data da entregaMostrando todas as datas.Nenhum item para somar.`);
+  await expect(principal(page)).toHaveText(`Ver estoque${EXPLICA}A chegar é a soma de todas as encomendas, de qualquer data.Data da entregaMostrando todas as datas.Nenhum item para somar.`);
   await foto(page, 's2-vazia');
 
   await pedir(context, caio, 1, { itens: [await caixas(99999), await quilos(99999.999)], itensDigitados: [...Array(18)].map((_, i) => escrito(`${i} ${LONGO}${LONGO}`.slice(0, 80), 99999)) });

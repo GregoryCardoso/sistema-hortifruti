@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { data, dataEHora, diaDaSemana, diaDaSemanaEHora, diaEHora, diaMesEAno, mesPorExtenso } from './datas';
+import { data, dataEHora, diaDaSemana, diaDaSemanaEHora, diaEHora, diaMesEAno, mesPorExtenso, somarMeses } from './datas';
 
 test('no horário de São Paulo, com dois dígitos, também na virada do dia e do ano', () => {
   expect([diaEHora('2027-01-02T18:00:00.000Z'), data('2027-01-02T18:00:00.000Z'), dataEHora('2027-01-02T18:00:00.000Z')]).toEqual([
@@ -17,4 +17,5 @@ test('dia da semana, sem "-feira", do dia da entrega e do instante em São Paulo
 test('dia com ano e mês por extenso', () => {
   expect(diaMesEAno('2026-12-28')).toBe('28/12/2026');
   expect(['2026-12', '2027-01', '2025-03'].map(mesPorExtenso)).toEqual(['Dezembro de 2026', 'Janeiro de 2027', 'Março de 2025']);
+  expect([somarMeses('2026-12', 1), somarMeses('2026-01', -1), somarMeses('2026-06', -1)]).toEqual(['2027-01', '2025-12', '2026-05']);
 });

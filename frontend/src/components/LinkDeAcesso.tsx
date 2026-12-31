@@ -37,7 +37,7 @@ export default function LinkDeAcesso({ link: { nome, telefone, expiraEm, caminho
     limpar();
     try {
       await navigator.share({
-        text: `Olá, ${nome}! Este é o seu link para entrar no sistema de pedidos: ${endereco} Vale até ${data(expiraEm)} e só funciona uma vez.`,
+        text: `Olá, ${nome}! Este é o seu link para entrar no sistema: ${endereco} Vale até ${data(expiraEm)} e só funciona uma vez.`,
       });
     } catch (err) {
       // Desistir não é erro.

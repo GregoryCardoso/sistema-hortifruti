@@ -12,7 +12,7 @@ export default function EditarPessoa() {
     <AbrirCliente>
       {(cliente) => (
         <AbrirPessoa id={id} clienteId={cliente.id} lista={{ caminho: verCliente(cliente.id), acao: 'Ver cliente' }}>
-          {(pessoa, verComoFicou) => <FormularioDaPessoa cliente={cliente} pessoa={pessoa} verComoFicou={verComoFicou} />}
+          {(pessoa, verComoFicou) => <FormularioDaPessoa dono={{ papel: 'cliente', id: cliente.id, nome: cliente.nome, ativo: cliente.ativo }} pessoa={pessoa} verComoFicou={verComoFicou} />}
         </AbrirPessoa>
       )}
     </AbrirCliente>

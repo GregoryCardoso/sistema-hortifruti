@@ -7,7 +7,7 @@ import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
 import Selecao from '@/components/ui/Selecao';
-import { diaEMes, mesPorExtenso } from '@/lib/datas';
+import { diaEMes, diaMesEAno, mesPorExtenso } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { useLancamentos, useMesDosLancamentos } from '@/lib/lancamentos';
 import { guardarLugarNoFim } from '@/lib/margemDoFoco';
@@ -20,6 +20,9 @@ function etiquetaDe({ tipo, pagoEm, anulacao }: Lancamento): string[] {
   if (anulacao) return ['Anulado'];
   return tipo === 'despesa' && !pagoEm ? ['A pagar'] : [];
 }
+
+// Paga em outro ano, o ano vai escrito: sem ele, a despesa de dezembro pareceria paga onze meses antes.
+const pagaEm = (data: string, pagoEm: string) => `Pago em ${data.slice(0, 4) === pagoEm.slice(0, 4) ? diaEMes(pagoEm) : diaMesEAno(pagoEm)}`;
 
 // O lançamento que chega entra no meio: o toque vale para a linha certa, ou para nada.
 function DoMes({ lancamentos }: { lancamentos: Lancamento[] }) {
@@ -36,7 +39,7 @@ function DoMes({ lancamentos }: { lancamentos: Lancamento[] }) {
               titulo={socio ? `${categoria}: ${socio}` : categoria}
               destaque={reais(valorCentavos)}
               riscado={anulacao !== null}
-              detalhes={[diaEMes(data), descricao, tipo === 'despesa' && pagoEm && !anulacao ? `Pago em ${diaEMes(pagoEm)}` : null]}
+              detalhes={[diaEMes(data), descricao, tipo === 'despesa' && pagoEm && !anulacao ? pagaEm(data, pagoEm) : null]}
               etiquetas={etiquetaDe(lancamento)}
               desativado={anulacao !== null}
             />

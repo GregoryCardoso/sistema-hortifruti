@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { LISTA, SO_AO_ABRIR } from '@/lib/catalogo';
+import { FINANCEIRO, LISTA, SO_AO_ABRIR } from '@/lib/catalogo';
 import { diaMesEAno } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { useMemoria } from '@/lib/memoria';
@@ -7,7 +7,6 @@ import { METODOS } from '@/lib/recebimentos';
 import { ApiRequestError, buscarLancamento, listarLancamentos, verOpcoesDoFinanceiro } from '@/services/api';
 import type { Lancamento, Metodo, TipoDeLancamento } from '@/types/api';
 
-const FINANCEIRO = ['financeiro'];
 // Toda consulta do financeiro começa por esta chave.
 export const MUDA_COM_LANCAMENTO = [FINANCEIRO];
 

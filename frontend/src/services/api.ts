@@ -1,14 +1,18 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
   AReceber, FiltrosDasNotas, Fornecedor, Inicio, NotaPaga, NovoPagamento, PagamentoAberto, PagamentoFeito, Recebidos, UsoDoCredito, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, MinhaNotaAberta, MinhasNotas, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, Resolucao, Sessao, SituacaoDaMinhaNota, SituacaoDasEncomendas, Unidade,
-  Lancamento, LancamentoAberto, LancamentoParaGravar, LancamentosDoMes, Metodo, OpcoesDoFinanceiro,
+  Lancamento, LancamentoAberto, LancamentoParaGravar, Exportacao, LancamentosDoMes, Metodo, OpcoesDoFinanceiro,
   Contagem, Estoque, FaltaNaNota, NovaContagem, NovaVendaNaPedra, UnidadeParaPedir, Usuario, VendaNaPedra, VendasDoDia,
+  FinanceiroAPagar, FinanceiroAReceber, ResumoFinanceiro,
+  MaisVendidos, MinhasEntregas, OrigemDaVenda, RecebidoPorPessoa,
 } from '@/types/api';
 
 const BASE = '/api';
 const TIMEOUT_MS = 15_000;
 // A foto pode subir devagar com sinal fraco.
 const PRAZO_DA_FOTO_MS = 60_000;
+// Um mês cheio são quatro arquivos grandes.
+const PRAZO_DA_EXPORTACAO_MS = 60_000;
 
 type ErrorInfo = { code: string; message: string; status?: number; field?: string };
 
@@ -505,6 +509,11 @@ export function verContaDoFornecedor(id: string, mes: string, signal?: AbortSign
   return request<ContaDoFornecedor>(`${doFornecedor(id)}/conta${mes ? `?${new URLSearchParams({ mes })}` : ''}`, { signal });
 }
 
+// Do próprio fornecedor: quem ele é vem da sessão. `mes` vazio é o de hoje.
+export function verMinhasEntregas(mes: string, signal?: AbortSignal): Promise<MinhasEntregas> {
+  return request<MinhasEntregas>(`/minhas-entregas${mes ? `?${new URLSearchParams({ mes })}` : ''}`, { signal });
+}
+
 export function pagarFornecedor(id: string, pagamento: NovoPagamentoAoFornecedor): Promise<{ pagamento: PagamentoAoFornecedor; repetido: boolean }> {
   return request<{ pagamento: PagamentoAoFornecedor; repetido: boolean }>(`${doFornecedor(id)}/pagamentos`, { method: 'POST', body: pagamento });
 }
@@ -512,6 +521,28 @@ export function pagarFornecedor(id: string, pagamento: NovoPagamentoAoFornecedor
 export async function estornarPagamentoAoFornecedor(id: string, pagamentoId: string, motivo: string): Promise<PagamentoAoFornecedor> {
   const { pagamento } = await request<{ pagamento: PagamentoAoFornecedor }>(`${doFornecedor(id)}/pagamentos/${encodeURIComponent(pagamentoId)}/estornar`, { method: 'POST', body: { motivo } });
   return pagamento;
+}
+
+// `busca` é o período, como `mes=2026-11`. Vazia é o mês de hoje.
+export function verResumoFinanceiro(busca: string, signal?: AbortSignal): Promise<ResumoFinanceiro> {
+  return request<ResumoFinanceiro>(`/financeiro/resumo${busca && `?${busca}`}`, { signal });
+}
+
+export function verFinanceiroAReceber(signal?: AbortSignal): Promise<FinanceiroAReceber> {
+  return request<FinanceiroAReceber>('/financeiro/a-receber', { signal });
+}
+
+export function verFinanceiroAPagar(signal?: AbortSignal): Promise<FinanceiroAPagar> {
+  return request<FinanceiroAPagar>('/financeiro/a-pagar', { signal });
+}
+
+// `busca` como em `verResumoFinanceiro`.
+export function verRecebidoPorPessoa(busca: string, signal?: AbortSignal): Promise<RecebidoPorPessoa> {
+  return request<RecebidoPorPessoa>(`/financeiro/recebido${busca && `?${busca}`}`, { signal });
+}
+
+export function verMaisVendidos(busca: string, origem: OrigemDaVenda, signal?: AbortSignal): Promise<MaisVendidos> {
+  return request<MaisVendidos>(`/financeiro/mais-vendidos?${busca && `${busca}&`}origem=${origem}`, { signal });
 }
 
 export function verOpcoesDoFinanceiro(signal?: AbortSignal): Promise<OpcoesDoFinanceiro> {
@@ -551,6 +582,11 @@ export function guardarComprovante(id: string, foto: Blob): Promise<LancamentoFe
 // Só abre com a sessão de um admin.
 export const enderecoDoComprovante = (id: string): string => `${BASE}/fotos/comprovantes/${encodeURIComponent(id)}`;
 
+// Os quatro arquivos do mês saem do mesmo instante, em uma resposta só.
+export function exportarMes(mes: string, signal?: AbortSignal): Promise<Exportacao> {
+  return request<Exportacao>(`/financeiro/exportar?${new URLSearchParams({ mes })}`, { signal, prazoMs: PRAZO_DA_EXPORTACAO_MS });
+}
+
 export function listarPerdas(signal?: AbortSignal): Promise<Perdas> {
   return request<Perdas>('/perdas', { signal });
 }
@@ -585,14 +621,18 @@ export async function listarPessoasDoCliente(clienteId: string, signal?: AbortSi
   return (await request<{ pessoas: Pessoa[] }>(`${doCliente(clienteId)}/pessoas`, { signal })).pessoas;
 }
 
+export async function listarPessoasDoFornecedor(id: string, signal?: AbortSignal): Promise<Pessoa[]> {
+  return (await request<{ pessoas: Pessoa[] }>(`${doFornecedor(id)}/pessoas`, { signal })).pessoas;
+}
+
 const daPessoa = (id: string) => `/perfis/${encodeURIComponent(id)}`;
 
 export async function buscarPessoa(id: string, signal?: AbortSignal): Promise<Pessoa> {
   return (await request<{ pessoa: Pessoa }>(daPessoa(id), { signal })).pessoa;
 }
 
-// Cadastra a pessoa e já devolve o link dela. Sem `clienteId`, é da equipe.
-export function convidarPessoa(dados: DadosDaPessoa & { clienteId?: string }): Promise<LinkGerado> {
+// Cadastra a pessoa e já devolve o link dela. Sem `clienteId` nem `fornecedorId`, é da equipe.
+export function convidarPessoa(dados: DadosDaPessoa & { clienteId?: string; fornecedorId?: string }): Promise<LinkGerado> {
   return request<LinkGerado>('/convites', { method: 'POST', body: dados });
 }
 

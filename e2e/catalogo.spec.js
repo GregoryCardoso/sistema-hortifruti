@@ -429,6 +429,8 @@ test('4: "Sair" apaga o catálogo, com e sem internet; quando a sessão acaba so
   await expect(alerta(page)).toHaveText(/^Não foi possível atualizar\. Este catálogo é de /);
   await expect(cartao(page, nome)).toContainText('R$ 71,17');
 
+  // Antes disso, as telas ainda não estão todas no aparelho.
+  await esperarApp(page);
   await context.setOffline(true);
   await abrirConta(page, pessoas.bento);
   await botaoSair(page).tap();
@@ -518,9 +520,7 @@ test('3: cliente desativado com o catálogo aberto: ao tentar atualizar, sai do 
   await abrir(page, context, dora);
   await expect(cartao(page, nome)).toBeVisible();
   await contas.ligarCliente(dora, false);
-  await item(page, 'Notas').tap();
-  await estaNaTela(page, 'cliente', ['Notas', '/cliente/notas/']);
-  await item(page, 'Catálogo').tap();
+  await voltarParaFrente(page);
   await estaFora(page);
   await expect(cartao(page, nome)).toHaveCount(0);
 });

@@ -1,0 +1,52 @@
+/* A folga é de dentro: sem aviso, não sobra vão. */
+.avisos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  padding-bottom: var(--espaco-5);
+}
+
+.avisos > p {
+  padding: var(--espaco-3);
+  border-left: 0.375rem solid var(--cor-caixa);
+  background: var(--cor-campo-fixo);
+  font-weight: var(--peso-forte);
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-3);
+  min-height: var(--toque-principal);
+  padding: var(--espaco-2) var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+  color: var(--cor-texto);
+  font-weight: var(--peso-forte);
+  text-decoration: none;
+}
+
+.link:active {
+  background: var(--cor-campo-fixo);
+}
+
+/* Com letra ampliada, o valor passa para baixo do nome. */
+.link > span {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--espaco-3);
+  min-width: 0;
+}
+
+.link svg {
+  flex: none;
+  color: var(--cor-folha);
+}

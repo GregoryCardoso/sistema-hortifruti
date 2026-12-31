@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { buscarAgora } from '@/lib/buscarAgora';
-import { ESTOQUE, LISTA } from '@/lib/catalogo';
+import { ESTOQUE, FINANCEIRO, LISTA } from '@/lib/catalogo';
 import { lerPreco, reais } from '@/lib/dinheiro';
 import { useFila, type Envio, type TipoDeEnvio } from '@/lib/fila';
 import { useMemoria } from '@/lib/memoria';
@@ -12,7 +12,7 @@ import { ApiRequestError, venderNaPedra, verVendasDaPedra } from '@/services/api
 import type { CorpoDaVenda, Metodo, VendaNaPedra, VendasDoDia } from '@/types/api';
 
 const PEDRA = ['pedra'];
-export const MUDA_COM_VENDA = [PEDRA, ESTOQUE];
+export const MUDA_COM_VENDA = [PEDRA, ESTOQUE, FINANCEIRO];
 // `data` vazia é hoje.
 const consultaDasVendas = (data: string) => queryOptions({ queryKey: [...PEDRA, data], queryFn: ({ signal }) => verVendasDaPedra(data, signal), ...LISTA });
 export const useVendasDoDia = (data: string) => useQuery({ ...consultaDasVendas(data), placeholderData: keepPreviousData });
@@ -128,6 +128,8 @@ export const envioDaPedra: TipoDeEnvio = {
   // Também com a tela fechada. As de outros dias só são buscadas se estiverem à vista.
   async depois(client) {
     void client.invalidateQueries({ queryKey: ESTOQUE });
+    client.removeQueries({ queryKey: FINANCEIRO, type: 'inactive' });
+    void client.invalidateQueries({ queryKey: FINANCEIRO });
     await buscarAgora(client, PEDRA, consultaDasVendas(''));
   },
 };

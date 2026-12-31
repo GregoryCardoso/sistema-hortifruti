@@ -297,4 +297,37 @@ test('admin: Lançamentos, Lançar, Lançamento e Anular, do financeiro', async 
   await page.goto(`${DELE}/anular/?lancamento=${id}`);
   await expect(page.getByRole('radio').first()).toBeVisible();
   await conferirFoco(page, 'Anular lançamento financeiro', 1);
+  await page.goto(`${DELE}/recebido/?periodo=semana`);
+  await page.getByLabel('Período').selectOption('datas');
+  await expect(page.getByRole('button', { name: 'Ver', exact: true })).toBeVisible();
+  await conferirFoco(page, 'Recebido por pessoa', 4);
+  await page.goto(`${DELE}/mais-vendidos/`);
+  await expect(page.getByRole('radio', { name: 'Pedra' })).toBeVisible();
+  await conferirFoco(page, 'Mais vendidos', 4);
+  await page.goto(`${DELE}/exportar/`);
+  await expect(page.getByRole('button', { name: 'Baixar Lançamentos' })).toBeVisible();
+  await conferirFoco(page, 'Exportar mês', 6);
+});
+
+test('admin: Financeiro, A receber e A pagar', async ({ browser }) => {
+  await sql(
+    `insert into lancamentos (id, tipo, categoria_id, valor, data, criado_por)
+     select gen_random_uuid(), 'despesa', c.id, 10 * g, (now() at time zone 'America/Sao_Paulo')::date, p.id
+     from generate_series(1, 8) g, perfis p, categorias_financeiras c where p.telefone = $1 and c.nome = 'Combustível'`,
+    [contas.admin.telefone]
+  );
+  const { page } = await celular(browser, contas.admin);
+  const DELE = `${servidor.url}/equipe/mais/financeiro`;
+  await page.goto(`${DELE}/`);
+  await expect(page.getByRole('heading', { name: 'Resultado' })).toBeVisible();
+  await page.getByLabel('Período').selectOption('datas');
+  await expect(page.getByRole('button', { name: 'Ver', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resultado' })).toBeVisible();
+  await conferirFoco(page, 'Financeiro', 8);
+  await page.goto(`${DELE}/a-receber/`);
+  await expect(principal(page)).toContainText('Total a receber');
+  await conferirFoco(page, 'A receber', 0);
+  await page.goto(`${DELE}/a-pagar/`);
+  await expect(page.getByRole('link', { name: /^Marcar como paga/ }).first()).toBeVisible();
+  await conferirFoco(page, 'A pagar', 8);
 });

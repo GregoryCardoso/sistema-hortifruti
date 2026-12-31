@@ -37,6 +37,13 @@ export function mesPorExtenso(mes: string): string {
   return `${nome[0].toUpperCase()}${nome.slice(1)} de ${mes.slice(0, 4)}`;
 }
 
+// O mês antes ou depois, como AAAA-MM.
+export function somarMeses(mes: string, meses: number): string {
+  const dia = new Date(`${mes}-01T00:00:00Z`);
+  dia.setUTCMonth(dia.getUTCMonth() + meses);
+  return dia.toISOString().slice(0, 7);
+}
+
 // "2026-12-28" vira "segunda, 28/12".
 export const diaDaSemana = (dia: string): string => `${semFeira(DO_DIA.format(new Date(`${dia}T00:00:00Z`)))}, ${diaEMes(dia)}`;
 

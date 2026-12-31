@@ -134,7 +134,7 @@ test('desativar pergunta antes; reativar, não', async () => {
   abrir('fornecedores/editar/?fornecedor=f1', <EditarFornecedor />);
   fireEvent.click(await screen.findByRole('button', { name: 'Desativar fornecedor' }));
   const pergunta = screen.getByRole('dialog', { name: 'Desativar Seu João?' });
-  expect(pergunta).toHaveAccessibleDescription('Ele sai das opções para novos lançamentos. O que já foi lançado continua. Você pode reativar quando quiser.');
+  expect(pergunta).toHaveAccessibleDescription('Ele sai das opções para novos lançamentos, e as pessoas dele deixam de entrar agora. O que já foi lançado e o que falta pagar continuam. Você pode reativar quando quiser.');
   api['PATCH /fornecedores/f1'] = () => ok({ fornecedor: { ...joao, ativo: false } });
   fireEvent.click(within(pergunta).getByRole('button', { name: 'Desativar' }));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`${BASE}ver/?id=f1`));

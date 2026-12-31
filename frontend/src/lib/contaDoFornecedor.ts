@@ -1,3 +1,5 @@
+import type { UseQueryResult } from '@tanstack/react-query';
+import { useState } from 'react';
 import { reais } from '@/lib/dinheiro';
 import { recusou } from '@/lib/fila';
 import { useMemoria } from '@/lib/memoria';
@@ -26,6 +28,13 @@ export const textoSemPreco = (n: number): string => `${n} ${n === 1 ? 'lançamen
 export const fornecedorSumiu = (erro: Error | null) => erro instanceof ApiRequestError && erro.code === 'FORNECEDOR_NAO_ENCONTRADO';
 // Sem resposta, página de Wi-Fi no lugar dela ou defeito do servidor: pode ter gravado. Só a recusa da API diz que não.
 export const podeTerGravado = (err: unknown): err is ApiRequestError => err instanceof ApiRequestError && !recusou(err) && !sessaoPerdida(err);
+
+// A resposta mais nova, de qualquer mês: os totais ficam parados enquanto outro mês não chega e nunca voltam aos de uma mais antiga.
+export function useMaisNova<T>({ data, dataUpdatedAt }: Pick<UseQueryResult<T>, 'data' | 'dataUpdatedAt'>): T | undefined {
+  const [vista, setVista] = useState<{ data: T; em: number } | null>(null);
+  if (data !== undefined && (!vista || dataUpdatedAt > vista.em)) setVista({ data, em: dataUpdatedAt });
+  return vista?.data;
+}
 
 // O mês aberto na conta de um fornecedor. Continua ao ir pagar ou estornar e voltar. Vazio é o de hoje.
 const NENHUM = { fornecedor: '', mes: '' };

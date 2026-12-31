@@ -2,7 +2,7 @@ import { hashKey, queryOptions, useQuery, type Query, type UseQueryResult } from
 import { useMemo, useState } from 'react';
 import { ler, salvar } from '@/lib/aparelho';
 import { buscarAgora } from '@/lib/buscarAgora';
-import { ESTOQUE, LISTA, NOTAS, SO_AO_ABRIR } from '@/lib/catalogo';
+import { ESTOQUE, FINANCEIRO, LISTA, NOTAS, SO_AO_ABRIR } from '@/lib/catalogo';
 import { diaDaSemana, hojeEmSaoPaulo, somarDias } from '@/lib/datas';
 import { useFila, type Envio, type TipoDeEnvio } from '@/lib/fila';
 import { lerGuardado } from '@/lib/quemEntrou';
@@ -85,7 +85,7 @@ export function useEntrega(usuarioId: string, id: string) {
   return { ...vista, falha, semRede, refetch, temCopia: copia !== null, deAgora: consulta.isFetchedAfterMount && !consulta.isFetching && !falha };
 }
 
-export const MUDA_COM_ENTREGA = [NOTAS, ESTOQUE];
+export const MUDA_COM_ENTREGA = [NOTAS, ESTOQUE, FINANCEIRO];
 
 // A entrega na fila do aparelho.
 export const TIPO_ENTREGA = 'entrega';

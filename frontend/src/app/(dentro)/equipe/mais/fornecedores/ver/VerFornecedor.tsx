@@ -2,18 +2,18 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
 import Consulta from '@/components/Consulta';
+import MesDaConta from '@/components/MesDaConta';
 import botao from '@/components/ui/Button.module.css';
-import Selecao from '@/components/ui/Selecao';
 import { useContaDoFornecedor } from '@/lib/cadastros';
-import { fornecedorSumiu, situacaoDaConta, textoSemPreco, useMesDaConta } from '@/lib/contaDoFornecedor';
-import { diaEHora, mesPorExtenso } from '@/lib/datas';
+import { fornecedorSumiu, situacaoDaConta, textoSemPreco, useMaisNova, useMesDaConta } from '@/lib/contaDoFornecedor';
+import { diaEHora } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { guardarLugarNoFim } from '@/lib/margemDoFoco';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { PRECOS_DA_COMPRA, telaDeEditarFornecedor, telaDeEstornar, telaDePagar } from '@/lib/telas';
+import { PRECOS_DA_COMPRA, telaDeEditarFornecedor, telaDeEstornar, telaDePagar, telaDoAcesso } from '@/lib/telas';
 import { formatarTelefone } from '@/lib/telefone';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import type { ContaDoFornecedor, LancamentoDaConta, PagamentoAoFornecedor } from '@/types/api';
@@ -63,6 +63,9 @@ function Totais({ conta }: { conta: ContaDoFornecedor }) {
         )}
         <Link href={telaDeEditarFornecedor(id)} prefetch={false} className={SECUNDARIA}>
           Editar dados
+        </Link>
+        <Link href={telaDoAcesso(id)} prefetch={false} className={SECUNDARIA}>
+          Acesso ao sistema
         </Link>
       </div>
     </>
@@ -145,23 +148,13 @@ function DoMes({ conta: { fornecedor, mes, pagamentos, lancamentos } }: { conta:
 type PropsDaConta = { conta: ContaDoFornecedor; mes: string; mudarMes: (mes: string) => void; doMes: ReturnType<typeof useContaDoFornecedor> };
 
 function Conta({ conta, mes, mudarMes, doMes }: PropsDaConta) {
-  const { hoje, meses, fornecedor } = conta;
   // Os totais e os meses podem mudar de tamanho com uma resposta nova, e o que vem abaixo desceria debaixo do dedo.
   const toque = useToqueNaLinhaCerta();
-  const mesDeHoje = hoje.slice(0, 7);
-  const aberto = mes || (doMes.data?.mes ?? mesDeHoje);
-  const opcoes = meses.includes(aberto) ? meses : [...meses, aberto].sort().reverse();
   return (
     <>
       <div {...toque} className={styles.tela}>
         <Totais conta={conta} />
-        <Selecao rotulo="Mês" name="mes" value={aberto} onChange={(event) => mudarMes(event.target.value === mesDeHoje ? '' : event.target.value)}>
-          {opcoes.map((um) => (
-            <option key={um} value={um}>
-              {mesPorExtenso(um)}
-            </option>
-          ))}
-        </Selecao>
+        <MesDaConta hoje={conta.hoje} meses={conta.meses} aberto={mes || doMes.data?.mes} mudar={mudarMes} />
         {/* Um mês menor, ou ainda carregando, não encurta a página rolada: o campo do mês sairia do lugar. */}
         <div ref={guardarLugarNoFim}>
           <div>
@@ -172,7 +165,7 @@ function Conta({ conta, mes, mudarMes, doMes }: PropsDaConta) {
         </div>
       </div>
       <AcaoDaTela>
-        <Link href={telaDePagar(fornecedor.id)} prefetch={false} className={`${botao.button} ${botao.principal}`}>
+        <Link href={telaDePagar(conta.fornecedor.id)} prefetch={false} className={`${botao.button} ${botao.principal}`}>
           Lançar pagamento
         </Link>
       </AcaoDaTela>
@@ -183,15 +176,13 @@ function Conta({ conta, mes, mudarMes, doMes }: PropsDaConta) {
 function Aberto({ id }: { id: string }) {
   const [mes, mudarMes] = useMesDaConta(id);
   const consulta = useContaDoFornecedor(id, mes);
-  // Os totais são os da resposta mais nova, de qualquer mês: ficam parados enquanto outro mês não chega e nunca voltam aos de uma mais antiga.
-  const [vista, setVista] = useState<{ conta: ContaDoFornecedor; em: number } | null>(null);
-  const { data, error, refetch, dataUpdatedAt } = consulta;
-  if (data && (!vista || dataUpdatedAt > vista.em)) setVista({ conta: data, em: dataUpdatedAt });
+  const { data, error, refetch } = consulta;
+  const vista = useMaisNova(consulta);
   if (fornecedorSumiu(error)) return <FornecedorNaoEncontrado />;
   // Sem nada do mês pedido, quem avisa é o lugar das listas. Com algo antigo, o aviso vale para a tela toda.
   const erroDaTela = vista && !data ? null : error;
   return (
-    <Consulta consulta={{ data: vista?.conta, error: erroDaTela, refetch }} textoAntiga="Não foi possível atualizar.">
+    <Consulta consulta={{ data: vista, error: erroDaTela, refetch }} textoAntiga="Não foi possível atualizar.">
       {(conta) => <Conta {...{ conta, mes, mudarMes }} doMes={consulta} />}
     </Consulta>
   );

@@ -261,7 +261,7 @@ test('25: compartilhar manda só o texto; desistir não é erro; outra falha man
   await expect(link(page, 'Abrir conversa no WhatsApp')).toHaveCount(0);
   await botao(page, 'Compartilhar').tap();
   await expect.poll(() => page.evaluate(() => window.enviados)).toEqual([
-    { text: `Olá, ${pessoa.nome}! Este é o seu link para entrar no sistema de pedidos: ${endereco} Vale até ${data} e só funciona uma vez.` },
+    { text: `Olá, ${pessoa.nome}! Este é o seu link para entrar no sistema: ${endereco} Vale até ${data} e só funciona uma vez.` },
   ]);
   await page.waitForTimeout(150);
   await expect(alerta(page)).toHaveCount(0);
@@ -758,7 +758,7 @@ test('novo link com confirmação: tira do aparelho, a etiqueta muda, o link ant
     // Com o cliente desativado não se gera link.
     await api('PATCH', `/clientes/${loja.id}`, { ativo: false });
     await page.goto(servidor.url + urlDe.editarDoCliente(loja, lia));
-    await expect(principal(page)).toContainText('Reative para gerar um link.');
+    await expect(principal(page)).toContainText('O cliente está desativado. Reative o cadastro dele para gerar um link.');
     await expect(botao(page, 'Gerar novo link')).toHaveCount(0);
   } finally {
     await celular.close();

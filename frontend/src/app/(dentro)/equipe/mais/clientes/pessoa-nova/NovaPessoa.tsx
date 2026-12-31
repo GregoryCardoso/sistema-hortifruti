@@ -17,7 +17,7 @@ function ComTelefone({ cliente }: { cliente: Cliente }) {
   });
   return (
     <Consulta consulta={consulta} avisarAntiga={false}>
-      {(pessoas) => <FormularioDaPessoa cliente={cliente} telefoneInicial={pessoas.length === 0 ? cliente.telefone : ''} />}
+      {(pessoas) => <FormularioDaPessoa dono={{ papel: 'cliente', id: cliente.id, nome: cliente.nome, ativo: cliente.ativo }} telefoneInicial={pessoas.length === 0 ? cliente.telefone : ''} />}
     </Consulta>
   );
 }

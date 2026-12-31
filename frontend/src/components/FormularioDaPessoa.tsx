@@ -9,11 +9,11 @@ import Campo from '@/components/ui/Campo';
 import Formulario from '@/components/ui/Formulario';
 import Selecao from '@/components/ui/Selecao';
 import VerComoFicou from '@/components/VerComoFicou';
-import { MUDA_COM_CLIENTE, MUDA_COM_EQUIPE } from '@/lib/cadastros';
+import { MUDA_COM_CLIENTE, MUDA_COM_EQUIPE, MUDA_COM_FORNECEDOR } from '@/lib/cadastros';
 import { useEnvio, useGravacao } from '@/lib/envio';
 import { NOME_DO_PAPEL } from '@/lib/papeis';
 import { reverSessao, useQuemEntrou } from '@/lib/sessao';
-import { PESSOAS_DA_EQUIPE, verCliente } from '@/lib/telas';
+import { PESSOAS_DA_EQUIPE, telaDoAcesso, verCliente } from '@/lib/telas';
 import { formatarTelefone } from '@/lib/telefone';
 import { alterarPessoa, convidarPessoa, gerarNovoLink, ligarPessoa, semResposta } from '@/services/api';
 import type { LinkGerado, Papel, Pessoa } from '@/types/api';
@@ -22,8 +22,8 @@ import styles from './FormularioDaPessoa.module.css';
 const CAMPOS = ['nome', 'telefone', 'papel'];
 
 type Props = {
-  // Sem `cliente`, a pessoa é da equipe.
-  cliente?: { id: string; nome: string; ativo: boolean };
+  // O cadastro da pessoa. Sem ele, ela é da equipe, e só então se escolhe o papel.
+  dono?: { papel: 'cliente' | 'fornecedor'; id: string; nome: string; ativo: boolean };
   // Sem `pessoa`, cadastra uma nova e mostra o link dela.
   pessoa?: Pessoa;
   telefoneInicial?: string;
@@ -38,13 +38,20 @@ function dicaDoTelefone(pessoa: Pessoa | undefined, propria: boolean) {
     : 'Se mudar o telefone, o link enviado deixa de valer.';
 }
 
-// Termina na tela do cliente ou na lista da equipe. O link gerado ocupa o lugar do formulário e só existe no estado daqui.
-export default function FormularioDaPessoa({ cliente, pessoa, telefoneInicial = '', verComoFicou }: Props) {
+type Dono = NonNullable<Props['dono']>;
+const DO_DONO = {
+  cliente: { tela: verCliente, muda: MUDA_COM_CLIENTE, vinculo: (id: string) => ({ clienteId: id }) },
+  fornecedor: { tela: telaDoAcesso, muda: MUDA_COM_FORNECEDOR, vinculo: (id: string) => ({ fornecedorId: id }) },
+};
+const vinculoDe = ({ papel, id }: Dono) => ({ papel, ...DO_DONO[papel].vinculo(id) });
+
+// Termina na tela do cliente, no acesso do fornecedor ou na lista da equipe. O link gerado ocupa o lugar do formulário e só existe no estado daqui.
+export default function FormularioDaPessoa({ dono, pessoa, telefoneInicial = '', verComoFicou }: Props) {
   const client = useQueryClient();
   const { usuario } = useQuemEntrou();
   const propria = pessoa !== undefined && pessoa.id === usuario?.id;
-  const destino = cliente ? verCliente(cliente.id) : PESSOAS_DA_EQUIPE;
-  const gravacao = { lista: destino, muda: cliente ? MUDA_COM_CLIENTE : MUDA_COM_EQUIPE };
+  const destino = dono ? DO_DONO[dono.papel].tela(dono.id) : PESSOAS_DA_EQUIPE;
+  const gravacao = { lista: destino, muda: dono ? DO_DONO[dono.papel].muda : MUDA_COM_EQUIPE };
   const salvar = useGravacao(gravacao);
   const novoLink = useGravacao(gravacao);
   const ligar = useGravacao(gravacao);
@@ -67,14 +74,14 @@ export default function FormularioDaPessoa({ cliente, pessoa, telefoneInicial = 
 
   if (link) return <LinkDeAcesso link={link} destino={destino} />;
 
-  const escolhePapel = !cliente && !propria;
+  const escolhePapel = !dono && !propria;
 
   function aoEnviar() {
     recarga.limparErro();
     const sujeito = `A pessoa ${nome.trim()}`.trim();
     if (!pessoa) {
       void salvar.gravar({
-        acao: () => convidarPessoa({ nome, telefone, ...(cliente ? { papel: 'cliente', clienteId: cliente.id } : { papel }) }),
+        acao: () => convidarPessoa({ nome, telefone, ...(dono ? vinculoDe(dono) : { papel }) }),
         sujeito,
         feito: 'cadastrada',
         mostrar: setLink,
@@ -94,10 +101,10 @@ export default function FormularioDaPessoa({ cliente, pessoa, telefoneInicial = 
     });
   }
 
-  const aoGerarLink = ({ id, nome: dono }: Pessoa) =>
+  const aoGerarLink = ({ id, nome: dela }: Pessoa) =>
     novoLink.gravar({
       acao: () => gerarNovoLink(id),
-      sujeito: `O link de ${dono}`,
+      sujeito: `O link de ${dela}`,
       feito: 'gerado',
       mostrar: setLink,
       perdido: (gerado) => `O link de ${gerado.nome} foi gerado, mas não apareceu porque você saiu da tela. Gere outro.`,
@@ -119,7 +126,7 @@ export default function FormularioDaPessoa({ cliente, pessoa, telefoneInicial = 
         travado={novoLink.enviando || ligar.enviando}
         onEnviar={aoEnviar}
       >
-        {cliente && <p className={styles.dono}>{`Pessoa de ${cliente.nome}`}</p>}
+        {dono && <p className={styles.dono}>{`Pessoa de ${dono.nome}`}</p>}
         <Campo
           ref={campoNome}
           rotulo="Nome"
@@ -163,7 +170,7 @@ export default function FormularioDaPessoa({ cliente, pessoa, telefoneInicial = 
       {pessoa && !propria && (
         <>
           <div className={styles.link} inert={ocupado || ligar.enviando}>
-            {pessoa.ativo && (cliente?.ativo ?? true) ? (
+            {pessoa.ativo && (dono?.ativo ?? true) ? (
               <Confirmacao
                 gatilho="Gerar novo link"
                 pergunta={`Gerar novo link para ${pessoa.nome}?`}
@@ -179,7 +186,7 @@ export default function FormularioDaPessoa({ cliente, pessoa, telefoneInicial = 
                 onConfirmar={() => aoGerarLink(pessoa)}
               />
             ) : (
-              <p>Reative para gerar um link.</p>
+              <p>{dono && !dono.ativo ? `O ${dono.papel} está desativado. Reative o cadastro dele para gerar um link.` : 'Reative para gerar um link.'}</p>
             )}
           </div>
           <LigarDesligar

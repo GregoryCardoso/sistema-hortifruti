@@ -68,7 +68,7 @@ test('/entrar: campos vazios, telefone sem DDD e senha errada, sem perder o que 
   await expect(telefoneDigitado(page)).toHaveAttribute('type', 'tel');
   await expect(telefoneDigitado(page)).toHaveAttribute('autocomplete', 'username');
   await expect(campoSenha(page)).toHaveAttribute('autocomplete', 'current-password');
-  await expect(page.getByText('Esqueceu a senha? Peça um novo link para quem cuida dos seus pedidos.')).toBeVisible();
+  await expect(page.getByText('Esqueceu a senha? Peça um novo link para quem deu o seu acesso.')).toBeVisible();
 
   await botaoEntrar(page).tap();
   await expect(page.getByText('Preencha este campo.')).toHaveCount(2);

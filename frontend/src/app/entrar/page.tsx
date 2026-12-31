@@ -59,7 +59,7 @@ export default function PaginaEntrar() {
       botao="Entrar"
       enviando={enviando}
       onEnviar={aoEnviar}
-      rodape={<p>Esqueceu a senha? Peça um novo link para quem cuida dos seus pedidos.</p>}
+      rodape={<p>Esqueceu a senha? Peça um novo link para quem deu o seu acesso.</p>}
     >
       <Campo
         ref={campoTelefone}

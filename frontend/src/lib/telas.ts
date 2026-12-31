@@ -20,6 +20,7 @@ const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
 const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
 export const MINHAS_NOTAS = '/cliente/notas/';
 const MINHA_NOTA = `${MINHAS_NOTAS}ver/`;
+export const MINHAS_ENTREGAS = '/fornecedor/entregas/';
 export const PEDIDOS_PENDENTES = '/equipe/pedidos/';
 export const AGUARDANDO = `${PEDIDOS_PENDENTES}aguardando/`;
 export const POR_PRODUTO = `${PEDIDOS_PENDENTES}por-produto/`;
@@ -64,6 +65,9 @@ export const CONTAR_PRODUTO = `${ESTOQUE}contar/`;
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 const FORNECEDOR_ABERTO = `${FORNECEDORES}ver/`;
+const ACESSO_DO_FORNECEDOR = `${FORNECEDORES}pessoas/`;
+const NOVA_PESSOA_DO_FORNECEDOR = `${FORNECEDORES}pessoa-nova/`;
+const PESSOA_DO_FORNECEDOR = `${FORNECEDORES}pessoa/`;
 const EDITAR_FORNECEDOR = `${FORNECEDORES}editar/`;
 export const RECEBER = '/equipe/receber/';
 const RECEBER_DO_CLIENTE = `${RECEBER}cliente/`;
@@ -76,10 +80,15 @@ export const PRODUTO_DA_PEDRA = `${PEDRA}produto/`;
 export const VENDAS_DA_PEDRA = `${PEDRA}vendas/`;
 const ANULAR_VENDA = `${PEDRA}anular/`;
 export const FINANCEIRO = '/equipe/mais/financeiro/';
+export const A_RECEBER = `${FINANCEIRO}a-receber/`;
+export const A_PAGAR = `${FINANCEIRO}a-pagar/`;
 export const LANCAMENTOS = `${FINANCEIRO}lancamentos/`;
 export const LANCAR_NO_FINANCEIRO = `${FINANCEIRO}lancar/`;
 const LANCAMENTO_ABERTO = `${FINANCEIRO}lancamento/`;
 const ANULAR_NO_FINANCEIRO = `${FINANCEIRO}anular/`;
+const EXPORTAR_MES = `${FINANCEIRO}exportar/`;
+export const RECEBIDO_POR_PESSOA = `${FINANCEIRO}recebido/`;
+export const MAIS_VENDIDOS = `${FINANCEIRO}mais-vendidos/`;
 const PAGAR_FORNECEDOR = `${FORNECEDORES}pagar/`;
 const ESTORNAR_PAGAMENTO = `${FORNECEDORES}estornar/`;
 
@@ -90,6 +99,7 @@ const ESTORNAR_PAGAMENTO = `${FORNECEDORES}estornar/`;
 export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; senao?: string; voltarCom?: string; noMenuDe?: Papel[] };
 
 const CLIENTE: Papel[] = ['cliente'];
+const FORNECEDOR: Papel[] = ['fornecedor'];
 const EQUIPE: Papel[] = ['admin', 'funcionario'];
 const FUNCIONARIO: Papel[] = ['funcionario'];
 const ADMIN: Papel[] = ['admin'];
@@ -106,6 +116,7 @@ export const TELAS: Tela[] = [
   { caminho: ALTERAR_PEDIDO, titulo: 'Alterar pedido', papeis: CLIENTE, dentroDe: PEDIDO_ABERTO, voltarCom: 'pedido' },
   { caminho: MINHAS_NOTAS, titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
   { caminho: MINHA_NOTA, titulo: 'Nota', papeis: CLIENTE, dentroDe: MINHAS_NOTAS },
+  { caminho: MINHAS_ENTREGAS, titulo: 'Minhas entregas', papeis: FORNECEDOR, Icone: Truck },
   { caminho: PEDIDOS_PENDENTES, titulo: 'Pedidos', papeis: ADMIN, Icone: ShoppingBasket },
   { caminho: AGUARDANDO, titulo: 'Itens aguardando', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
   { caminho: POR_PRODUTO, titulo: 'Somar por produto', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
@@ -146,10 +157,15 @@ export const TELAS: Tela[] = [
   { caminho: ESTORNAR_RECEBIDO, titulo: 'Estornar pagamento', papeis: ADMIN, dentroDe: PAGAMENTO_ABERTO, voltarCom: 'pagamento' },
   { caminho: MAIS, titulo: 'Mais', papeis: ADMIN, Icone: Menu },
   { caminho: FINANCEIRO, titulo: 'Financeiro', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: A_RECEBER, titulo: 'A receber', papeis: ADMIN, dentroDe: FINANCEIRO },
+  { caminho: A_PAGAR, titulo: 'A pagar', papeis: ADMIN, dentroDe: FINANCEIRO },
   { caminho: LANCAMENTOS, titulo: 'Lançamentos', papeis: ADMIN, dentroDe: FINANCEIRO },
   { caminho: LANCAR_NO_FINANCEIRO, titulo: 'Lançar', papeis: ADMIN, dentroDe: LANCAMENTOS },
   { caminho: LANCAMENTO_ABERTO, titulo: 'Lançamento', papeis: ADMIN, dentroDe: LANCAMENTOS },
   { caminho: ANULAR_NO_FINANCEIRO, titulo: 'Anular lançamento financeiro', papeis: ADMIN, dentroDe: LANCAMENTO_ABERTO, voltarCom: 'lancamento' },
+  { caminho: EXPORTAR_MES, titulo: 'Exportar mês', papeis: ADMIN, dentroDe: FINANCEIRO },
+  { caminho: RECEBIDO_POR_PESSOA, titulo: 'Recebido por pessoa', papeis: ADMIN, dentroDe: FINANCEIRO },
+  { caminho: MAIS_VENDIDOS, titulo: 'Mais vendidos', papeis: ADMIN, dentroDe: FINANCEIRO },
   // O funcionário chega por Receber.
   { caminho: PEDRA, titulo: 'Venda na pedra', papeis: EQUIPE, dentroDe: MAIS, senao: RECEBER },
   { caminho: RECEBER, titulo: 'Receber', papeis: EQUIPE, Icone: HandCoins, noMenuDe: FUNCIONARIO, dentroDe: MAIS },
@@ -176,6 +192,9 @@ export const TELAS: Tela[] = [
   { caminho: `${FORNECEDORES}novo/`, titulo: 'Novo fornecedor', papeis: ADMIN, dentroDe: FORNECEDORES },
   { caminho: FORNECEDOR_ABERTO, titulo: 'Fornecedor', papeis: ADMIN, dentroDe: FORNECEDORES },
   { caminho: EDITAR_FORNECEDOR, titulo: 'Editar fornecedor', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
+  { caminho: ACESSO_DO_FORNECEDOR, titulo: 'Acesso do fornecedor', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'id' },
+  { caminho: NOVA_PESSOA_DO_FORNECEDOR, titulo: 'Nova pessoa', papeis: ADMIN, dentroDe: ACESSO_DO_FORNECEDOR, voltarCom: 'fornecedor' },
+  { caminho: PESSOA_DO_FORNECEDOR, titulo: 'Editar pessoa', papeis: ADMIN, dentroDe: ACESSO_DO_FORNECEDOR, voltarCom: 'fornecedor' },
   { caminho: PAGAR_FORNECEDOR, titulo: 'Lançar pagamento', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
   { caminho: ESTORNAR_PAGAMENTO, titulo: 'Estornar pagamento', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
   { caminho: PERDAS, titulo: 'Perdas', papeis: ADMIN, dentroDe: MAIS },
@@ -187,7 +206,7 @@ export const TELAS: Tela[] = [
   { caminho: `${PESSOAS_DA_EQUIPE}nova/`, titulo: 'Nova pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
   { caminho: `${PESSOAS_DA_EQUIPE}editar/`, titulo: 'Editar pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
   { caminho: '/equipe/mais/configuracoes/', titulo: 'Configurações', papeis: ADMIN, dentroDe: MAIS },
-  { caminho: '/conta/', titulo: 'Conta', papeis: ['admin', 'funcionario', 'cliente'] },
+  { caminho: '/conta/', titulo: 'Conta', papeis: ['admin', 'funcionario', 'cliente', 'fornecedor'] },
 ];
 
 export const verPedido = (id: string): string => `${PEDIDO_ABERTO}?id=${encodeURIComponent(id)}`;
@@ -219,10 +238,15 @@ export const telaDeEncomendar = (produto: QualProduto): string => comProduto(NOV
 export const telaDeContar = (produto: QualProduto): string => comProduto(CONTAR_PRODUTO, produto);
 export const verFornecedor = (id: string): string => `${FORNECEDOR_ABERTO}?id=${encodeURIComponent(id)}`;
 export const telaDeEditarFornecedor = (id: string): string => `${EDITAR_FORNECEDOR}?fornecedor=${encodeURIComponent(id)}`;
+export const telaDoAcesso = (fornecedor: string): string => `${ACESSO_DO_FORNECEDOR}?id=${encodeURIComponent(fornecedor)}`;
+export const telaDeNovaPessoaDoFornecedor = (fornecedor: string): string => `${NOVA_PESSOA_DO_FORNECEDOR}?fornecedor=${encodeURIComponent(fornecedor)}`;
+export const telaDaPessoaDoFornecedor = (fornecedor: string, id: string): string => `${PESSOA_DO_FORNECEDOR}?fornecedor=${encodeURIComponent(fornecedor)}&id=${encodeURIComponent(id)}`;
 export const telaDePagar = (fornecedor: string): string => `${PAGAR_FORNECEDOR}?fornecedor=${encodeURIComponent(fornecedor)}`;
 // `mes` é o da lista em que o pagamento foi visto: a conta traz os pagamentos de um mês por vez.
 export const telaDeEstornar = (fornecedor: string, pagamento: string, mes: string): string =>
   `${ESTORNAR_PAGAMENTO}?fornecedor=${encodeURIComponent(fornecedor)}&pagamento=${encodeURIComponent(pagamento)}&mes=${mes}`;
+// `mes` é AAAA-MM.
+export const telaDeExportar = (mes: string): string => `${EXPORTAR_MES}?mes=${mes}`;
 export const telaDeReceber = (cliente: string): string => `${RECEBER_DO_CLIENTE}?id=${encodeURIComponent(cliente)}`;
 // Já com a nota marcada.
 export const telaDeReceberNota = (nota: string): string => `${RECEBER_DO_CLIENTE}?nota=${encodeURIComponent(nota)}`;

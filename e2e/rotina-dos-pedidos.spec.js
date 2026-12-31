@@ -248,7 +248,7 @@ test('navegação: "voltar" de outro papel, voltar e avançar do navegador, e tr
   const outro = await celular(browser, contas.admin);
   await pedir(outro.context, eva, 1, { itens: [await tomate()], itensDigitados: [escrito('gilo')] });
   // Quem entra por um link que é de outro papel cai na própria tela inicial, uma vez só.
-  for (const [pessoa, inicio, alheias] of [[rui, HOJE, [PEDIDOS[1], AGUARDANDO[1], NOTAS[1]]], [eva, INICIO, [PEDIDOS[1], HOJE[1], CRIAR[1]]], [contas.admin, PEDIDOS, [HOJE[1], '/equipe/receber/', '/cliente/pedidos/', '/equipe/hoje/nota/']]]) {
+  for (const [pessoa, inicio, alheias] of [[rui, HOJE, [PEDIDOS[1], AGUARDANDO[1], NOTAS[1]]], [eva, INICIO, [PEDIDOS[1], HOJE[1], CRIAR[1]]], [contas.admin, PEDIDOS, [HOJE[1], '/fornecedor/entregas/', '/cliente/pedidos/', '/equipe/hoje/nota/']]]) {
     for (const [i, caminho] of alheias.entries()) {
       const { page: tela, context: aparelho } = await celular(browser);
       const antes = servidor.pedidos.length;

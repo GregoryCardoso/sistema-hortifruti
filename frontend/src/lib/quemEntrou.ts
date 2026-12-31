@@ -4,7 +4,7 @@ import type { Papel, Usuario } from '@/types/api';
 // Quem entrou por último neste aparelho, para abrir o menu sem internet. Não dá acesso a nada: a API confere tudo.
 // Nunca guardar aqui telefone, senha, token ou dado de cliente.
 const CHAVE = 'quem-entrou';
-const PAPEIS: Papel[] = ['admin', 'funcionario', 'cliente'];
+const PAPEIS: Papel[] = ['admin', 'funcionario', 'cliente', 'fornecedor'];
 
 function interpretar(texto: string | null): Usuario | null {
   const { usuario, em } = JSON.parse(texto ?? 'null') ?? {};

@@ -6,7 +6,7 @@ const { estaNoInicio, titulo } = require('./telas');
 
 const SENHA = 'feira de sábado';
 const now = () => new Date();
-const PAPEIS = { admin: 'Administrador', funcionario: 'Funcionário', cliente: 'Cliente' };
+const PAPEIS = { admin: 'Administrador', funcionario: 'Funcionário', cliente: 'Cliente', fornecedor: 'Fornecedor' };
 
 // Telefone que nenhum outro teste deste processo usou.
 let ultimo = 0;
@@ -21,16 +21,20 @@ async function abrirContas() {
   const adminId = rows[0].id;
 
   // Os links saem pelo mesmo service das rotas de admin.
-  // `deCliente` é outra pessoa do mesmo cliente.
-  async function convidar(nome, papel, deCliente) {
-    let clienteId = deCliente?.clienteId;
+  // `doMesmo` é outra pessoa do mesmo cliente ou fornecedor.
+  async function convidar(nome, papel, doMesmo) {
+    let { clienteId, fornecedorId } = doMesmo ?? {};
     if (papel === 'cliente' && !clienteId) {
       const criado = await banco.pool.query('insert into clientes (nome, telefone) values ($1, $2) returning id', [`Loja de ${nome}`, novoTelefone()]);
       clienteId = criado.rows[0].id;
     }
+    if (papel === 'fornecedor' && !fornecedorId) {
+      const criado = await banco.pool.query('insert into fornecedores (nome) values ($1) returning id', [`Horta de ${nome}`]);
+      fornecedorId = criado.rows[0].id;
+    }
     const telefone = novoTelefone();
-    const { caminho } = await gerarConvite(contexto, { nome, telefone, papel, clienteId }, adminId);
-    return { nome, papel, telefone, caminho, clienteId };
+    const { caminho } = await gerarConvite(contexto, { nome, telefone, papel, clienteId, fornecedorId }, adminId);
+    return { nome, papel, telefone, caminho, clienteId, fornecedorId };
   }
   const novoLink = async ({ telefone }) => {
     const achado = await banco.pool.query('select id from perfis where telefone = $1', [telefone]);

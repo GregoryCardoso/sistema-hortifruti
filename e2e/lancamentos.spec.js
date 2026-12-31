@@ -49,6 +49,9 @@ test('o caminho completo: lançar a pagar, marcar como paga, pôr a foto e anula
   test.setTimeout(90_000);
   await page.goto(servidor.url + FINANCEIRO[1]);
   await estaNaTela(page, 'admin', FINANCEIRO);
+  await expect(principal(page)).toContainText('Resultado');
+  // Logo depois de os números chegarem, o toque nos links é ignorado de propósito.
+  await page.waitForTimeout(600);
   await principal(page).getByRole('link', { name: 'Lançamentos' }).tap();
   await estaNaTela(page, 'admin', LANCAMENTOS);
   await expect(principal(page)).toContainText('Nenhum lançamento neste mês.');

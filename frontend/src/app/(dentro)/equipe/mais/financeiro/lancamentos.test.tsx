@@ -177,7 +177,7 @@ test('a foto falhou depois de lançar: diz só isso e abre o lançamento', async
 
 test('Lançamentos: situação de cada um, e trocar de mês nunca mostra um com o nome de outro', async () => {
   const lancamentos = [
-    DESPESA, { ...DESPESA, id: 'l2', pagoEm: '2026-12-28' }, { ...DESPESA, id: 'l3', tipo: 'retirada', categoria: 'Retirada de sócio', socio: 'Tia', pagoEm: HOJE },
+    DESPESA, { ...DESPESA, id: 'l2', pagoEm: '2026-12-28' }, { ...DESPESA, id: 'l5', pagoEm: '2027-01-05' }, { ...DESPESA, id: 'l3', tipo: 'retirada', categoria: 'Retirada de sócio', socio: 'Tia', pagoEm: HOJE },
     { ...DESPESA, id: 'l4', valorCentavos: 500, anulacao: { por: 'Tio', em: DESPESA.criadoEm, motivo: 'Valor errado' } },
   ];
   let responder: (res: Response) => void = () => {};
@@ -186,7 +186,7 @@ test('Lançamentos: situação de cada um, e trocar de mês nunca mostra um com 
   abrir(<ListaDeLancamentos />, 'lancamentos/');
   await screen.findByLabelText('Mês');
   expect(screen.getAllByRole('listitem').filter((el) => el.closest('main')).map(limpo)).toEqual([
-    'CombustívelR$ 120,0030/12A pagar', 'CombustívelR$ 120,0030/12Pago em 28/12', 'Retirada de sócio: TiaR$ 120,0030/12', 'CombustívelR$ 5,0030/12Anulado',
+    'CombustívelR$ 120,0030/12A pagar', 'CombustívelR$ 120,0030/12Pago em 28/12', 'CombustívelR$ 120,0030/12Pago em 05/01/2027', 'Retirada de sócio: TiaR$ 120,0030/12', 'CombustívelR$ 5,0030/12Anulado',
   ]);
   expect(limpo(document.querySelector('main s')!)).toBe('R$ 5,00');
   digitar('Mês', '2026-11');

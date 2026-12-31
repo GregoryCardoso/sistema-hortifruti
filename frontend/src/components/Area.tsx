@@ -10,11 +10,13 @@ import SemPessoa from '@/components/SemPessoa';
 import { situacaoDoErro } from '@/components/TelaSituacao';
 import Button from '@/components/ui/Button';
 import botao from '@/components/ui/Button.module.css';
+import { comPeriodo, useUltimoPeriodo } from '@/lib/financeiro';
 import { faixasEmBaixo, presoEmBaixo, recomecarFolga } from '@/lib/margemDoFoco';
 import { useAviso, useFalhas } from '@/lib/memoria';
 import { useOrigemDaNota } from '@/lib/notas';
+import { ehDaEquipe } from '@/lib/papeis';
 import { useQuemEntrou } from '@/lib/sessao';
-import { ENVIOS, menuDe, noMenu, NOTA_ABERTA, podeVer, telaDe, telaDeCima, telaInicial, type Tela } from '@/lib/telas';
+import { ENVIOS, FINANCEIRO, menuDe, noMenu, NOTA_ABERTA, podeVer, telaDe, telaDeCima, telaInicial, type Tela } from '@/lib/telas';
 import { useFaltaEnviar } from '@/lib/useFaltaEnviar';
 import { semResposta } from '@/services/api';
 import type { Papel } from '@/types/api';
@@ -46,7 +48,10 @@ function MenuDeBaixo({ papel, tela }: { papel: Papel; tela: Tela }) {
 function Topo({ papel, tela, titulo }: { papel: Papel; tela: Tela; titulo: Ref<HTMLHeadingElement> }) {
   const router = useRouter();
   const [origemDaNota] = useOrigemDaNota();
+  const [periodo] = useUltimoPeriodo();
   const deCima = (tela.caminho === NOTA_ABERTA && origemDaNota) || telaDeCima(papel, tela);
+  // Financeiro reabre no período em que estava.
+  const destino = deCima === FINANCEIRO ? comPeriodo(deCima, periodo) : deCima;
   // Lido só no toque: `useSearchParams` aqui exigiria Suspense em todas as telas.
   const voltar = (event: MouseEvent) => {
     const busca = new URLSearchParams(window.location.search);
@@ -58,8 +63,8 @@ function Topo({ papel, tela, titulo }: { papel: Papel; tela: Tela; titulo: Ref<H
   };
   return (
     <header className={styles.topo}>
-      {deCima && (
-        <Link href={deCima} prefetch={false} onClick={voltar} className={`${styles.atalho} ${styles.voltar}`}>
+      {destino && (
+        <Link href={destino} prefetch={false} onClick={voltar} className={`${styles.atalho} ${styles.voltar}`}>
           <ArrowLeft aria-hidden="true" />
           Voltar
         </Link>
@@ -90,7 +95,7 @@ export default function Area({ children }: { children: ReactNode }) {
   const papel = usuario?.papel;
   const semSessao = usuario === null;
   const pode = papel !== undefined && podeVer(papel, tela);
-  const daEquipe = pode && usuario && papel !== 'cliente' ? usuario.id : null;
+  const daEquipe = pode && usuario && ehDaEquipe(papel) ? usuario.id : null;
   const caminho = pode ? tela.caminho : null;
   const titulo = useRef<HTMLHeadingElement>(null);
   const caminhoAnterior = useRef<string | null>(null);
@@ -146,7 +151,7 @@ export default function Area({ children }: { children: ReactNode }) {
   const IconeDaFaixa = conexao?.Icone ?? (naFila?.haRecusado ? CircleAlert : Clock);
   return (
     <>
-      {/* O cliente não tem fila: o banco dela nem é aberto. */}
+      {/* O cliente e o fornecedor não têm fila: o banco dela nem é aberto. */}
       {daEquipe && <EnviarFila key={daEquipe} pessoaId={daEquipe} confirmadaEm={confirmadaEm} />}
       {pode && <Topo papel={papel} tela={tela} titulo={titulo} />}
       {/* Sempre na página, mesmo vazia: o leitor de tela só anuncia o texto que entra em uma região que já existia. */}

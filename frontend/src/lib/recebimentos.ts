@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
-import { LISTA, NOTAS, SO_AO_ABRIR } from '@/lib/catalogo';
+import { FINANCEIRO, LISTA, NOTAS, SO_AO_ABRIR } from '@/lib/catalogo';
 import { reais } from '@/lib/dinheiro';
 import { useMemoria } from '@/lib/memoria';
 import { numeroDaNota } from '@/lib/pedidos';
@@ -15,7 +15,7 @@ export const useRecebidos = (data: string) =>
   useQuery({ queryKey: [...NOTAS, 'recebidos', data], queryFn: ({ signal }) => verRecebidos(data, signal), placeholderData: keepPreviousData, ...LISTA });
 export const consultaDoPagamento = (id: string) => queryOptions({ queryKey: [...NOTAS, 'pagamento', id], queryFn: ({ signal }) => buscarPagamento(id, signal), ...LISTA });
 export const usePagamentoAoAbrir = (id: string) => useQuery({ queryKey: ['pagamento-ao-abrir', id], queryFn: ({ signal }) => buscarPagamento(id, signal), ...SO_AO_ABRIR });
-export const MUDA_COM_PAGAMENTO = [NOTAS];
+export const MUDA_COM_PAGAMENTO = [NOTAS, FINANCEIRO];
 
 // O dia aberto em Recebidos continua ao ver um pagamento e voltar. Vazio é hoje.
 export const useDiaDosRecebidos = () => useMemoria('dia-dos-recebidos', '');

@@ -1,7 +1,7 @@
 export type ApiSuccess<T> = { success: true; data: T };
 export type ApiFailure = { success: false; error: { code: string; message: string; field?: string } };
 
-export type Papel = 'admin' | 'funcionario' | 'cliente';
+export type Papel = 'admin' | 'funcionario' | 'cliente' | 'fornecedor';
 export type Usuario = { id: string; nome: string; papel: Papel };
 export type Sessao = { usuario: Usuario | null };
 // `aceitaFracao`: aceita quantidade quebrada, como 2,5. Só a Kg (RN57).
@@ -423,6 +423,24 @@ export type ContaDoFornecedor = {
   lancamentos: LancamentoDaConta[];
   pagamentos: PagamentoAoFornecedor[];
 };
+// O que o fornecedor vê do próprio cadastro (RN65). Os totais são de todo o histórico. `entregas` e `recebimentos`, só do `mes`.
+// `aReceberCentavos` negativo é adiantado. Entrega sem preço fica fora do total, e a anulada vem sem ele.
+export type EntregaDoFornecedor = {
+  id: string; dia: string; nome: string; unidade: string; conteudo: string | null; quantidade: number; precoCentavos: number | null; totalCentavos: number | null; anulada: boolean;
+};
+export type Recebimento = { id: string; pagoEm: string; valorCentavos: number; metodo: MetodoAoFornecedor; estornado: boolean };
+export type MinhasEntregas = {
+  hoje: string;
+  fornecedor: string;
+  entregueCentavos: number;
+  recebidoCentavos: number;
+  aReceberCentavos: number;
+  semPreco: number;
+  mes: string;
+  meses: string[];
+  entregas: EntregaDoFornecedor[];
+  recebimentos: Recebimento[];
+};
 // Despesa, outra receita e retirada (RN34), só do admin. `pagoEm` nulo é despesa a pagar (RN39). Nas outras, é igual a `data`.
 export type TipoDeLancamento = 'despesa' | 'receita_avulsa' | 'retirada';
 export type Lancamento = {
@@ -446,8 +464,48 @@ export type LancamentoAberto = { hoje: string; lancamento: Lancamento };
 // `meses` são os que têm algo, e sempre o de hoje, do mais novo para o mais antigo.
 export type LancamentosDoMes = { hoje: string; mes: string; meses: string[]; lancamentos: Lancamento[] };
 export type OpcoesDoFinanceiro = { hoje: string; categorias: { id: string; nome: string; tipo: TipoDeLancamento }[]; socios: { id: string; nome: string }[] };
+// Os números de um período, com os dois dias incluídos (RN36 e RN37). Quem soma é o banco. Resultado e movimento podem ser negativos.
+export type NumerosDoPeriodo = {
+  inicio: string; fim: string;
+  notasCentavos: number; pedraCentavos: number; receitasCentavos: number; comprasCentavos: number; despesasCentavos: number; resultadoCentavos: number;
+  entrouCentavos: number; saiuCentavos: number; movimentoCentavos: number;
+};
+// `aReceberCentavos` e `aPagarCentavos` são de hoje, de todos os meses: não mudam com o período.
+export type ResumoFinanceiro = {
+  hoje: string;
+  atual: NumerosDoPeriodo;
+  anterior: NumerosDoPeriodo;
+  semDespesa: boolean;
+  comprasSemPreco: number;
+  retiradas: { id: string; nome: string; valorCentavos: number }[];
+  aReceberCentavos: number;
+  aPagarCentavos: number;
+};
+// Primeiro o cliente que deve há mais tempo, e as notas também. O crédito não é descontado (RN28).
+export type ClienteQueDeve = {
+  id: string;
+  nome: string;
+  ativo: boolean;
+  saldoCentavos: number;
+  creditoCentavos: number;
+  notas: { id: string; numero: number; dataEntrega: string; saldoCentavos: number }[];
+};
+export type FinanceiroAReceber = { totalCentavos: number; creditoCentavos: number; clientes: ClienteQueDeve[] };
+export type FinanceiroAPagar = { hoje: string; totalCentavos: number; despesas: Lancamento[]; fornecedores: { id: string; nome: string; faltaPagarCentavos: number; semPreco: number }[] };
+// O dinheiro que entrou de venda (etapa 4.3), só do admin. `fica` é o recebido menos o estornado, e pode ser negativo.
+export type Formas = { pixCentavos: number; dinheiroCentavos: number; cartaoCentavos: number; totalCentavos: number };
+export type ContaDeRecebido = { recebeu: Formas; estornado: Formas; fica: Formas };
+export type PessoaQueRecebeu = { id: string; nome: string; notas: Formas; pedra: Formas } & ContaDeRecebido;
+export type RecebidoPorPessoa = { hoje: string; inicio: string; fim: string; pessoas: PessoaQueRecebeu[]; total: ContaDeRecebido };
+export type OrigemDaVenda = 'todas' | 'notas' | 'pedra';
+export type ProdutoVendido = { chave: string; nome: string; unidade: string; conteudo: string | null; quantidade: number; valorCentavos: number };
+// `soComTotalCentavos`: as vendas na pedra sem itens, que ficam fora da lista (RN48).
+export type MaisVendidos = { hoje: string; inicio: string; fim: string; origem: OrigemDaVenda; totalCentavos: number; soComTotalCentavos: number; produtos: ProdutoVendido[] };
 // O `id` é criado no aparelho. O que falta não vai: a API recusa nulo. `pagoEm` é só de despesa; `socioId`, só de retirada.
 export type LancamentoParaGravar = { id: string; tipo: TipoDeLancamento; categoriaId: string; valorCentavos: number; data: string; descricao?: string; pagoEm?: string; metodo?: Metodo; socioId?: string };
+// Os CSV do mês para o contador, só do admin. `mesAberto`: é o mês de hoje, que ainda pode mudar. `linhas` não conta o cabeçalho.
+export type ArquivoDoMes = { nome: string; titulo: string; linhas: number; conteudo: string };
+export type Exportacao = { mes: string; mesAberto: boolean; arquivos: ArquivoDoMes[] };
 // O que estragou, caiu ou sumiu (RN63), só do admin. O `id` é criado no aparelho.
 export type NovaPerda = { id: string; quantidade: number; motivo?: string } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
 export type Perda = {
@@ -490,6 +548,7 @@ export type Pessoa = {
   telefone: string;
   papel: Papel;
   clienteId: string | null;
+  fornecedorId: string | null;
   ativo: boolean;
   versao: number;
   temSenha: boolean;

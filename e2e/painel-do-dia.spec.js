@@ -187,7 +187,8 @@ test('o dia inteiro, só pelas telas: cliente pede para hoje e amanhã; admin re
   await cartaoDe(dele, 'Loja de Ana').tap();
   await estaNaTela(dele, 'funcionario', NOTA_DO_DIA);
   await expect(principal(dele)).toContainText('Total R$ 395,00');
-  await expect(principal(dele).locator('a, button, input, select')).toHaveCount(0);
+  // Só para ver: o único caminho é o da entrega.
+  await expect(principal(dele).locator('a, button, input, select')).toHaveText(['Abrir em Entregas']);
   await expect(principal(dele)).not.toContainText(/por Ana|Tio do Teste|Histórico/);
   await dele.goBack();
   await estaNaTela(dele, 'funcionario', HOJE);

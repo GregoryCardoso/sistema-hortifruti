@@ -86,7 +86,7 @@ export default function FormularioDoFornecedor({ fornecedor, verComoFicou }: Pro
           coisa="fornecedor"
           genero="o"
           nome={fornecedor.nome}
-          explicacao="Ele sai das opções para novos lançamentos. O que já foi lançado continua. Você pode reativar quando quiser."
+          explicacao="Ele sai das opções para novos lançamentos, e as pessoas dele deixam de entrar agora. O que já foi lançado e o que falta pagar continuam. Você pode reativar quando quiser."
           envio={ligar}
           travado={enviando || recarga.enviando}
           mudar={(ativo) => ligarFornecedor(fornecedor.id, ativo)}

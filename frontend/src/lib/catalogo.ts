@@ -13,6 +13,8 @@ const PRECOS = ['precos'];
 export const NOTAS = ['notas'];
 // O que entra, sai ou é pedido muda a conta do estoque: quem grava qualquer um deles a esquece.
 export const ESTOQUE = ['estoque'];
+// O resumo, o que há a receber e a pagar e os lançamentos: muda com tudo que entra, sai ou é devido. Só do admin.
+export const FINANCEIRO = ['financeiro'];
 
 export const useProdutos = () => useQuery({ queryKey: PRODUTOS, queryFn: ({ signal }) => listarProdutos(signal), ...LISTA });
 export const useUnidades = () => useQuery({ queryKey: UNIDADES, queryFn: ({ signal }) => listarUnidades(signal), ...LISTA });
