@@ -100,7 +100,8 @@ describe('13: permissões', () => {
     const rotas = ROTAS.filter(([caminho]) => ['/unidades', '/produtos', '/fotos'].includes(caminho)).flatMap(([caminho, router]) =>
       router.stack.flatMap(({ route }) => [...new Set(route.stack.map(({ method }) => method))].map((m) => `${m} ${caminho}${route.path}`.replace(/\/$/, '')))
     );
-    expect(rotas.sort()).toEqual([
+    // A foto da entrega é privada e é conferida em `entregas.test.js`.
+    expect(rotas.filter((rota) => rota !== 'get /fotos/entregas/:fotoId').sort()).toEqual([
       'delete /produtos/:id/foto', 'get /fotos/produtos/:arquivo', 'get /produtos', 'get /produtos/:id', 'get /unidades', 'patch /produtos/:id',
       'patch /unidades/:id', 'post /produtos', 'post /unidades', 'put /produtos/:id', 'put /produtos/:id/foto',
     ]);
