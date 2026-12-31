@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -316,6 +316,19 @@ export function somarPorProduto(data: string, signal?: AbortSignal): Promise<Ped
 
 export async function buscarNotaDoDia(id: string, signal?: AbortSignal): Promise<NotaDoDia> {
   return (await request<{ nota: NotaDoDia }>(`/painel/notas/${encodeURIComponent(id)}`, { signal })).nota;
+}
+
+export function verEntregas(signal?: AbortSignal): Promise<Entregas> {
+  return request<Entregas>('/entregas', { signal });
+}
+
+export async function verEntrega(id: string, signal?: AbortSignal): Promise<NotaDaEntrega> {
+  return (await request<{ nota: NotaDaEntrega }>(`/entregas/${encodeURIComponent(id)}`, { signal })).nota;
+}
+
+// Ou saem todas, ou nenhuma. Repetir é seguro: a que já está em rota não dá erro.
+export function sairParaARota(notas: string[]): Promise<{ sairam: number }> {
+  return request<{ sairam: number }>('/entregas/sair', { method: 'POST', body: { notas } });
 }
 
 // Sem data, o servidor usa hoje.

@@ -95,4 +95,4 @@ async function buscarNota({ pool, now }, usuarioId, id) {
   return paraEquipe(nota);
 }
 
-module.exports = { buscarNota, conferirDia, somarPorProduto, ver, verPedidos };
+module.exports = { buscarNota, conferirDia, diasDe, funcionarioVe, somarPorProduto, ver, verPedidos };

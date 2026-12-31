@@ -6,6 +6,7 @@ const notaModel = require('../src/models/notaModel');
 const pedidoModel = require('../src/models/pedidoModel');
 const coletaService = require('../src/services/coletaService');
 const compraService = require('../src/services/compraService');
+const entregaService = require('../src/services/entregaService');
 const encomendaService = require('../src/services/encomendaService');
 const fornecedorService = require('../src/services/fornecedorService');
 const notaService = require('../src/services/notaService');
@@ -168,6 +169,11 @@ async function main() {
     );
     const contaDele = (mes) => pagamentoFornecedorService.verConta(contexto, admin, umFornecedor, { mes });
     const { rows: [{ atrasadas }] } = await db.query(`select count(*)::int as atrasadas from notas where status = 'em_rota' and data_entrega < ${HOJE}`);
+    const entregas = (id, papel) => async () => { const { emRota, paraSair, entreguesHoje } = await entregaService.ver(contexto, { id, papel }); return [...emRota, ...paraSair, ...entreguesHoje]; };
+    const { rows: [{ paraEntregar, doFuncionario }] } = await db.query(
+      `select count(*)::int as "paraEntregar", (count(*) filter (where data_entrega <= ${HOJE} + 1 and (status <> 'entregue' or data_entrega >= ${HOJE})))::int as "doFuncionario"
+       from notas where status in ('confirmada', 'em_rota') or (status = 'entregue' and (entregue_em at time zone 'America/Sao_Paulo')::date = ${HOJE})`
+    );
     const pendentes = (data) => async () => (await painelService.verPedidos(contexto, admin, { data })).clientes.flatMap(({ entregas }) => entregas).flatMap(({ pedidos }) => pedidos);
     const somados = (data) => async () => ({ length: (await painelService.somarPorProduto(contexto, admin, { data })).linhas.reduce((soma, linha) => soma + linha.total, 0) });
     const { rows: [{ pendente }] } = await db.query("select sum(i.qtd_entregue)::float as pendente from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.status = 'aberta' and i.situacao = 'ok'");
@@ -194,6 +200,8 @@ async function main() {
       ['somar por produto de amanhã, admin (soma)', admin, somados(amanha), pendente],
       ['painel de hoje, funcionário', funcionario, async () => (await painelService.ver(contexto, funcionario, {})).notas, 100],
       ['uma nota do dia, funcionário', funcionario, async () => [await painelService.buscarNota(contexto, funcionario, notaDeHoje)], 1],
+      ['entregas, admin', admin, entregas(admin, 'admin'), paraEntregar],
+      ['entregas, funcionário', funcionario, entregas(funcionario, 'funcionario'), doFuncionario],
       ['coleta de hoje, admin (soma)', admin, coleta(admin, 'admin', hoje), await coletadoNoDia(hoje)],
       ['coleta de hoje, funcionário (soma)', funcionario, coleta(funcionario, 'funcionario', hoje), await coletadoNoDia(hoje)],
       ['coleta de ontem, admin (soma)', admin, coleta(admin, 'admin', ontem), await coletadoNoDia(ontem)],

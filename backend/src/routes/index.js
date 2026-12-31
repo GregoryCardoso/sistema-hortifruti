@@ -5,6 +5,7 @@ const coletaRoutes = require('./coletaRoutes');
 const compraRoutes = require('./compraRoutes');
 const conviteRoutes = require('./conviteRoutes');
 const encomendaRoutes = require('./encomendaRoutes');
+const entregaRoutes = require('./entregaRoutes');
 const fornecedorRoutes = require('./fornecedorRoutes');
 const fotoRoutes = require('./fotoRoutes');
 const healthRoutes = require('./healthRoutes');
@@ -40,6 +41,7 @@ const ROTAS = [
   ['/pedir-para', pedirParaRoutes],
   ['/notas', notaRoutes],
   ['/painel', painelRoutes],
+  ['/entregas', entregaRoutes],
   ['/coleta', coletaRoutes],
   ['/encomendas', encomendaRoutes],
   ['/compras', compraRoutes],

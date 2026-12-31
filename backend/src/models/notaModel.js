@@ -32,6 +32,22 @@ async function travar(db, id) {
   await db.query('select 1 from notas where id = $1 for update', [id]);
 }
 
+// As emitidas da lista, por ordem de número, a mesma de `travarDoDia`: em outra ordem, duas notas do mesmo dia e lugar (RN66) poderiam se travar.
+async function travarParaSair(db, ids) {
+  await db.query("select 1 from notas where id = any($1::uuid[]) and status = 'confirmada' order by numero for update", [ids]);
+}
+
+async function listarSituacao(db, ids) {
+  const { rows } = await db.query('select id, numero, status, data_entrega from notas where id = any($1::uuid[]) order by numero', [ids]);
+  return rows.map((row) => mapRow(row, { inteiro: ['numero'] }));
+}
+
+// Devolve só as que mudaram agora.
+async function iniciarRota(db, ids) {
+  const { rows } = await db.query("update notas set status = 'em_rota' where id = any($1::uuid[]) and status = 'confirmada' returning id", [ids]);
+  return rows.map(({ id }) => id);
+}
+
 // Onde a nota é entregue. Só traz o que nunca muda: serve para saber o que travar.
 async function buscarLugar(db, id) {
   const { rows } = await db.query('select cliente_id, endereco_id from notas where id = $1', [id]);
@@ -101,16 +117,18 @@ async function listarProximas(db, clienteId) {
   return rows.map((row) => mapRow(row, { dinheiro: ['total'] }));
 }
 
+// `entregueEm` é o dia, em São Paulo, em que foi entregue: aí a ordem é a da hora da entrega.
 // Para a equipe. Filtro vazio não filtra; `status` é uma lista, e sem `limite` vêm todas. Corta antes de juntar os totais, que custam por nota.
-async function listar(db, { status = null, data = null, antesDe = null, clienteId = null, numero = null, antigasPrimeiro, limite = null }) {
-  const ordem = (nota) => `${nota}.data_entrega ${antigasPrimeiro ? 'asc' : 'desc'}, ${nota}.numero`;
+async function listar(db, { status = null, data = null, antesDe = null, clienteId = null, numero = null, entregueEm = null, antigasPrimeiro, limite = null }) {
+  const ordem = (nota) => `${entregueEm ? `${nota === 'n' ? 'n' : 'achadas'}.entregue_em, ` : ''}${nota}.data_entrega ${antigasPrimeiro ? 'asc' : 'desc'}, ${nota}.numero`;
   const { rows } = await db.query(
     `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, r.data_entrega, r.status, r.total, r.pendencias::int as pendencias
      from (
-       select n.id from notas n
+       select n.id, n.entregue_em from notas n
        where ($1::status_nota[] is null or n.status = any($1)) and ($2::date is null or n.data_entrega = $2)
          and ($3::uuid is null or n.cliente_id = $3) and ($4::bigint is null or n.numero = $4)
          and ($6::date is null or n.data_entrega < $6)
+         and ($7::date is null or (n.entregue_em >= $7::date::timestamp at time zone 'America/Sao_Paulo' and n.entregue_em < ($7::date + 1)::timestamp at time zone 'America/Sao_Paulo'))
        order by ${ordem('n')}
        limit $5
      ) achadas
@@ -118,7 +136,7 @@ async function listar(db, { status = null, data = null, antesDe = null, clienteI
      join clientes c on c.id = r.cliente_id
      join enderecos e on e.id = r.endereco_id
      order by ${ordem('r')}`,
-    [status, data, clienteId, numero, limite, antesDe]
+    [status, data, clienteId, numero, limite, antesDe, entregueEm]
   );
   return rows.map((row) => mapRow(row, { dinheiro: ['total'], inteiro: ['numero'] }));
 }
@@ -169,7 +187,7 @@ const HISTORICO = `(
 // O funcionário só lê o próprio perfil: com autores, os pedidos dos outros sumiriam sem erro. Para ele, `comAutores: false`, sem histórico.
 async function buscar(db, id, { comAutores = true } = {}) {
   const { rows } = await db.query(
-    `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, r.data_entrega, r.status, r.total, r.pago, r.pendencias::int as pendencias, r.motivo_cancelamento,
+    `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, e.referencia, r.data_entrega, r.status, r.total, r.pago, r.pendencias::int as pendencias, r.motivo_cancelamento,
             (
               select json_agg(json_build_object(
                 'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, ${comAutores ? "'criadoPor', a.nome," : ''} 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: comAutores })}
@@ -193,4 +211,4 @@ async function buscar(db, id, { comAutores = true } = {}) {
   );
 }
 
-module.exports = { buscar, buscarLugar, cancelar, confirmar, criar, listar, listarOutras, listarPendentes, listarProximas, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia };
+module.exports = { buscar, buscarLugar, cancelar, confirmar, criar, iniciarRota, listar, listarOutras, listarPendentes, listarProximas, listarSituacao, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia, travarParaSair };

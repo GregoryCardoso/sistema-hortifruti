@@ -313,4 +313,4 @@ async function cancelar(contexto, usuarioId, id, { marca, motivo: digitado }) {
   });
 }
 
-module.exports = { alterarPedido, buscar, cancelar, cancelarPedido, confirmar, editarItem, invalido, listar, listarOutras, naoEncontrada, paraEquipe, reabrir, reabrirTravada };
+module.exports = { alterarPedido, buscar, cancelar, cancelarPedido, confirmar, editarItem, invalido, listar, listarOutras, marcaDe, naoEncontrada, paraEquipe, reabrir, reabrirTravada };

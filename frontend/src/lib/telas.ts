@@ -39,6 +39,9 @@ const LANCAR_COLETA = `${COLETA}lancar/`;
 const ANULAR_LANCAMENTO = `${COLETA}anular/`;
 export const PRECOS_DA_COMPRA = `${COLETA}precos/`;
 export const ENVIOS = '/equipe/envios/';
+export const ENTREGAS = '/equipe/entregas/';
+export const SAIR_PARA_A_ROTA = `${ENTREGAS}sair/`;
+const ENTREGA_ABERTA = `${ENTREGAS}ver/`;
 export const NOTAS = '/equipe/notas/';
 export const NOTA_ABERTA = `${NOTAS}ver/`;
 const EDITAR_ITEM = `${NOTAS}item/`;
@@ -106,7 +109,9 @@ export const TELAS: Tela[] = [
   { caminho: PRECOS_DA_COMPRA, titulo: 'Preços da compra', papeis: ADMIN, dentroDe: COLETA },
   // O que ainda não saiu do aparelho. Quem leva a ela é a faixa, em qualquer tela.
   { caminho: ENVIOS, titulo: 'Envios', papeis: EQUIPE, dentroDe: COLETA },
-  { caminho: '/equipe/entregas/', titulo: 'Entregas', papeis: EQUIPE, Icone: Truck },
+  { caminho: ENTREGAS, titulo: 'Entregas', papeis: EQUIPE, Icone: Truck },
+  { caminho: SAIR_PARA_A_ROTA, titulo: 'Sair para a rota', papeis: EQUIPE, dentroDe: ENTREGAS },
+  { caminho: ENTREGA_ABERTA, titulo: 'Entrega', papeis: EQUIPE, dentroDe: ENTREGAS },
   { caminho: NOTAS, titulo: 'Notas', papeis: ADMIN, Icone: ReceiptText },
   { caminho: NOTA_ABERTA, titulo: 'Nota', papeis: ADMIN, dentroDe: NOTAS },
   { caminho: EDITAR_ITEM, titulo: 'Editar item', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
@@ -155,6 +160,7 @@ export const telaDePedirPara = (cliente: string): string => `${CATALOGO_DO_CLIEN
 export const telaDeEscreverPara = (cliente: string): string => `${ESCREVER_PARA}?cliente=${encodeURIComponent(cliente)}`;
 export const telaDeRevisarPara = (cliente: string): string => `${REVISAR_PARA}?cliente=${encodeURIComponent(cliente)}`;
 export const telaDoPreco = (id: string): string => `${PRECO_DO_ITEM}?id=${encodeURIComponent(id)}`;
+export const telaDaEntrega = (id: string): string => `${ENTREGA_ABERTA}?id=${encodeURIComponent(id)}`;
 export const verNota = (id: string): string => `${NOTA_ABERTA}?id=${encodeURIComponent(id)}`;
 export const telaDeEmitir = (id: string): string => `${EMITIR_NOTA}?id=${encodeURIComponent(id)}`;
 export const telaDeEditarItem = (nota: string, id: string): string => `${EDITAR_ITEM}?nota=${encodeURIComponent(nota)}&id=${encodeURIComponent(id)}`;

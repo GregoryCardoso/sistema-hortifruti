@@ -152,6 +152,10 @@ export type PedidoDoDia = { id: string; criadoEm: string; status: 'enviado' | 'c
 export type NotaDoDia = NotaDaLista & { motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDoDia[] };
 // Hoje, do funcionário. As datas são do servidor. `atrasadas` só vem com o painel de hoje.
 export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[] };
+// As datas são do servidor. As listas vêm da entrega mais antiga para a mais nova; `entreguesHoje`, pela hora em que foi entregue.
+export type Entregas = { hoje: string; amanha: string; emRota: NotaDaLista[]; paraSair: NotaDaLista[]; entreguesHoje: NotaDaLista[] };
+// `referencia` é a do endereço. `marca` muda com qualquer item, preço ou data.
+export type NotaDaEntrega = NotaDoDia & { referencia: string | null; marca: string };
 // `quantidade` é a de agora: zero no removido e no não atendido. `soDestaVez`: escrito à mão e aceito fora do catálogo.
 export type ItemPendente = {
   id: string;

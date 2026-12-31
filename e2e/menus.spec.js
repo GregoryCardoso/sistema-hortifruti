@@ -8,18 +8,21 @@ const PAPEIS = Object.keys(MENUS);
 const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
 const CONTA = ['Conta', '/conta/'];
 // O banco deste arquivo é novo: só tem as sete unidades da migração, as pessoas de teste e o cliente de uma delas.
+const SEM_ENTREGA = 'Nenhuma nota para entregar. As notas aparecem aqui depois de emitidas.';
 const PRONTAS_DO_MENU = {
   cliente: {
     Início: 'Próxima entregaNenhuma entrega marcada.', Catálogo: 'Nenhum produto no catálogo.Não encontrei o produto', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo',
   },
   admin: {
     Pedidos: 'Somar por produtoEncomendasBuscar clienteData da entregaMostrando todas as datas.Nenhum pedido pendente. As notas emitidas ficam em Notas.',
+    Entregas: SEM_ENTREGA,
     Coleta: /^Dia da coletaPreços da compraColeta de [^,]+, \d\d\/\d\dNada lançado neste dia\.$/,
     // As opções das duas listas também são texto da tela.
     Notas: 'Número da notaSituaçãoTodasEm andamentoAtrasadasAbertaEmitidaEm rotaEntregueCanceladaData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
   },
   funcionario: {
     Hoje: /^Data da entregaHoje, [^,]+, \d\d\/\d\dAmanhã, [^,]+, \d\d\/\d\dNotas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/,
+    Entregas: SEM_ENTREGA,
     Coleta: /^Dia da coletaHoje, [^,]+, \d\d\/\d\dOntem, [^,]+, \d\d\/\d\dColeta de [^,]+, \d\d\/\d\dNada lançado neste dia\.$/,
   },
 };
@@ -69,7 +72,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perdas|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|coleta|coleta\/opcoes|compras|pedir-para|notas\?[^/]*|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perdas|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|entregas|coleta|coleta\/opcoes|compras|pedir-para|notas\?[^/]*|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -141,7 +144,7 @@ for (const papel of PAPEIS) {
         .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
         .replace(/Nenhuma entrega marcada\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 59, funcionario: 55, admin: 11 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 61, funcionario: 55, admin: 11 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);
