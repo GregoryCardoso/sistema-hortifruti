@@ -26,7 +26,7 @@ test('só abre tela da tabela, para o papel certo', () => {
   for (const caminho of ['/equipe/receber/pagamento/', '/equipe/receber/credito/', '/equipe/receber/estornar/']) expect(podeVer('funcionario', telaDe(caminho))).toBe(false);
   expect(podeVer('admin', telaDe('/equipe/hoje/'))).toBe(false);
   for (const caminho of ['/equipe/pedidos/', '/equipe/pedidos/aguardando/', '/equipe/pedidos/por-produto/', '/equipe/pedidos/emitir/', '/equipe/pedidos/encomendas/', '/equipe/pedidos/encomendas/nova/', '/equipe/pedidos/encomendas/ver/', '/equipe/pedidos/encomendas/preco/', '/equipe/pedidos/encomendas/cancelar/']) expect(podeVer('funcionario', telaDe(caminho))).toBe(false);
-  expect(podeVer('funcionario', telaDe('/equipe/mais/financeiro/'))).toBe(false);
+  for (const tela of ['', 'lancamentos/', 'lancar/', 'lancamento/', 'anular/']) expect(podeVer('funcionario', telaDe(`/equipe/mais/financeiro/${tela}`))).toBe(false);
   for (const caminho of ['/equipe/mais/estoque/', '/equipe/mais/estoque/contar/']) expect(podeVer('funcionario', telaDe(caminho))).toBe(false);
   expect(podeVer('admin', telaDe('/equipe/outra/'))).toBe(false);
 });

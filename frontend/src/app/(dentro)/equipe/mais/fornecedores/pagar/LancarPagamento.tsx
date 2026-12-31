@@ -13,7 +13,7 @@ import Marcar from '@/components/ui/Marcar';
 import { MUDA_COM_FORNECEDOR } from '@/lib/cadastros';
 import { contaEmTexto, METODOS, podeTerGravado, textoSemPreco, useMesDaConta, valorEmMetodo } from '@/lib/contaDoFornecedor';
 import { diaMesEAno } from '@/lib/datas';
-import { ERROS_DO_PRECO, lerPreco, mostrarPreco, reais } from '@/lib/dinheiro';
+import { ERROS_DO_VALOR, lerValor, mostrarPreco, reais, VALOR_MAXIMO } from '@/lib/dinheiro';
 import { FalhaParcial, useGravacao } from '@/lib/envio';
 import { recusou } from '@/lib/fila';
 import { useFalhas } from '@/lib/memoria';
@@ -23,19 +23,11 @@ import type { ContaDoFornecedor, MetodoAoFornecedor, NovoPagamentoAoFornecedor, 
 import styles from '../Fornecedor.module.css';
 import { AbrirConta, FornecedorNaoEncontrado, useContaAoAbrir } from '../Partes';
 
-const VALOR_MAXIMO = 99_999_999;
-const FORA_DO_LIMITE = 'Use um valor de R$ 0,01 a R$ 999.999,99.';
-const ERROS_DO_VALOR = { ...ERROS_DO_PRECO, vazio: 'Digite o valor.', maximo: FORA_DO_LIMITE };
 const SEM_METODO = 'Escolha Pix, dinheiro, cartão ou cheque.';
 const NAO_REPETE = 'Tente de novo: não vai lançar duas vezes.';
 const PODE_TER_IDO = 'O primeiro envio pode já ter sido lançado. Volte e confira a conta antes de lançar de novo.';
 
 type Dados = Omit<NovoPagamentoAoFornecedor, 'id'>;
-
-function lerValor(texto: string) {
-  const lido = lerPreco(texto, VALOR_MAXIMO, ERROS_DO_VALOR);
-  return 'centavos' in lido && lido.centavos === 0 ? { erro: FORA_DO_LIMITE } : lido;
-}
 
 // O que acontece com a conta se este valor for pago.
 function depoisDePagar(falta: number, centavos: number): string {

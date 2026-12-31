@@ -1,6 +1,7 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
   AReceber, FiltrosDasNotas, Fornecedor, Inicio, NotaPaga, NovoPagamento, PagamentoAberto, PagamentoFeito, Recebidos, UsoDoCredito, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, MinhaNotaAberta, MinhasNotas, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, Resolucao, Sessao, SituacaoDaMinhaNota, SituacaoDasEncomendas, Unidade,
+  Lancamento, LancamentoAberto, LancamentoParaGravar, LancamentosDoMes, Metodo, OpcoesDoFinanceiro,
   Contagem, Estoque, FaltaNaNota, NovaContagem, NovaVendaNaPedra, UnidadeParaPedir, Usuario, VendaNaPedra, VendasDoDia,
 } from '@/types/api';
 
@@ -512,6 +513,43 @@ export async function estornarPagamentoAoFornecedor(id: string, pagamentoId: str
   const { pagamento } = await request<{ pagamento: PagamentoAoFornecedor }>(`${doFornecedor(id)}/pagamentos/${encodeURIComponent(pagamentoId)}/estornar`, { method: 'POST', body: { motivo } });
   return pagamento;
 }
+
+export function verOpcoesDoFinanceiro(signal?: AbortSignal): Promise<OpcoesDoFinanceiro> {
+  return request<OpcoesDoFinanceiro>('/financeiro/opcoes', { signal });
+}
+
+// `mes` vazio é o de hoje.
+export function listarLancamentos(mes: string, signal?: AbortSignal): Promise<LancamentosDoMes> {
+  return request<LancamentosDoMes>(`/financeiro/lancamentos${mes && `?mes=${mes}`}`, { signal });
+}
+
+const doLancamento = (id: string) => `/financeiro/lancamentos/${encodeURIComponent(id)}`;
+
+export function buscarLancamento(id: string, signal?: AbortSignal): Promise<LancamentoAberto> {
+  return request<LancamentoAberto>(doLancamento(id), { signal });
+}
+
+// `repetido`: já estava gravado, e volta como ficou, que pode não ser o que foi enviado agora.
+type LancamentoFeito = { lancamento: Lancamento; repetido: boolean };
+export function lancarNoFinanceiro(dados: LancamentoParaGravar): Promise<LancamentoFeito> {
+  return request<LancamentoFeito>('/financeiro/lancamentos', { method: 'POST', body: dados });
+}
+
+export function pagarDespesa(id: string, dados: { pagoEm: string; metodo?: Metodo }): Promise<LancamentoFeito> {
+  return request<LancamentoFeito>(`${doLancamento(id)}/pagar`, { method: 'POST', body: dados });
+}
+
+export async function anularNoFinanceiro(id: string, motivo: string): Promise<Lancamento> {
+  return (await request<{ lancamento: Lancamento }>(`${doLancamento(id)}/anular`, { method: 'POST', body: { motivo } })).lancamento;
+}
+
+// Uma foto por lançamento. Se já tinha, vale a primeira.
+export function guardarComprovante(id: string, foto: Blob): Promise<LancamentoFeito> {
+  return request<LancamentoFeito>(`${doLancamento(id)}/comprovante`, { method: 'PUT', body: foto, prazoMs: PRAZO_DA_FOTO_MS });
+}
+
+// Só abre com a sessão de um admin.
+export const enderecoDoComprovante = (id: string): string => `${BASE}/fotos/comprovantes/${encodeURIComponent(id)}`;
 
 export function listarPerdas(signal?: AbortSignal): Promise<Perdas> {
   return request<Perdas>('/perdas', { signal });

@@ -16,6 +16,11 @@ const DENTRO_DE_MAIS = [
 ];
 // A conta de um fornecedor.
 const DO_FORNECEDOR = [['Fornecedor', '/equipe/mais/fornecedores/ver/'], ['Lançar pagamento', '/equipe/mais/fornecedores/pagar/'], ['Estornar pagamento', '/equipe/mais/fornecedores/estornar/']];
+// A partir de Financeiro, de Lançamentos e de Lançamento, só pelo admin.
+const DO_FINANCEIRO = [
+  ['Lançamentos', '/equipe/mais/financeiro/lancamentos/'], ['Lançar', '/equipe/mais/financeiro/lancar/'], ['Lançamento', '/equipe/mais/financeiro/lancamento/'],
+  ['Anular lançamento financeiro', '/equipe/mais/financeiro/anular/'],
+];
 // Abertas a partir de Produtos, de Unidades, de Clientes, de Fornecedores e de Equipe, só pelo admin.
 const CADASTROS = [
   ['Novo produto', '/equipe/mais/produtos/novo/'], ['Editar produto', '/equipe/mais/produtos/editar/'],
@@ -62,7 +67,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'], ['Nota', '/cliente/notas/ver/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS, ...DA_COMPRA, ANULAR_VENDA, ...DO_RECEBIDO] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA, VENDA_NA_PEDRA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [...PEDIR_PARA, ...DE_COLETA, ...DE_ENTREGAS, ...DE_PEDRA, ...DE_RECEBER])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...DO_FINANCEIRO, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS, ...DA_COMPRA, ANULAR_VENDA, ...DO_RECEBIDO] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA, VENDA_NA_PEDRA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [...PEDIR_PARA, ...DE_COLETA, ...DE_ENTREGAS, ...DE_PEDRA, ...DE_RECEBER])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -101,5 +106,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_FORNECEDOR, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DE_ENTREGAS, VENDA_NA_PEDRA, DE_PEDRA, ANULAR_VENDA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_FORNECEDOR, DO_FINANCEIRO, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DE_ENTREGAS, VENDA_NA_PEDRA, DE_PEDRA, ANULAR_VENDA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

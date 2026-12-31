@@ -30,6 +30,7 @@ const PRONTAS_DO_MENU = {
   },
 };
 const PRONTAS = {
+  Financeiro: { conteudo: 'Lançamentos' },
   Receber: { conteudo: SEM_NADA_A_RECEBER },
   // O cursor já começa no total.
   'Venda na pedra': { conteudo: /Como recebeu.*Ver vendas do diaVendido na pedra hoje: R\$\s0,00$/, comBotoes: true, foco: 'Total da venda, em R$' },
@@ -155,7 +156,7 @@ for (const papel of PAPEIS) {
         .replace(' Pagamentos Nada em aberto.', '')
         .replace(/Nenhuma entrega marcada\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 72, funcionario: 62, admin: 11 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 76, funcionario: 66, admin: 11 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);
@@ -307,7 +308,7 @@ test('11 e 21: papel adulterado no aparelho mostra só telas vazias, e a respost
   });
   await page.goto(`${servidor.url}/equipe/mais/financeiro/`);
   await estaNaTela(page, 'admin', ['Financeiro', '/equipe/mais/financeiro/']);
-  await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
+  await expect(page.getByRole('main')).toHaveText('Lançamentos');
   // Ao reconectar, o app consulta sozinho. A resposta fica presa para a tela continuar adulterada.
   const presas = [];
   servidor.antes = (req, res) => req.method === 'GET' && req.url === '/api/sessao' && presas.push([req, res]) > 0;

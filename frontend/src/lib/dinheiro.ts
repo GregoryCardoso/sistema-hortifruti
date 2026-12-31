@@ -25,5 +25,14 @@ export function lerPreco(texto: string, maximo = PRECO_MAXIMO, erros = ERROS_DO_
   return centavos > maximo ? { erro: erros.maximo } : { centavos };
 }
 
+// Um pagamento ou lançamento, de R$ 0,01 a R$ 999.999,99.
+export const VALOR_MAXIMO = 99_999_999;
+const FORA_DO_LIMITE = 'Use um valor de R$ 0,01 a R$ 999.999,99.';
+export const ERROS_DO_VALOR = { ...ERROS_DO_PRECO, vazio: 'Digite o valor.', maximo: FORA_DO_LIMITE };
+export function lerValor(texto: string): Lido {
+  const lido = lerPreco(texto, VALOR_MAXIMO, ERROS_DO_VALOR);
+  return 'centavos' in lido && lido.centavos === 0 ? { erro: FORA_DO_LIMITE } : lido;
+}
+
 // Para o campo: 7550 vira "75,50".
 export const mostrarPreco = (centavos: number): string => `${INTEIRO.format(Math.floor(centavos / 100))},${String(centavos % 100).padStart(2, '0')}`;

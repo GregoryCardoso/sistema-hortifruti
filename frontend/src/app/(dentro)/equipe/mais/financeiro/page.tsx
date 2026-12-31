@@ -1,6 +1,14 @@
 import type { Metadata } from 'next';
-import EmConstrucao from '@/components/EmConstrucao';
+import Link from 'next/link';
+import botao from '@/components/ui/Button.module.css';
+import { LANCAMENTOS } from '@/lib/telas';
 
 export const metadata: Metadata = { title: 'Financeiro' };
 
-export default EmConstrucao;
+export default function PaginaFinanceiro() {
+  return (
+    <Link href={LANCAMENTOS} prefetch={false} className={`${botao.button} ${botao.secundaria}`}>
+      Lançamentos
+    </Link>
+  );
+}

@@ -75,6 +75,11 @@ export const PEDRA = '/equipe/pedra/';
 export const PRODUTO_DA_PEDRA = `${PEDRA}produto/`;
 export const VENDAS_DA_PEDRA = `${PEDRA}vendas/`;
 const ANULAR_VENDA = `${PEDRA}anular/`;
+export const FINANCEIRO = '/equipe/mais/financeiro/';
+export const LANCAMENTOS = `${FINANCEIRO}lancamentos/`;
+export const LANCAR_NO_FINANCEIRO = `${FINANCEIRO}lancar/`;
+const LANCAMENTO_ABERTO = `${FINANCEIRO}lancamento/`;
+const ANULAR_NO_FINANCEIRO = `${FINANCEIRO}anular/`;
 const PAGAR_FORNECEDOR = `${FORNECEDORES}pagar/`;
 const ESTORNAR_PAGAMENTO = `${FORNECEDORES}estornar/`;
 
@@ -140,7 +145,11 @@ export const TELAS: Tela[] = [
   { caminho: USAR_CREDITO, titulo: 'Usar crédito', papeis: ADMIN, dentroDe: RECEBER },
   { caminho: ESTORNAR_RECEBIDO, titulo: 'Estornar pagamento', papeis: ADMIN, dentroDe: PAGAMENTO_ABERTO, voltarCom: 'pagamento' },
   { caminho: MAIS, titulo: 'Mais', papeis: ADMIN, Icone: Menu },
-  { caminho: '/equipe/mais/financeiro/', titulo: 'Financeiro', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: FINANCEIRO, titulo: 'Financeiro', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: LANCAMENTOS, titulo: 'Lançamentos', papeis: ADMIN, dentroDe: FINANCEIRO },
+  { caminho: LANCAR_NO_FINANCEIRO, titulo: 'Lançar', papeis: ADMIN, dentroDe: LANCAMENTOS },
+  { caminho: LANCAMENTO_ABERTO, titulo: 'Lançamento', papeis: ADMIN, dentroDe: LANCAMENTOS },
+  { caminho: ANULAR_NO_FINANCEIRO, titulo: 'Anular lançamento financeiro', papeis: ADMIN, dentroDe: LANCAMENTO_ABERTO, voltarCom: 'lancamento' },
   // O funcionário chega por Receber.
   { caminho: PEDRA, titulo: 'Venda na pedra', papeis: EQUIPE, dentroDe: MAIS, senao: RECEBER },
   { caminho: RECEBER, titulo: 'Receber', papeis: EQUIPE, Icone: HandCoins, noMenuDe: FUNCIONARIO, dentroDe: MAIS },
@@ -223,6 +232,8 @@ export const telaDeEstornarRecebido = (pagamento: string): string => `${ESTORNAR
 // `dia` é o da lista em que a venda foi vista.
 export const telaDeAnularVenda = (venda: string, dia: string): string => `${ANULAR_VENDA}?venda=${encodeURIComponent(venda)}&data=${dia}`;
 export const telaDeAnularPerda = (id: string): string => `${ANULAR_PERDA}?id=${encodeURIComponent(id)}`;
+export const verLancamento = (id: string): string => `${LANCAMENTO_ABERTO}?id=${encodeURIComponent(id)}`;
+export const telaDeAnularNoFinanceiro = (id: string): string => `${ANULAR_NO_FINANCEIRO}?lancamento=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.

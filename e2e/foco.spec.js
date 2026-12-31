@@ -271,3 +271,30 @@ test('admin: Lançar coleta com preço, Preços da compra, Fornecedor, Lançar p
   await expect(page.getByRole('radio').first()).toBeVisible();
   await conferirFoco(page, 'Estornar pagamento', 2);
 });
+
+test('admin: Lançamentos, Lançar, Lançamento e Anular, do financeiro', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await sql(
+    `insert into lancamentos (id, tipo, categoria_id, valor, data, criado_por)
+     select gen_random_uuid(), 'despesa', c.id, 10 * g, (now() at time zone 'America/Sao_Paulo')::date, p.id
+     from generate_series(1, 8) g, perfis p, categorias_financeiras c where p.telefone = $1 and c.nome = 'Combustível'`,
+    [contas.admin.telefone]
+  );
+  const [{ id }] = await sql('select id from lancamentos limit 1');
+  const { page } = await celular(browser, contas.admin);
+  const DELE = `${servidor.url}/equipe/mais/financeiro`;
+  await page.goto(`${DELE}/lancamentos/`);
+  await expect(principal(page).getByRole('link')).toHaveCount(8);
+  await conferirFoco(page, 'Lançamentos', 9);
+  await page.goto(`${DELE}/lancar/`);
+  await page.locator('label', { hasText: 'Despesa' }).tap();
+  await page.locator('label', { hasText: 'Sim' }).tap();
+  await expect(page.getByLabel('Quando pagou')).toBeVisible();
+  await conferirFoco(page, 'Lançar', 8);
+  await page.goto(`${DELE}/lancamento/?id=${id}`);
+  await expect(page.getByLabel('Quando pagou')).toBeVisible();
+  await conferirFoco(page, 'Lançamento', 4);
+  await page.goto(`${DELE}/anular/?lancamento=${id}`);
+  await expect(page.getByRole('radio').first()).toBeVisible();
+  await conferirFoco(page, 'Anular lançamento financeiro', 1);
+});

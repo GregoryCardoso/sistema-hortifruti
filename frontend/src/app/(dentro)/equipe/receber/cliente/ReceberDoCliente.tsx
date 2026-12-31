@@ -9,7 +9,7 @@ import Confirmacao from '@/components/Confirmacao';
 import Button from '@/components/ui/Button';
 import { ErroDoCampo } from '@/components/ui/CampoBase';
 import Marcar from '@/components/ui/Marcar';
-import { ERROS_DO_PRECO, lerPreco, mostrarPreco, reais } from '@/lib/dinheiro';
+import { ERROS_DO_VALOR, lerValor, mostrarPreco, reais, VALOR_MAXIMO } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
 import { useFalhas } from '@/lib/memoria';
 import { dividir, divisaoEmTexto, mesmaDivisao, METODOS, MUDA_COM_PAGAMENTO, somar, valorEm } from '@/lib/recebimentos';
@@ -20,15 +20,6 @@ import type { AReceber, Metodo, PagamentoFeito } from '@/types/api';
 import styles from '../../mais/fornecedores/Fornecedor.module.css';
 import { SECUNDARIA } from '../../notas/PartesDaNota';
 import { AbrirCliente, erroDasMarcas, EscolherNotas, saldoMudou, SeMudou, useNotasMarcadas } from '../EscolherNotas';
-
-const VALOR_MAXIMO = 99_999_999;
-const FORA_DO_LIMITE = 'Use um valor de R$ 0,01 a R$ 999.999,99.';
-const ERROS_DO_VALOR = { ...ERROS_DO_PRECO, vazio: 'Digite o valor.', maximo: FORA_DO_LIMITE };
-
-function lerValor(texto: string) {
-  const lido = lerPreco(texto, VALOR_MAXIMO, ERROS_DO_VALOR);
-  return 'centavos' in lido && lido.centavos === 0 ? { erro: FORA_DO_LIMITE } : lido;
-}
 
 const textoDaSobra = (sobra: number, falta: number) =>
   sobra > 0 ? `Vai sobrar ${reais(sobra)}, que fica de crédito.` : falta > 0 ? `Ainda vai faltar ${reais(falta)} destas notas.` : 'Paga as notas marcadas.';

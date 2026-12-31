@@ -79,6 +79,8 @@ type Gravar<T> = {
       mostrar: (resultado: T) => void;
       // Para quem saiu antes da resposta: o resultado foi descartado, e este texto diz o que fazer. Sem ele, só avisa que deu certo.
       perdido?: (resultado: T) => string;
+      // Quando nada se perdeu, no lugar de "A unidade Caixa foi salva." `null` quando já há outro aviso.
+      avisoDeFora?: (resultado: T) => string | null;
     }
 );
 export type Gravacao = ReturnType<typeof useGravacao>;
@@ -120,7 +122,10 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
       if ('mostrar' in fim) {
         if (aberto.current) fim.mostrar(resultado);
         else if (fim.perdido) avisarFalha(fim.perdido(resultado));
-        else foiFeito();
+        else {
+          const texto = fim.avisoDeFora?.(resultado);
+          if (texto !== null) foiFeito(texto);
+        }
       } else if (aberto.current) {
         const destino = fim.irPara ? fim.irPara(resultado) : lista;
         const texto = typeof fim.aviso === 'string' ? fim.aviso : fim.aviso(resultado);

@@ -423,6 +423,31 @@ export type ContaDoFornecedor = {
   lancamentos: LancamentoDaConta[];
   pagamentos: PagamentoAoFornecedor[];
 };
+// Despesa, outra receita e retirada (RN34), só do admin. `pagoEm` nulo é despesa a pagar (RN39). Nas outras, é igual a `data`.
+export type TipoDeLancamento = 'despesa' | 'receita_avulsa' | 'retirada';
+export type Lancamento = {
+  id: string;
+  tipo: TipoDeLancamento;
+  categoria: string;
+  descricao: string | null;
+  valorCentavos: number;
+  data: string;
+  pagoEm: string | null;
+  metodo: Metodo | null;
+  socio: string | null;
+  temComprovante: boolean;
+  criadoPor: string;
+  criadoEm: string;
+  // Quem marcou como paga depois. Nulo se já foi lançada paga.
+  pagoPor: string | null;
+  anulacao: Desfeito | null;
+};
+export type LancamentoAberto = { hoje: string; lancamento: Lancamento };
+// `meses` são os que têm algo, e sempre o de hoje, do mais novo para o mais antigo.
+export type LancamentosDoMes = { hoje: string; mes: string; meses: string[]; lancamentos: Lancamento[] };
+export type OpcoesDoFinanceiro = { hoje: string; categorias: { id: string; nome: string; tipo: TipoDeLancamento }[]; socios: { id: string; nome: string }[] };
+// O `id` é criado no aparelho. O que falta não vai: a API recusa nulo. `pagoEm` é só de despesa; `socioId`, só de retirada.
+export type LancamentoParaGravar = { id: string; tipo: TipoDeLancamento; categoriaId: string; valorCentavos: number; data: string; descricao?: string; pagoEm?: string; metodo?: Metodo; socioId?: string };
 // O que estragou, caiu ou sumiu (RN63), só do admin. O `id` é criado no aparelho.
 export type NovaPerda = { id: string; quantidade: number; motivo?: string } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
 export type Perda = {

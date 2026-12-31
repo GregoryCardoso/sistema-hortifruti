@@ -7,7 +7,8 @@ import { enderecoDaFoto } from '@/services/api';
 import type { FotoTirada } from '@/types/api';
 import styles from './FotoDaEntrega.module.css';
 
-function UmaFoto({ id }: { id: string }) {
+// Uma foto privada, em um lugar de tamanho fixo. Tocar abre a grande. `nome` é o que ela mostra.
+export function FotoPrivada({ url, nome }: { url: string; nome: string }) {
   // Cada tentativa é uma imagem nova: o navegador busca de novo.
   const [tentativa, setTentativa] = useState(0);
   const [falhou, setFalhou] = useState(false);
@@ -28,16 +29,15 @@ function UmaFoto({ id }: { id: string }) {
       </div>
     );
   }
-  const url = enderecoDaFoto(id);
   return (
     <>
       <button type="button" className={styles.quadro} onClick={() => grande.current?.showModal()}>
         {/* eslint-disable-next-line @next/next/no-img-element -- foto privada, que só a API entrega */}
-        <img key={tentativa} src={url} alt="Foto da entrega. Toque para ver grande" onError={() => setFalhou(true)} />
+        <img key={tentativa} src={url} alt={`${nome}. Toque para ver grande`} onError={() => setFalhou(true)} />
       </button>
-      <dialog ref={grande} className={styles.grande} aria-label="Foto da entrega">
+      <dialog ref={grande} className={styles.grande} aria-label={nome}>
         {/* eslint-disable-next-line @next/next/no-img-element -- a mesma foto */}
-        <img src={url} alt="Foto da entrega" loading="lazy" />
+        <img src={url} alt={nome} loading="lazy" />
         <Button onClick={() => grande.current?.close()}>Fechar</Button>
       </dialog>
     </>
@@ -51,7 +51,7 @@ export default function FotoDaEntrega({ entrega: { entregueEm, fotos } }: { entr
     <div className={styles.bloco}>
       <p>{`Entregue em ${diaEHora(entregueEm)}`}</p>
       {fotos.map(({ id }) => (
-        <UmaFoto key={id} id={id} />
+        <FotoPrivada key={id} url={enderecoDaFoto(id)} nome="Foto da entrega" />
       ))}
     </div>
   );
