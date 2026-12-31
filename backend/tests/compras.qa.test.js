@@ -137,7 +137,8 @@ describe('11: direto no banco', () => {
     const direitos = await sql("select d, has_table_privilege('app_leitura', 'coleta_precos', d) as tem from unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) d");
     expect(direitos.filter(({ tem }) => tem).map(({ d }) => d)).toEqual(['select']);
     expect(await sql("select grantee::text from information_schema.role_table_grants where table_name = 'coleta_precos' and grantee = 'PUBLIC'")).toEqual([]);
-    expect(await sql("select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where nspname = 'public' and prosrc ilike '%coleta_precos%'")).toEqual([]);
+    // O resumo financeiro (4.1a) soma as compras com a permissão de quem pergunta, e só responde ao admin.
+    expect(await sql("select proname, prosecdef as definer from pg_proc p join pg_namespace n on n.oid = p.pronamespace where nspname = 'public' and prosrc ilike '%coleta_precos%'")).toEqual([{ proname: 'resumo_financeiro', definer: false }]);
     expect(await sql("select viewname from pg_views where schemaname = 'public' and definition ilike '%coleta_precos%' union all select matviewname from pg_matviews where definition ilike '%coleta_precos%'")).toEqual([{ viewname: 'fornecedores_resumo' }]);
     // A conta do fornecedor (1.11b) lê com a permissão de quem pergunta: sem isso, contaria o preço.
     expect(await sql("select reloptions from pg_class where relname = 'fornecedores_resumo'")).toEqual([{ reloptions: ['security_invoker=true'] }]);

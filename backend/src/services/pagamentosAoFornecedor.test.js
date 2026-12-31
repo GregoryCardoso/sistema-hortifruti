@@ -371,17 +371,21 @@ describe('quem pode', () => {
     }
   });
 
-  test('13: o financeiro não muda ao comprar, pagar e estornar', async () => {
-    const financeiro = async () => [
-      await lerComo(banco.pool, ids.admin, async (db) => (await db.query("select * from resumo_financeiro('2000-01-01', '2100-01-01')")).rows), await sql('select * from lancamentos'), await sql('select * from pagamentos'),
-    ];
-    const antes = await financeiro();
-    expect(antes[0]).toHaveLength(1);
+  test('13: comprar conta só no resultado, pagar e estornar só no caixa, e nada vira linha em `lancamentos` ou `pagamentos`', async () => {
+    const resumo = async () => {
+      const [linha] = await lerComo(banco.pool, ids.admin, async (db) => (await db.query("select * from resumo_financeiro('2000-01-01', '2100-01-01')")).rows);
+      return Object.fromEntries(Object.entries(linha).map(([campo, valor]) => [campo, Number(valor)]));
+    };
+    const antes = await resumo();
+    expect(antes).toMatchObject({ compras: 0, resultado: 0, entrou: 0, saiu: 0, movimento_caixa: 0 });
     await coletar({ precoCentavos: 4000 });
+    const comprado = { ...antes, compras: 400, resultado: -400 };
+    expect(await resumo()).toEqual(comprado);
     const { id } = await pago();
     await pago({ valorCentavos: 100 });
-    expect(await financeiro()).toEqual(antes);
+    expect(await resumo()).toEqual({ ...comprado, saiu: 451, movimento_caixa: -451 });
     await certo(estornar(id));
-    expect(await financeiro()).toEqual(antes);
+    expect(await resumo()).toEqual({ ...comprado, entrou: 450, saiu: 451, movimento_caixa: -1 });
+    expect([await sql('select * from lancamentos'), await sql('select * from pagamentos')]).toEqual([[], []]);
   });
 });

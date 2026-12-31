@@ -20,7 +20,8 @@ const v017 = require('./v017_entrega_com_foto');
 const v018 = require('./v018_credito');
 const v019 = require('./v019_venda_na_pedra');
 const v020 = require('./v020_contagens');
+const v021 = require('./v021_financeiro');
 
-const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013, v014, v015, v016, v017, v018, v019, v020]);
+const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013, v014, v015, v016, v017, v018, v019, v020, v021]);
 
 module.exports = { MIGRATIONS };

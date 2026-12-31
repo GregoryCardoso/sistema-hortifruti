@@ -2,7 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 
 // O mesmo valor de `foto_path`. Nada fora deste formato chega ao disco, então não há como sair da pasta.
-const CAMINHO = /^(produtos|entregas)\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg$/;
+const CAMINHO = /^(produtos|entregas|comprovantes)\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg$/;
 
 // Guarda as fotos em uma pasta deste computador. Ao hospedar, a versão S3 entra com as mesmas três funções.
 function criarFotosLocais(pasta) {

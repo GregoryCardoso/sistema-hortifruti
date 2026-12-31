@@ -503,13 +503,21 @@ describe('quem pode', () => {
     await certo(enviar({}, 'tia'), 201);
   });
 
-  test('16: o resumo financeiro não muda com os preços de compra', async () => {
-    const resumo = () => lerComo(banco.pool, ids.admin, async (db) => (await db.query("select * from resumo_financeiro('2000-01-01', '2100-01-01')")).rows);
+  test('16: no resumo financeiro, só a compra com preço conta, e só no resultado; trocar e anular mudam a conta', async () => {
+    const resumo = async () => {
+      const [linhaDoResumo] = await lerComo(banco.pool, ids.admin, async (db) => (await db.query("select * from resumo_financeiro('2000-01-01', '2100-01-01')")).rows);
+      return Object.fromEntries(Object.entries(linhaDoResumo).map(([campo, valor]) => [campo, Number(valor)]));
+    };
     const id = await lancar();
     const antes = await resumo();
-    expect(antes).toHaveLength(1);
+    expect(antes).toMatchObject({ compras: 0, resultado: 0 });
+    const comCompras = (valor) => ({ ...antes, compras: valor, resultado: -valor });
     await certo(por([linha(id, 4000)]));
-    await lancar({ precoCentavos: 5000 }, 'admin');
-    expect(await resumo()).toEqual(antes);
+    expect(await resumo()).toEqual(comCompras(400));
+    const outra = await lancar({ precoCentavos: 5000 }, 'admin');
+    await certo(por([linha(id, 4100, 4000)]));
+    expect(await resumo()).toEqual(comCompras(910));
+    await certo(anular(outra));
+    expect(await resumo()).toEqual(comCompras(410));
   });
 });

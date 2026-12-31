@@ -8,5 +8,7 @@ const router = Router();
 router.get('/produtos/:arquivo', publica, controller.verDoProduto);
 // Só de nota que a pessoa pode ver.
 router.get('/entregas/:fotoId', exigirPapel('admin', 'funcionario', 'cliente'), controller.verDaEntrega);
+// O id é o do lançamento.
+router.get('/comprovantes/:id', exigirPapel('admin'), controller.verDoComprovante);
 
 module.exports = router;

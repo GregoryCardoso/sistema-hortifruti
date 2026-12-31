@@ -1,3 +1,4 @@
+const comprovanteService = require('../services/comprovanteService');
 const entregaService = require('../services/entregaService');
 const fotoDoProdutoService = require('../services/fotoDoProdutoService');
 
@@ -17,6 +18,13 @@ async function verDaEntrega(req, res) {
   res.send(bytes);
 }
 
+// Privado, como a da entrega.
+async function verDoComprovante(req, res) {
+  const bytes = await comprovanteService.ler(req.app.locals, req.usuario.id, req.params.id);
+  res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff' });
+  res.send(bytes);
+}
+
 async function gravarDoProduto(req, res) {
   const produto = await fotoDoProdutoService.gravar(req.app.locals, req.usuario.id, req.params.id, req.body);
   res.json({ success: true, data: { produto } });
@@ -27,4 +35,4 @@ async function tirarDoProduto(req, res) {
   res.json({ success: true, data: { produto } });
 }
 
-module.exports = { gravarDoProduto, tirarDoProduto, verDaEntrega, verDoProduto };
+module.exports = { gravarDoProduto, tirarDoProduto, verDaEntrega, verDoComprovante, verDoProduto };

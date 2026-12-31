@@ -197,7 +197,7 @@ describe('24: resumo financeiro', () => {
     expect(rows).toHaveLength(1);
     return Object.fromEntries(Object.entries(rows[0]).map(([campo, valor]) => [campo, Number(valor)]));
   };
-  const ZERO = { vendido_notas: 0, vendido_pedra: 0, receitas_avulsas: 0, despesas: 0, resultado: 0, entrou: 0, saiu: 0, movimento_caixa: 0 };
+  const ZERO = { vendido_notas: 0, vendido_pedra: 0, receitas_avulsas: 0, compras: 0, despesas: 0, resultado: 0, entrou: 0, saiu: 0, movimento_caixa: 0 };
 
   async function lancar(tipo, valor, data, pagoEm, extra = {}) {
     const { rows } = await pool.query('select id from categorias_financeiras where tipo = $1 limit 1', [tipo]);
@@ -265,7 +265,7 @@ describe('24: resumo financeiro', () => {
     const errado = await lancar('despesa', '5000.00', dia('08'), dia('08'));
     await anular('lancamentos', 'anulado', errado.id);
     expect(await resumo(dia('01'), dia('31'))).toEqual({
-      vendido_notas: 200, vendido_pedra: 25, receitas_avulsas: 75, despesas: 45, resultado: 255,
+      vendido_notas: 200, vendido_pedra: 25, receitas_avulsas: 75, compras: 0, despesas: 45, resultado: 255,
       entrou: 165, saiu: 87, movimento_caixa: 78,
     });
   });

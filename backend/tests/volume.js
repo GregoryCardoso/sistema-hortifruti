@@ -266,11 +266,11 @@ async function main() {
       ['500 vendas na pedra de hoje, funcionário', funcionario, vendas(funcionario, 'funcionario'), 500],
       ['estoque, admin (um produto)', admin, async () => ({ length: (await estoqueService.ver(contexto, admin)).linhas.find(({ id }) => id === umProduto).galpao }), noGalpao],
       ['falta na nota, admin', admin, async () => [await estoqueService.verFaltaNaNota(contexto, admin, aberta)], 1],
+      ['resumo financeiro do mês, admin', admin, `select * from resumo_financeiro(${HOJE} - 30, ${HOJE})`, 1],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
     const informativas = [
       ['itens do dia, admin', await pessoa('admin'), `select i.* from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.data_entrega = ${HOJE}`, 800],
-      ['resumo financeiro do mês, admin', await pessoa('admin'), `select * from resumo_financeiro(${HOJE} - 30, ${HOJE})`, 1],
     ];
     // Logo depois da carga e depois do `analyze`, que em produção roda sozinho.
     for (const momento of ['sem analyze', 'com analyze']) {

@@ -14,10 +14,11 @@ function conferirTipo(req, res, next) {
   next();
 }
 
-// A foto da entrega, com 1600 px, pode passar de 1 MB.
+// A foto da entrega e a do comprovante, com 1600 px, podem passar de 1 MB.
 // Usar depois de `exigirPapel`: quem não pode enviar não ocupa memória.
 const receber = (limit) => [express.raw({ type: TIPO, limit }), conferirTipo];
 const receberJpeg = receber('1mb');
 const receberFotoDaEntrega = receber('3mb');
+const receberComprovante = receber('3mb');
 
-module.exports = { receberFotoDaEntrega, receberJpeg };
+module.exports = { receberComprovante, receberFotoDaEntrega, receberJpeg };
