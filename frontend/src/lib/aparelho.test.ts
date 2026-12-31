@@ -50,7 +50,7 @@ test('apaga o de outra pessoa e o estragado, mantém o da mesma, e "tudo" apaga 
   expect({ ...localStorage }).toEqual({ 'quem-entrou': 'y' });
 });
 
-test.each(['coleta', 'entregas', 'fornecedores-do-dia'] as const)('%s segue o catálogo: some no toque em sair e quando outra pessoa entra', (chave) => {
+test.each(['coleta', 'fornecedores-do-dia'] as const)('%s segue o catálogo: some no toque em sair e quando outra pessoa entra', (chave) => {
   for (const apagar of [comecarSaida, () => apagarDeOutros('b'), apagarTudo]) {
     salvar(chave, 'a', 'x');
     apagarDeOutros('a');
@@ -60,20 +60,20 @@ test.each(['coleta', 'entregas', 'fornecedores-do-dia'] as const)('%s segue o ca
   }
 });
 
-test('as opções da coleta esperam a saída, como o rascunho: ficam se ela não valeu, e nunca aparecem para outra pessoa', () => {
-  const lerOpcoes = (id: string) => ler('opcoes-da-coleta', id, ehTexto)?.valor;
+test.each(['opcoes-da-coleta', 'entregas'] as const)('%s espera a saída, como o rascunho: fica se ela não valeu, e nunca aparece para outra pessoa', (chave) => {
+  const lerOpcoes = (id: string) => ler(chave, id, ehTexto)?.valor;
   const tocar = () => {
-    salvar('opcoes-da-coleta', 'a', 'x');
+    salvar(chave, 'a', 'x');
     comecarSaida();
   };
   // O app fechou no meio da saída: ainda servem para a mesma pessoa, e só para ela.
   tocar();
-  expect(JSON.parse(localStorage.getItem('opcoes-da-coleta')!)).toEqual({ usuarioId: 'a', em: expect.any(Number), saindo: true, valor: 'x' });
+  expect(JSON.parse(localStorage.getItem(chave)!)).toEqual({ usuarioId: 'a', em: expect.any(Number), saindo: true, valor: 'x' });
   expect([lerOpcoes('a'), lerOpcoes('b')]).toEqual(['x', undefined]);
   // Não valeu: a marca sai, e a sessão que acaba depois, sozinha, não as apaga.
   desistirDaSaida();
   terminarSaida();
-  expect(JSON.parse(localStorage.getItem('opcoes-da-coleta')!)).toEqual({ usuarioId: 'a', em: expect.any(Number), valor: 'x' });
+  expect(JSON.parse(localStorage.getItem(chave)!)).toEqual({ usuarioId: 'a', em: expect.any(Number), valor: 'x' });
   for (const apagar of [terminarSaida, apagarTudo, () => apagarDeOutros('b')]) {
     tocar();
     apagar();

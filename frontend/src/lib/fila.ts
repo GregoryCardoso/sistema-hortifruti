@@ -28,6 +28,8 @@ export type Envio = {
   codigo?: string | null;
   // Só em `recusado`: o servidor guardou, e ainda conta.
   gravado?: boolean;
+  // Quantas vezes o corpo foi trocado por `refazer`.
+  vez?: number;
 };
 export type NovoEnvio = Pick<Envio, 'id' | 'pessoaId' | 'tipo' | 'texto' | 'corpo' | 'em'>;
 
@@ -146,7 +148,7 @@ export const tentarDeNovo = (pessoaId: string): Promise<void> =>
 export const refazer = (id: string, pessoaId: string, corpo: unknown): Promise<boolean> =>
   comEnvio(id, pessoaId, async (envio, envios) => {
     if (envio?.situacao !== 'recusado') return false;
-    await envios.update(envio.ordem!, { corpo, situacao: 'aguardando', erro: null, codigo: null, gravado: false });
+    await envios.update(envio.ordem!, { corpo, vez: (envio.vez ?? 0) + 1, situacao: 'aguardando', erro: null, codigo: null, gravado: false });
     return true;
   });
 
@@ -204,8 +206,8 @@ async function rodada(client: QueryClient, pessoaId: string, tipos: TiposDeEnvio
   const andar = (enviando: string | null, falha?: Error | null) =>
     client.setQueryData<Andamento>(ANDAMENTO, (atual = PARADA) => ({ enviando, falha: falha === undefined ? atual.falha : falha }));
   const tentados = new Set<string>();
-  // Desfeito no meio, o mesmo item vai de novo.
-  const tentativa = ({ id, desfeito }: Envio) => `${id} ${desfeito}`;
+  // Desfeito ou refeito no meio, o mesmo item vai de novo.
+  const tentativa = ({ id, desfeito, vez = 0 }: Envio) => `${id} ${desfeito} ${vez}`;
   let falha: Error | null = null;
   let parou = false;
   // Um pesado sem resposta para a rodada antes do fim. O que já chegou não espera por ele para sair da fila.
@@ -238,10 +240,10 @@ async function rodada(client: QueryClient, pessoaId: string, tipos: TiposDeEnvio
           if (daConta(err) && !sessaoPerdida(err)) reverSessao(client);
         }
       }
-      // Se foi desfeito durante o envio, a resposta é de antes disso: o item fica como está e vai de novo.
+      // Se foi desfeito, ou refeito em outra aba, durante o envio, a resposta é de antes disso: o item fica como está e vai de novo.
       if (mudanca) {
         await comEnvio(id, pessoaId, async (atual, envios) => {
-          if (atual?.desfeito === desfeito) await envios.update(atual.ordem!, mudanca);
+          if (atual && tentativa(atual) === tentativa(envio)) await envios.update(atual.ordem!, mudanca);
         });
       }
     }

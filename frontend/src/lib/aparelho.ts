@@ -5,10 +5,10 @@ export type ChaveDoRascunho = 'rascunho' | `rascunho:${string}`;
 type Chave = 'catalogo' | 'coleta' | 'opcoes-da-coleta' | 'fornecedores-do-dia' | 'entregas' | ChaveDoRascunho;
 type Guardado<T> = { valor: T; em: number };
 
-// As listas vistas por último, que têm original no servidor: o catálogo, do cliente, e a coleta e as notas a entregar, da equipe. E os fornecedores que ela usou no dia, só um atalho.
-const COPIAS: Chave[] = ['catalogo', 'coleta', 'entregas', 'fornecedores-do-dia'];
-// Também tem original no servidor, mas sem ela não se lança sem internet, que é quando a saída falha.
-const OPCOES: Chave = 'opcoes-da-coleta';
+// As listas vistas por último, que têm original no servidor: o catálogo, do cliente, e a coleta, da equipe. E os fornecedores que ela usou no dia, só um atalho.
+const COPIAS: Chave[] = ['catalogo', 'coleta', 'fornecedores-do-dia'];
+// Também têm original no servidor, mas sem elas não se lança nem se entrega sem internet, que é quando a saída falha.
+const SEM_INTERNET: Chave[] = ['opcoes-da-coleta', 'entregas'];
 
 // A mesma validade da sessão.
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -29,7 +29,7 @@ export const ehChaveDoRascunho = (chave: unknown): chave is ChaveDoRascunho => t
 // Os que estão no aparelho agora, de quem forem. Outra aba pode ter criado mais algum.
 export const rascunhos = (): ChaveDoRascunho[] => tentar(() => Object.keys(localStorage).filter(ehChaveDoRascunho)) ?? [];
 // Só saem do aparelho quando se sabe que a saída valeu.
-const esperamASaida = (): Chave[] => [OPCOES, ...rascunhos()];
+const esperamASaida = (): Chave[] => [...SEM_INTERNET, ...rascunhos()];
 const chaves = (): Chave[] => [...COPIAS, ...esperamASaida()];
 
 const abrir = (chave: Chave) => JSON.parse(localStorage.getItem(chave) ?? 'null') ?? {};
@@ -64,7 +64,7 @@ export function apagarDeOutros(usuarioId: string): void {
   for (const chave of chaves()) if (tentar(() => abrir(chave).usuarioId) !== usuarioId) apagar(chave);
 }
 
-// No toque em "Sair", antes de saber se deu certo. As listas já saem. Os rascunhos, que só existem aqui, e as opções da coleta ficam marcados.
+// No toque em "Sair", antes de saber se deu certo. As listas já saem. Os rascunhos, que só existem aqui, e o que serve sem internet ficam marcados.
 export function comecarSaida(): void {
   COPIAS.forEach(apagar);
   for (const chave of esperamASaida()) {

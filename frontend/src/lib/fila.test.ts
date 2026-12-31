@@ -360,6 +360,25 @@ describe('os pesados', () => {
   });
 });
 
+test('a recusa do corpo velho, que chega depois de refeito em outra aba, não vale para o novo', async () => {
+  await colocar('r');
+  let recusar = () => {};
+  responder = () => new Promise<void>((_, rejeitar) => (recusar = () => rejeitar(aba.erro('NAO_SERVE', 409, 'Não serve.'))));
+  const primeira = enviar();
+  await vi.waitFor(() => expect(ids()).toEqual(['r']));
+  // A outra aba já tinha recebido a mesma recusa, e a pessoa conferiu.
+  const outra = await new Dexie('fila').open();
+  await outra.table('envios').toCollection().modify({ situacao: 'recusado' });
+  outra.close();
+  expect(await aba.refazer('r', 'rui', { novo: true })).toBe(true);
+  responder = () => {};
+  recusar();
+  await primeira;
+  // O novo foi na mesma rodada, uma vez só.
+  expect(recebidos.map(({ corpo }) => corpo)).toEqual([{ id: 'r' }, { novo: true }]);
+  expect(await situacoes()).toEqual([]);
+});
+
 test('refazer troca só o corpo do recusado, com o mesmo id e a mesma hora, e não toca nos outros', async () => {
   const em = Date.now() - 60_000;
   await aba.colocar(novo('r', { em }));
