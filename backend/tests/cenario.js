@@ -58,6 +58,8 @@ const REGRAS = {
   coletas: { cliente: () => false, funcionario: () => true },
   coleta_precos: soAdmin,
   fornecedores: soAdmin,
+  fornecedores_resumo: soAdmin,
+  pagamentos_fornecedor: soAdmin,
   encomendas: soAdmin,
   encomenda_coletas: soAdmin,
   encomenda_precos: soAdmin,
@@ -230,6 +232,20 @@ function montar(hoje) {
     criar('coleta_precos', { coleta_id: coleta.id, preco_unitario: '40.00', da_encomenda: false, definido_por: admin, definido_em: agora }, info);
   }
 
+  // Pagamento ao fornecedor, também em nome do funcionário: nem assim ele lê. Um valendo e um estornado.
+  for (const [ativo, fornecedor] of fornecedores) {
+    for (const [lancadoPor, metodo, estornado] of [[admin, 'cheque', false], [f1, 'pix', true]]) {
+      criar(
+        'pagamentos_fornecedor',
+        {
+          fornecedor_id: fornecedor, valor: '37.77', metodo, pago_em: hoje, lancado_por: lancadoPor, lancado_em: agora,
+          ...(estornado && { estornado_por: admin, estornado_em: agora, motivo_estorno: 'erro' }),
+        },
+        { ativo, lancadoPor, estornado }
+      );
+    }
+  }
+
   const categoria = {};
   for (const tipo of ['despesa', 'receita_avulsa', 'retirada']) {
     categoria[tipo] = criar('categorias_financeiras', { nome: 'Do cenário', tipo, ativo: true });
@@ -271,6 +287,7 @@ async function criarCenario(db, agora = null) {
     ]);
   }
   linhas.notas_resumo = linhas.notas;
+  linhas.fornecedores_resumo = linhas.fornecedores;
   // Linhas que a própria migração criou, em tabelas sem dono.
   for (const tabela of ['unidades', 'configuracoes', 'categorias_financeiras']) {
     const existentes = await db.query(`select id::text as chave from ${tabela}`);

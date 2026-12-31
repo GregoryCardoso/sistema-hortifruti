@@ -138,7 +138,9 @@ describe('11: direto no banco', () => {
     expect(direitos.filter(({ tem }) => tem).map(({ d }) => d)).toEqual(['select']);
     expect(await sql("select grantee::text from information_schema.role_table_grants where table_name = 'coleta_precos' and grantee = 'PUBLIC'")).toEqual([]);
     expect(await sql("select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where nspname = 'public' and prosrc ilike '%coleta_precos%'")).toEqual([]);
-    expect(await sql("select viewname from pg_views where schemaname = 'public' and definition ilike '%coleta_precos%' union all select matviewname from pg_matviews where definition ilike '%coleta_precos%'")).toEqual([]);
+    expect(await sql("select viewname from pg_views where schemaname = 'public' and definition ilike '%coleta_precos%' union all select matviewname from pg_matviews where definition ilike '%coleta_precos%'")).toEqual([{ viewname: 'fornecedores_resumo' }]);
+    // A conta do fornecedor (1.11b) lê com a permissão de quem pergunta: sem isso, contaria o preço.
+    expect(await sql("select reloptions from pg_class where relname = 'fornecedores_resumo'")).toEqual([{ reloptions: ['security_invoker=true'] }]);
     expect(await sql("select column_name from information_schema.columns where table_name = 'coletas' and column_name ~ 'preco|valor|custo'")).toEqual([]);
     expect(await sql("select policyname, permissive, cmd from pg_policies where tablename = 'coleta_precos'")).toEqual([{ policyname: 'ler', permissive: 'PERMISSIVE', cmd: 'SELECT' }]);
   });
@@ -152,6 +154,7 @@ describe('11: direto no banco', () => {
       'select count(*)::int as n from coleta_precos having count(*) > 0',
       'select k.id from coletas k where exists (select 1 from coleta_precos p where p.coleta_id = k.id)',
       'select * from encomenda_precos',
+      'select * from fornecedores_resumo',
       `select 1 from coleta_precos where coleta_id = '${daAna}'`,
       `select 1 from coleta_precos where coleta_id = '${daTia}' or definido_por = '${ids.tia}'`,
     ];

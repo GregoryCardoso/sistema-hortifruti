@@ -70,4 +70,4 @@ async function mudarAtivo({ pool }, id, ativo) {
   });
 }
 
-module.exports = { alterar, buscar, criar, listar, mudarAtivo };
+module.exports = { alterar, buscar, criar, listar, mudarAtivo, naoEncontrado };

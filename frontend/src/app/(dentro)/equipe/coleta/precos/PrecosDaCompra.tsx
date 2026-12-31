@@ -9,7 +9,7 @@ import Confirmacao from '@/components/Confirmacao';
 import Consulta from '@/components/Consulta';
 import Campo from '@/components/ui/Campo';
 import Selecao from '@/components/ui/Selecao';
-import { COMPRAS, nomeDoProduto } from '@/lib/coleta';
+import { COMPRAS, MUDA_COM_PRECO_DA_COMPRA, nomeDoProduto } from '@/lib/coleta';
 import { comoEstao, comSalvos, lancamentosDe, mudouAntes, trocarNaLista, useCompras } from '@/lib/compras';
 import { diaEHora, hojeEmSaoPaulo } from '@/lib/datas';
 import { PRECO_MAXIMO, reais } from '@/lib/dinheiro';
@@ -48,7 +48,7 @@ type PropsDoSalvar = {
 
 // O botão e a pergunta. Recomeça a cada resposta que fecha a pergunta: o envio que deu certo fica ocupado até a tela trocar, e aqui ela não troca.
 function Salvar({ lista, linhas, conferir, buscar, esquecer, aoSalvar, aoMudar }: PropsDoSalvar) {
-  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PRECOS_DA_COMPRA, muda: [COMPRAS] });
+  const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PRECOS_DA_COMPRA, muda: MUDA_COM_PRECO_DA_COMPRA });
   const recusado = useRef<{ enviados: PrecoDaCompra[]; agora: Map<string, LancamentoComPreco> } | null>(null);
   const novos = linhas.filter((linha) => linha.novo);
   const enviados = novos.map((linha) => linha.novo as PrecoDaCompra);

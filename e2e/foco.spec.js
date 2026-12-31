@@ -231,7 +231,7 @@ test('a folga de cima vale só enquanto "Pedido para" está na tela, e a de baix
   await expect.poll(folgas).toEqual({ cima: 24, baixo: 24 });
 });
 
-test('admin: Lançar coleta com preço e Preços da compra', async ({ browser }) => {
+test('admin: Lançar coleta com preço, Preços da compra, Fornecedor, Lançar pagamento e Estornar', async ({ browser }) => {
   test.setTimeout(90_000);
   await sql("insert into fornecedores (nome) values ('Horta das compras')");
   for (let i = 10; i < 16; i += 1) {
@@ -249,4 +249,22 @@ test('admin: Lançar coleta com preço e Preços da compra', async ({ browser })
   await page.goto(`${servidor.url}/equipe/coleta/precos/`);
   await expect(page.getByLabel(/^Preço em R\$ de/).nth(5)).toBeVisible();
   await conferirFoco(page, 'Preços da compra', 7);
+
+  const [{ id: fornecedor }] = await sql("select id from fornecedores where nome = 'Horta das compras'");
+  await sql(
+    `insert into pagamentos_fornecedor (id, fornecedor_id, valor, metodo, pago_em, lancado_por)
+     select gen_random_uuid(), $1, 10 * g, 'cheque', (now() at time zone 'America/Sao_Paulo')::date, p.id from generate_series(1, 8) g, perfis p where p.telefone = $2`,
+    [fornecedor, contas.admin.telefone]
+  );
+  const [{ id: pagamento }] = await sql('select id from pagamentos_fornecedor where fornecedor_id = $1 limit 1', [fornecedor]);
+  const DELE = `${servidor.url}/equipe/mais/fornecedores`;
+  await page.goto(`${DELE}/ver/?id=${fornecedor}`);
+  await expect(page.getByRole('link', { name: /^Estornar/ })).toHaveCount(8);
+  await conferirFoco(page, 'Fornecedor', 11);
+  await page.goto(`${DELE}/pagar/?fornecedor=${fornecedor}`);
+  await expect(page.getByLabel('Valor pago, em R$')).toBeVisible();
+  await conferirFoco(page, 'Lançar pagamento', 3);
+  await page.goto(`${DELE}/estornar/?fornecedor=${fornecedor}&pagamento=${pagamento}`);
+  await expect(page.getByRole('radio').first()).toBeVisible();
+  await conferirFoco(page, 'Estornar pagamento', 2);
 });

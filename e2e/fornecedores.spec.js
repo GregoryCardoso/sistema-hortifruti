@@ -6,7 +6,7 @@ const { estaNaTela, estaNoInicio, item, anotarQuadros } = require('./telas');
 
 const FORNECEDORES = '/equipe/mais/fornecedores/';
 const CLIENTES = '/equipe/mais/clientes/';
-const TELA = { lista: ['Fornecedores', FORNECEDORES], novo: ['Novo fornecedor', `${FORNECEDORES}novo/`], editar: ['Editar fornecedor', `${FORNECEDORES}editar/`] };
+const TELA = { lista: ['Fornecedores', FORNECEDORES], novo: ['Novo fornecedor', `${FORNECEDORES}novo/`], ver: ['Fornecedor', `${FORNECEDORES}ver/`], editar: ['Editar fornecedor', `${FORNECEDORES}editar/`] };
 const MUDOU = 'Este cadastro mudou depois que você abriu. Veja como ficou antes de salvar.';
 const PARECE_ERRADO = 'Este CPF ou CNPJ parece errado. Confira. Você pode salvar assim mesmo.';
 
@@ -39,7 +39,7 @@ const criar = async (nome, { telefone = null, documento = null, ativo = true } =
   (await sql('insert into fornecedores (nome, telefone, documento, ativo) values ($1, $2, $3, $4) returning id, nome', [nome, telefone, documento, ativo]))[0];
 const criarCliente = async (nome, documento) => (await sql("insert into clientes (nome, telefone, documento) values ($1, '10900001234', $2) returning id, nome", [nome, documento]))[0];
 const noBanco = async ({ id }) => (await sql('select nome, telefone, documento, ativo, versao from fornecedores where id = $1', [id]))[0];
-const urlDe = ({ id }) => `${FORNECEDORES}editar/?id=${id}`;
+const urlDe = ({ id }) => `${FORNECEDORES}editar/?fornecedor=${id}`;
 
 async function abrir(page, context, caminho, pessoa = pessoas.admin) {
   await contas.entrarPelaApi(context, servidor.url, pessoa);
@@ -69,6 +69,22 @@ async function naLista(page, aviso) {
   await estaNaTela(page, 'admin', TELA.lista);
   await expect(regiao(page)).toHaveText(aviso);
 }
+// Salvar, desativar e reativar voltam para o fornecedor.
+async function noFornecedor(page, aviso) {
+  await estaNaTela(page, 'admin', TELA.ver);
+  await expect(regiao(page)).toHaveText(aviso);
+}
+// Da lista, passando pelo fornecedor.
+async function editar(page, nome) {
+  await cartao(page, nome).tap();
+  await estaNaTela(page, 'admin', TELA.ver);
+  await link(page, 'Editar dados').tap();
+  await estaNaTela(page, 'admin', TELA.editar);
+}
+async function irParaALista(page) {
+  await link(page, 'Voltar').tap();
+  await estaNaTela(page, 'admin', TELA.lista);
+}
 async function errou(page, alvo, texto) {
   await expect(alvo).toHaveAccessibleDescription(new RegExp(`^${texto}`));
   await expect(alvo).toBeFocused();
@@ -85,7 +101,7 @@ test('1 e 2: o caminho completo, do menu até desativar e reativar, sem tocar no
   await item(page, 'Mais').tap();
   await link(page, 'Fornecedores').tap();
   await estaNaTela(page, 'admin', TELA.lista);
-  await expect(cartao(page, vizinho.nome)).toHaveText(`${vizinho.nome}(10) 95555-0000`);
+  await expect(cartao(page, vizinho.nome)).toHaveText(`${vizinho.nome}(10) 95555-0000Nada a pagar`);
   await conferir(page, 'lista');
 
   // Só com o nome.
@@ -96,33 +112,35 @@ test('1 e 2: o caminho completo, do menu até desativar e reativar, sem tocar no
   await nomeDele(page).fill(`  ${nome} `);
   await botao(page, 'Salvar').tap();
   await naLista(page, 'Fornecedor salvo.');
-  await expect(cartao(page, nome)).toHaveText(nome);
+  await expect(cartao(page, nome)).toHaveText(`${nome}Nada a pagar`);
   const [joao] = await sql('select id from fornecedores where nome = $1', [nome]);
   expect(await noBanco(joao)).toEqual({ nome, telefone: null, documento: null, ativo: true, versao: 1 });
 
   await busca(page).fill('seu joao do ACAI');
   await expect(principal(page).getByRole('link', { name: 'Seu' })).toHaveCount(1);
   await expect(cartao(page, vizinho.nome)).toHaveCount(0);
-  await cartao(page, nome).tap();
-  await estaNaTela(page, 'admin', TELA.editar);
+  await editar(page, nome);
   await expect(page).toHaveURL(servidor.url + urlDe(joao));
   await expect(nomeDele(page)).toHaveValue(nome);
   await telefone(page).fill('(10) 3456-7890');
   await documento(page).fill('12.abc.345/01de-35');
   await conferir(page, 'editar');
   await botao(page, 'Salvar').tap();
-  await naLista(page, 'Fornecedor salvo.');
+  await noFornecedor(page, 'Fornecedor salvo.');
+  await expect(principal(page)).toContainText('(10) 3456-7890');
+  await expect(principal(page)).not.toContainText('12.abc.345');
+  await irParaALista(page);
   expect(await noBanco(joao)).toEqual({ nome, telefone: '1034567890', documento: '12.abc.345/01de-35', ativo: true, versao: 2 });
   // A busca continua ao voltar, e o documento não aparece na lista.
   await expect(busca(page)).toHaveValue('seu joao do ACAI');
-  await expect(cartao(page, nome)).toHaveText(`${nome}(10) 3456-7890`);
+  await expect(cartao(page, nome)).toHaveText(`${nome}(10) 3456-7890Nada a pagar`);
   await busca(page).fill('3456 7890');
   await expect(cartao(page, nome)).toBeVisible();
   await busca(page).fill('xuxu');
   await expect(principal(page)).toContainText('Nenhum fornecedor encontrado para “xuxu”.');
   await busca(page).fill('');
 
-  await cartao(page, nome).tap();
+  await editar(page, nome);
   await expect(telefone(page)).toHaveValue('(10) 3456-7890');
   await botao(page, 'Desativar fornecedor').tap();
   await expect(page.getByRole('dialog', { name: `Desativar ${nome}?` })).toBeVisible();
@@ -132,12 +150,15 @@ test('1 e 2: o caminho completo, do menu até desativar e reativar, sem tocar no
   expect((await noBanco(joao)).ativo).toBe(true);
   await botao(page, 'Desativar fornecedor').tap();
   await pergunta(page).getByRole('button', { name: 'Desativar' }).tap();
-  await naLista(page, 'Fornecedor desativado.');
+  await noFornecedor(page, 'Fornecedor desativado.');
+  await expect(principal(page)).toContainText('Este fornecedor está desativado.');
+  await irParaALista(page);
   await expect(desativados(page)).toBeVisible();
   await conferir(page, 'lista com desativado');
-  await cartao(page, nome).tap();
+  await editar(page, nome);
   await botao(page, 'Reativar fornecedor').tap();
-  await naLista(page, 'Fornecedor reativado.');
+  await noFornecedor(page, 'Fornecedor reativado.');
+  await irParaALista(page);
   await expect(desativados(page)).toHaveCount(0);
   expect(await noBanco(joao)).toEqual({ nome, telefone: '1034567890', documento: '12.abc.345/01de-35', ativo: true, versao: 2 });
   expect(await noBanco(vizinho)).toEqual({ nome: vizinho.nome, telefone: '10955550000', documento: '529.982.247-25', ativo: true, versao: 1 });
@@ -179,7 +200,7 @@ test('2: dois admins editando o mesmo cadastro, em dois celulares: o segundo é 
     await telefone(dele).fill('10933334444');
     await nomeDele(page).fill(`${sitio.nome} do tio`);
     await botao(dele, 'Salvar').tap();
-    await naLista(dele, 'Fornecedor salvo.');
+    await noFornecedor(dele, 'Fornecedor salvo.');
     // Insistir não passa por cima.
     for (let vez = 0; vez < 2; vez += 1) {
       await botao(page, 'Salvar').tap();
@@ -200,11 +221,11 @@ test('2: dois admins editando o mesmo cadastro, em dois celulares: o segundo é 
     await expect(alerta(page)).toHaveCount(0);
     await nomeDele(page).fill(`${sitio.nome} juntos`);
     await botao(page, 'Salvar').tap();
-    await naLista(page, 'Fornecedor salvo.');
+    await noFornecedor(page, 'Fornecedor salvo.');
     expect(await noBanco(sitio)).toMatchObject({ nome: `${sitio.nome} juntos`, telefone: '10933334444', versao: 3 });
     // O outro celular vê a mudança ao voltar para a frente.
     await voltarParaFrente(dele);
-    await expect(cartao(dele, `${sitio.nome} juntos`)).toBeVisible();
+    await expect(dele.getByRole('heading', { name: `${sitio.nome} juntos`, exact: true })).toBeVisible();
   } finally {
     await outroCelular.close();
   }
@@ -217,7 +238,7 @@ test('sem internet: a lista já vista continua, "Salvar" e "Desativar" avisam e 
   await esperarApp(page);
   // O app guardado no aparelho atende da segunda abertura em diante.
   await page.reload();
-  await cartao(page, sitio.nome).tap();
+  await editar(page, sitio.nome);
   await nomeDele(page).fill(`${sitio.nome} editado`);
   await telefone(page).fill('10944445555');
   await documento(page).fill('123');
@@ -236,9 +257,10 @@ test('sem internet: a lista já vista continua, "Salvar" e "Desativar" avisam e 
   await expect(telefone(page)).toHaveValue('10944445555');
   await expect(documento(page)).toHaveValue('123');
   await botao(page, 'Salvar').tap();
-  await naLista(page, 'Fornecedor salvo.');
+  await noFornecedor(page, 'Fornecedor salvo.');
   expect(await noBanco(sitio)).toMatchObject({ nome: `${sitio.nome} editado`, telefone: '10944445555', documento: '123', versao: 2 });
 
+  await irParaALista(page);
   await expect(cartao(page, `${sitio.nome} editado`)).toBeVisible();
   await context.setOffline(true);
   await item(page, 'Pedidos').tap();
@@ -280,13 +302,13 @@ test('3: cliente e funcionário não veem nenhuma tela de fornecedores, mesmo co
   for (const papel of ['cliente', 'funcionario']) {
     await contas.entrarPelaApi(context, servidor.url, pessoas[papel]);
     const antes = servidor.pedidos.length;
-    for (const caminho of [FORNECEDORES, TELA.novo[1], urlDe(sitio)]) {
+    for (const caminho of [FORNECEDORES, TELA.novo[1], urlDe(sitio), `${TELA.ver[1]}?id=${sitio.id}`, `${FORNECEDORES}pagar/?fornecedor=${sitio.id}`, `${FORNECEDORES}estornar/?fornecedor=${sitio.id}&pagamento=${sitio.id}`]) {
       await page.goto(servidor.url + caminho);
       await estaNoInicio(page, papel);
     }
     expect(servidor.pedidos.slice(antes).filter(({ url }) => url.startsWith('/api/fornecedores'))).toEqual([]);
   }
-  expect(vistos.join('\n')).not.toMatch(/Secreto|77776666|Nome do fornecedor|Buscar fornecedor/);
+  expect(vistos.join('\n')).not.toMatch(/Secreto|77776666|Nome do fornecedor|Buscar fornecedor|Falta pagar|Nada a pagar|Valor pago/);
 });
 
 // O aviso, igual nos dois cadastros.

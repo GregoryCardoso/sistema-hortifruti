@@ -330,9 +330,30 @@ export type Cliente = {
 };
 export type DadosDoCliente = { nome: string; telefone: string; documento: string };
 // Na lista vem sem o documento, que só aparece no cadastro.
-export type FornecedorDaLista = { id: string; nome: string; telefone: string | null; ativo: boolean };
-export type Fornecedor = FornecedorDaLista & { documento: string | null; versao: number };
+type FornecedorSemConta = { id: string; nome: string; telefone: string | null; ativo: boolean };
+// `faltaPagarCentavos` negativo é adiantado (RN62). `semPreco` são os lançamentos da coleta que ainda não entram na conta.
+export type FornecedorDaLista = FornecedorSemConta & { faltaPagarCentavos: number; semPreco: number };
+export type Fornecedor = FornecedorSemConta & { documento: string | null; versao: number };
 export type DadosDoFornecedor = { nome: string; telefone: string; documento: string };
+// O cheque só existe aqui: o cliente paga com Pix, dinheiro e cartão (RN25).
+export type MetodoAoFornecedor = 'pix' | 'dinheiro' | 'cartao' | 'cheque';
+export type NovoPagamentoAoFornecedor = { id: string; valorCentavos: number; metodo: MetodoAoFornecedor; pagoEm: string };
+type Desfeito = { por: string; em: string; motivo: string };
+export type PagamentoAoFornecedor = NovoPagamentoAoFornecedor & { lancadoPor: string; lancadoEm: string; estorno: Desfeito | null };
+export type LancamentoDaConta = Omit<LancamentoComPreco, 'daEncomenda' | 'anteriorCentavos'> & { anulacao: Desfeito | null };
+// Os totais são de todo o histórico. `lancamentos` e `pagamentos`, só do `mes`. `meses` são os que têm algo, e sempre o de hoje, do mais novo para o mais antigo.
+export type ContaDoFornecedor = {
+  hoje: string;
+  fornecedor: FornecedorSemConta;
+  compradoCentavos: number;
+  pagoCentavos: number;
+  faltaPagarCentavos: number;
+  semPreco: number;
+  mes: string;
+  meses: string[];
+  lancamentos: LancamentoDaConta[];
+  pagamentos: PagamentoAoFornecedor[];
+};
 export type DadosDoEndereco = { descricao: string; referencia: string };
 export type Pessoa = {
   id: string;

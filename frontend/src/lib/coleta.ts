@@ -1,6 +1,7 @@
 import { isCancelledError, keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ler, salvar } from '@/lib/aparelho';
 import { semAcento } from '@/lib/busca';
+import { MUDA_COM_FORNECEDOR } from '@/lib/cadastros';
 import { LISTA } from '@/lib/catalogo';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { JaGravado, type Envio, type TipoDeEnvio } from '@/lib/fila';
@@ -12,7 +13,8 @@ import type { ABuscar, Coleta, CorpoDoLancamento, LancamentoDaColeta, Lancamento
 export const COLETA = ['coleta'];
 // Os preços da compra, só do admin. Um lançamento novo, anulado ou que herdou preço muda a lista.
 export const COMPRAS = ['compras'];
-export const MUDA_COM_LANCAMENTO = [COLETA, COMPRAS];
+export const MUDA_COM_PRECO_DA_COMPRA = [COMPRAS, ...MUDA_COM_FORNECEDOR];
+export const MUDA_COM_LANCAMENTO = [COLETA, ...MUDA_COM_PRECO_DA_COMPRA];
 // A data escolhida em Coleta, com o nome dela na memória: Lançar e Anular abrem o lançamento do mesmo dia.
 export const DIA_DA_COLETA = 'data-da-coleta';
 
@@ -124,7 +126,7 @@ export const envioDaColeta: TipoDeEnvio = {
     await client.cancelQueries({ queryKey: todas });
     // Sem a marca, um relógio atrasado no meio faria a cópia da memória parecer nova.
     await client.invalidateQueries({ queryKey: todas, refetchType: 'none' });
-    void client.invalidateQueries({ queryKey: COMPRAS });
+    for (const queryKey of MUDA_COM_PRECO_DA_COMPRA) void client.invalidateQueries({ queryKey });
     const deOutroDia = client.refetchQueries({ queryKey: todas, type: 'active', predicate: ({ queryKey }) => queryKey.at(-1) !== '' });
     for (let vez = 1; ; vez += 1) {
       try {

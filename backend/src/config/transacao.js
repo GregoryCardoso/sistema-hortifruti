@@ -38,12 +38,13 @@ async function escrever(pool, fn) {
 }
 
 // Lê com o RLS do usuário. Papel e usuário valem só até o fim da transação.
-async function lerComo(pool, usuarioId, fn) {
+// `mesmoInstante`: todas as consultas veem o banco como estava na primeira. Para somas e listas que precisam bater entre si.
+async function lerComo(pool, usuarioId, fn, { mesmoInstante = false } = {}) {
   if (!ehUuid(usuarioId)) {
     throw new TypeError('lerComo precisa do id do usuário da sessão.');
   }
   const iniciar = async (db) => {
-    await db.query('begin read only');
+    await db.query(mesmoInstante ? 'begin isolation level repeatable read read only' : 'begin read only');
     await db.query('set local role app_leitura');
     await db.query("select set_config('app.usuario_id', $1, true)", [usuarioId]);
   };

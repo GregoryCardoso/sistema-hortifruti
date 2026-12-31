@@ -56,8 +56,8 @@ test('6: lista em ordem, também os desativados, sem documento', async () => {
   await admin.chamar('patch', `/fornecedores/${a.id}`, { ativo: false });
   const res = await admin.chamar('get', '/fornecedores');
   const { fornecedores } = res.body.data;
-  expect(fornecedores[0]).toEqual({ id: a.id, nome: 'Água Boa', telefone: null, ativo: false });
-  expect(fornecedores.at(-1)).toEqual({ id: z.id, nome: 'Zé do Morro', telefone: '10900000052', ativo: true });
+  expect(fornecedores[0]).toEqual({ id: a.id, nome: 'Água Boa', telefone: null, ativo: false, faltaPagarCentavos: 0, semPreco: 0 });
+  expect(fornecedores.at(-1)).toEqual({ id: z.id, nome: 'Zé do Morro', telefone: '10900000052', ativo: true, faltaPagarCentavos: 0, semPreco: 0 });
   expect(res.text).not.toMatch(/documento|529\.982/);
 });
 

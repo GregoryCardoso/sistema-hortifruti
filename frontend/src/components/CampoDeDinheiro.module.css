@@ -3,11 +3,11 @@
   margin-top: var(--espaco-2);
 }
 
-.vazio {
+.suave {
   color: var(--cor-texto-suave);
 }
 
-.total {
+.forte {
   font-size: var(--letra-media);
   font-weight: var(--peso-forte);
   overflow-wrap: anywhere;

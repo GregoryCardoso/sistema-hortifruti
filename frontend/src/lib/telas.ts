@@ -53,6 +53,10 @@ export const CLIENTES = '/equipe/mais/clientes/';
 export const FORNECEDORES = '/equipe/mais/fornecedores/';
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
+const FORNECEDOR_ABERTO = `${FORNECEDORES}ver/`;
+const EDITAR_FORNECEDOR = `${FORNECEDORES}editar/`;
+const PAGAR_FORNECEDOR = `${FORNECEDORES}pagar/`;
+const ESTORNAR_PAGAMENTO = `${FORNECEDORES}estornar/`;
 
 // `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai: ver `telaDeCima`.
 // `voltarCom` é o nome, no endereço, do id que a tela de `dentroDe` precisa receber de volta. Se houver `data`, ela vai junto.
@@ -126,7 +130,10 @@ export const TELAS: Tela[] = [
   { caminho: `${CLIENTES}pessoa/`, titulo: 'Editar pessoa', papeis: ADMIN, dentroDe: CLIENTE_ABERTO, voltarCom: 'cliente' },
   { caminho: FORNECEDORES, titulo: 'Fornecedores', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${FORNECEDORES}novo/`, titulo: 'Novo fornecedor', papeis: ADMIN, dentroDe: FORNECEDORES },
-  { caminho: `${FORNECEDORES}editar/`, titulo: 'Editar fornecedor', papeis: ADMIN, dentroDe: FORNECEDORES },
+  { caminho: FORNECEDOR_ABERTO, titulo: 'Fornecedor', papeis: ADMIN, dentroDe: FORNECEDORES },
+  { caminho: EDITAR_FORNECEDOR, titulo: 'Editar fornecedor', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
+  { caminho: PAGAR_FORNECEDOR, titulo: 'Lançar pagamento', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
+  { caminho: ESTORNAR_PAGAMENTO, titulo: 'Estornar pagamento', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
   { caminho: PESSOAS_DA_EQUIPE, titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${PESSOAS_DA_EQUIPE}nova/`, titulo: 'Nova pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
   { caminho: `${PESSOAS_DA_EQUIPE}editar/`, titulo: 'Editar pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
@@ -157,7 +164,12 @@ export const telaDeCancelarEncomenda = (id: string): string => `${CANCELAR_ENCOM
 // Já com o produto de Somar por produto. O escrito à mão vai pelo nome e pela unidade.
 export const telaDeEncomendar = ({ tipo, id, nome, unidadeId }: Pick<LinhaPorProduto, 'tipo' | 'id' | 'nome' | 'unidadeId'>): string =>
   `${NOVA_ENCOMENDA}?${new URLSearchParams(tipo === 'produto' ? { produto: id } : { nome, unidade: unidadeId })}`;
-export const telaDoFornecedor = (id: string): string => `${FORNECEDORES}editar/?id=${encodeURIComponent(id)}`;
+export const verFornecedor = (id: string): string => `${FORNECEDOR_ABERTO}?id=${encodeURIComponent(id)}`;
+export const telaDeEditarFornecedor = (id: string): string => `${EDITAR_FORNECEDOR}?fornecedor=${encodeURIComponent(id)}`;
+export const telaDePagar = (fornecedor: string): string => `${PAGAR_FORNECEDOR}?fornecedor=${encodeURIComponent(fornecedor)}`;
+// `mes` é o da lista em que o pagamento foi visto: a conta traz os pagamentos de um mês por vez.
+export const telaDeEstornar = (fornecedor: string, pagamento: string, mes: string): string =>
+  `${ESTORNAR_PAGAMENTO}?fornecedor=${encodeURIComponent(fornecedor)}&pagamento=${encodeURIComponent(pagamento)}&mes=${mes}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.

@@ -27,6 +27,16 @@ export const somarDias = (dia: string, dias: number): string => new Date(Date.pa
 // "2026-12-28" vira "28/12".
 export const diaEMes = (dia: string): string => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
+// "2026-12-28" vira "28/12/2026".
+export const diaMesEAno = (dia: string): string => `${diaEMes(dia)}/${dia.slice(0, 4)}`;
+
+// "2026-12" vira "Dezembro de 2026".
+const DO_MES = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'long' });
+export function mesPorExtenso(mes: string): string {
+  const nome = DO_MES.format(new Date(`${mes}-01T00:00:00Z`));
+  return `${nome[0].toUpperCase()}${nome.slice(1)} de ${mes.slice(0, 4)}`;
+}
+
 // "2026-12-28" vira "segunda, 28/12".
 export const diaDaSemana = (dia: string): string => `${semFeira(DO_DIA.format(new Date(`${dia}T00:00:00Z`)))}, ${diaEMes(dia)}`;
 

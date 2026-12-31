@@ -44,11 +44,20 @@ test('admin: nos outros formulários o botão continua no fim do formulário, e 
   const [[{ id: pessoa }], [{ id: fornecedor }], [{ id: unidade }], [{ id: produto }]] = await Promise.all([
     sql('select id from perfis where telefone = $1', [bia.telefone]), sql("select id from fornecedores where nome = 'João'"), sql("select id from unidades where nome = 'Caixa'"), sql("select id from produtos where nome = 'Rúcula'"),
   ]);
+  const pagamento = randomUUID();
+  await sql(
+    `insert into pagamentos_fornecedor (id, fornecedor_id, valor, metodo, pago_em, lancado_por)
+     select $1, $2, 10, 'pix', (now() at time zone 'America/Sao_Paulo')::date, id from perfis where telefone = $3`,
+    [pagamento, fornecedor, contas.admin.telefone]
+  );
   const { page } = await celular(browser, contas.admin);
   const MAIS = '/equipe/mais';
   for (const [caminho, volta] of [
     [`${MAIS}/fornecedores/novo/`, `${MAIS}/fornecedores/`],
-    [`${MAIS}/fornecedores/editar/?id=${fornecedor}`, `${MAIS}/fornecedores/`],
+    [`${MAIS}/fornecedores/editar/?fornecedor=${fornecedor}`, `${MAIS}/fornecedores/ver/?id=${fornecedor}`],
+    // Link guardado, de antes da tela Fornecedor.
+    [`${MAIS}/fornecedores/editar/?id=${fornecedor}`, `${MAIS}/fornecedores/ver/?id=${fornecedor}`],
+    [`${MAIS}/fornecedores/estornar/?fornecedor=${fornecedor}&pagamento=${pagamento}`, `${MAIS}/fornecedores/ver/?id=${fornecedor}`],
     [`${MAIS}/clientes/novo/`, `${MAIS}/clientes/`],
     [`${MAIS}/clientes/editar/?cliente=${bia.clienteId}`, `${MAIS}/clientes/ver/?id=${bia.clienteId}`],
     [`${MAIS}/clientes/endereco-novo/?cliente=${bia.clienteId}`, `${MAIS}/clientes/ver/?id=${bia.clienteId}`],

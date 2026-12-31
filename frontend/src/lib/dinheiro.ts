@@ -10,17 +10,19 @@ export const PRECO_MAXIMO = 9_999_999;
 
 // Os do campo, para a tela guardar o lugar deles.
 export const ERROS_DO_PRECO = { vazio: 'Digite o preço.', formato: 'Use só números e vírgula, como 75,50.', maximo: 'Use um valor até R$ 99.999,99.' };
+type Lido = { centavos: number } | { erro: string };
 
 // Do texto direto para centavos, sem passar por número quebrado. A API confere de novo.
-export function lerPreco(texto: string): { centavos: number } | { erro: string } {
+// Outro `maximo` tem as próprias mensagens.
+export function lerPreco(texto: string, maximo = PRECO_MAXIMO, erros = ERROS_DO_PRECO): Lido {
   const limpo = texto.trim();
-  if (limpo === '') return { erro: ERROS_DO_PRECO.vazio };
+  if (limpo === '') return { erro: erros.vazio };
   const partes = FORMATO.exec(limpo);
-  if (!partes) return { erro: ERROS_DO_PRECO.formato };
+  if (!partes) return { erro: erros.formato };
   const [, simples, casasSimples, comMilhar, casasComMilhar] = partes;
   const casas = (casasSimples ?? casasComMilhar ?? '').padEnd(2, '0');
   const centavos = Number((simples ?? comMilhar).replaceAll('.', '') + casas);
-  return centavos > PRECO_MAXIMO ? { erro: ERROS_DO_PRECO.maximo } : { centavos };
+  return centavos > maximo ? { erro: erros.maximo } : { centavos };
 }
 
 // Para o campo: 7550 vira "75,50".

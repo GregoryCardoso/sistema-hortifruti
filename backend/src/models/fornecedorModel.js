@@ -1,9 +1,9 @@
 const { mapRow } = require('./modelHelpers');
 
-// Sem o documento: ele só aparece no cadastro aberto.
+// Sem o documento: ele só aparece no cadastro aberto. Só o admin tem linhas: quem coleta recebe os nomes por `coletaModel.listarFornecedores`.
 async function listar(db) {
-  const { rows } = await db.query('select id, nome, telefone, ativo from fornecedores');
-  return rows.map((row) => mapRow(row));
+  const { rows } = await db.query('select f.id, f.nome, f.telefone, f.ativo, r.falta_pagar, r.sem_preco from fornecedores f join fornecedores_resumo r on r.id = f.id');
+  return rows.map((row) => mapRow(row, { dinheiro: ['falta_pagar'], inteiro: ['sem_preco'] }));
 }
 
 async function buscar(db, id) {

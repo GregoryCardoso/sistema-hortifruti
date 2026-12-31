@@ -1,0 +1,106 @@
+.tela,
+.secao,
+.dados,
+.linhas,
+.linha {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  overflow-wrap: anywhere;
+}
+
+.secao,
+.linhas {
+  gap: var(--espaco-3);
+}
+
+.dados {
+  gap: var(--espaco-1);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+/* O número que a tela existe para mostrar. */
+.falta {
+  font-size: var(--letra-titulo-menor);
+  font-weight: var(--peso-forte);
+  line-height: 1.2;
+}
+
+/* Com letra ampliada ou valor comprido, o número passa para a linha de baixo. */
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--espaco-3);
+}
+
+.total dd {
+  margin: 0;
+  font-weight: var(--peso-forte);
+}
+
+.totais {
+  margin: 0;
+}
+
+.suave {
+  color: var(--cor-texto-suave);
+}
+
+.linhas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linha {
+  gap: var(--espaco-1);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+}
+
+.nome {
+  font-weight: var(--peso-forte);
+}
+
+.estornar {
+  align-self: flex-end;
+  width: auto;
+  min-height: var(--toque);
+}
+
+.desativado {
+  padding: var(--espaco-3);
+  border-radius: var(--raio-campo);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+.metodos {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.metodos > legend {
+  padding: 0;
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+/* Duas por linha. Com letra ampliada, uma. */
+.opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 0 var(--espaco-3);
+}

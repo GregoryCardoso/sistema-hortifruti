@@ -20,3 +20,8 @@ test('o que não dá para entender, vazio e alto demais têm cada um a sua mensa
   for (const texto of ['', '  ']) expect(lerPreco(texto)).toEqual({ erro: 'Digite o preço.' });
   for (const texto of ['100000', '100.000,00', '999999999']) expect(lerPreco(texto)).toEqual({ erro: 'Use um valor até R$ 99.999,99.' });
 });
+
+test('outro máximo, com as mensagens dele', () => {
+  const erros = { vazio: 'Falta.', formato: 'Formato.', maximo: 'Alto.' };
+  expect(['999.999,99', '1000000', '', '1.5.0'].map((texto) => lerPreco(texto, 99_999_999, erros))).toEqual([{ centavos: 99_999_999 }, { erro: 'Alto.' }, { erro: 'Falta.' }, { erro: 'Formato.' }]);
+});

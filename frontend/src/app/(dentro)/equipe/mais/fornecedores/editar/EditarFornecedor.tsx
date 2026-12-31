@@ -1,18 +1,19 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'next/navigation';
-import Consulta, { NaoEncontrado } from '@/components/Consulta';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
+import Consulta from '@/components/Consulta';
 import { SO_AO_ABRIR } from '@/lib/catalogo';
-import { FORNECEDORES } from '@/lib/telas';
-import { ApiRequestError, buscarFornecedor } from '@/services/api';
+import { fornecedorSumiu } from '@/lib/contaDoFornecedor';
+import { telaDeEditarFornecedor } from '@/lib/telas';
+import { buscarFornecedor } from '@/services/api';
 import FormularioDoFornecedor from '../FormularioDoFornecedor';
-
-const NaoAchado = () => <NaoEncontrado texto="Fornecedor não encontrado." caminho={FORNECEDORES} acao="Ver fornecedores" />;
+import { FornecedorNaoEncontrado } from '../Partes';
 
 function Aberto({ id }: { id: string }) {
   const consulta = useQuery({ queryKey: ['formulario-do-fornecedor', id], queryFn: ({ signal }) => buscarFornecedor(id, signal), ...SO_AO_ABRIR });
-  if (consulta.error instanceof ApiRequestError && consulta.error.code === 'FORNECEDOR_NAO_ENCONTRADO') return <NaoAchado />;
+  if (fornecedorSumiu(consulta.error)) return <FornecedorNaoEncontrado />;
   return (
     <Consulta consulta={consulta} avisarAntiga={false}>
       {(fornecedor) => (
@@ -28,6 +29,13 @@ function Aberto({ id }: { id: string }) {
 }
 
 export default function EditarFornecedor() {
-  const id = useSearchParams().get('id');
-  return id ? <Aberto key={id} id={id} /> : <NaoAchado />;
+  const busca = useSearchParams();
+  const router = useRouter();
+  // O link guardado, de antes da tela Fornecedor, vem com `?id=`. O endereço é trocado para "Voltar" saber de quem é.
+  const antigo = busca.get('fornecedor') ? null : busca.get('id');
+  const id = busca.get('fornecedor') ?? antigo;
+  useEffect(() => {
+    if (antigo) router.replace(telaDeEditarFornecedor(antigo));
+  }, [antigo, router]);
+  return id ? <Aberto key={id} id={id} /> : <FornecedorNaoEncontrado />;
 }

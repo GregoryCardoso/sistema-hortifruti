@@ -26,9 +26,9 @@ const DOCUMENTO = 'CPF ou CNPJ (opcional)';
 const AVISO = 'Este CPF ou CNPJ parece errado. Confira. Você pode salvar assim mesmo.';
 const joao: Fornecedor = { id: 'f1', nome: 'Seu João', telefone: '10900000004', documento: '529.982.247-25', ativo: true, versao: 3 };
 const LISTA: FornecedorDaLista[] = [
-  { id: 'f3', nome: 'Antigo', telefone: '1033334444', ativo: false },
-  { id: 'f2', nome: 'Maria', telefone: null, ativo: true },
-  { id: 'f1', nome: 'Seu João', telefone: '10900000004', ativo: true },
+  { id: 'f3', nome: 'Antigo', telefone: '1033334444', ativo: false, faltaPagarCentavos: 40000, semPreco: 0 },
+  { id: 'f2', nome: 'Maria', telefone: null, ativo: true, faltaPagarCentavos: 0, semPreco: 0 },
+  { id: 'f1', nome: 'Seu João', telefone: '10900000004', ativo: true, faltaPagarCentavos: 9000, semPreco: 2 },
 ];
 const mercado: Cliente = { id: 'c1', nome: 'Mercado', telefone: '10900000005', documento: '123', ativo: true, versao: 1, enderecos: [] };
 
@@ -74,8 +74,10 @@ const titulos = () => within(screen.getByRole('main')).queryAllByRole('link').ma
 
 test('lista: desativados no fim, sem telefone também, e busca por nome sem acento e por telefone', async () => {
   abrir('fornecedores/', <ListaDeFornecedores />);
-  expect(await screen.findByRole('link', { name: /João/ })).toHaveTextContent(/^Seu João\(10\) 90000-0004$/);
-  expect(screen.getByRole('link', { name: 'Maria' })).toHaveAttribute('href', expect.stringMatching(/\/fornecedores\/editar\/?\?id=f2$/));
+  expect(await screen.findByRole('link', { name: /João/ })).toHaveTextContent(/^Seu João\(10\) 90000-0004Falta pagar, até agora, R\$ 90,002 lançamentos sem preço$/);
+  expect(screen.getByRole('link', { name: /Antigo/ })).toHaveTextContent(/Falta pagar R\$ 400,00/);
+  expect(screen.getByRole('link', { name: /Maria/ })).toHaveAttribute('href', expect.stringMatching(/\/fornecedores\/ver\/?\?id=f2$/));
+  expect(screen.getByRole('link', { name: /Maria/ })).toHaveTextContent(/^MariaNada a pagar$/);
   expect(titulos()).toEqual(['Maria', 'Seu João', 'Antigo']);
   expect(screen.getByRole('heading', { name: 'Desativados' })).toBeInTheDocument();
   for (const [busca, achados] of [['joao', ['Seu João']], ['(10) 90000-0004', ['Seu João']], ['3333-4444', ['Antigo']], ['mar', ['Maria']]] as const) {
@@ -111,7 +113,7 @@ test('novo: só com o nome; erro no campo mantém o digitado, com o foco; salvo,
 });
 
 test('editar: "Ver como ficou" traz o que o outro salvou, e a versão nova vai ao salvar', async () => {
-  abrir('fornecedores/editar/?id=f1', <EditarFornecedor />);
+  abrir('fornecedores/editar/?fornecedor=f1', <EditarFornecedor />);
   expect(await screen.findByLabelText('Telefone (opcional)')).toHaveValue('(10) 90000-0004');
   expect(campo(DOCUMENTO)).toHaveValue('529.982.247-25');
   expect(campo(DOCUMENTO)).not.toHaveAccessibleDescription();
@@ -124,29 +126,35 @@ test('editar: "Ver como ficou" traz o que o outro salvou, e a versão nova vai a
   await waitFor(() => expect(campo('Nome do fornecedor')).toHaveValue('Nome do sócio'));
   api['PUT /fornecedores/f1'] = () => ok({ fornecedor: joao });
   fireEvent.click(botao('Salvar'));
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(BASE));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`${BASE}ver/?id=f1`));
   expect(corpoDe('PUT')).toEqual({ nome: 'Nome do sócio', telefone: '(10) 90000-0004', documento: '529.982.247-25', versao: 4 });
 });
 
 test('desativar pergunta antes; reativar, não', async () => {
-  abrir('fornecedores/editar/?id=f1', <EditarFornecedor />);
+  abrir('fornecedores/editar/?fornecedor=f1', <EditarFornecedor />);
   fireEvent.click(await screen.findByRole('button', { name: 'Desativar fornecedor' }));
   const pergunta = screen.getByRole('dialog', { name: 'Desativar Seu João?' });
   expect(pergunta).toHaveAccessibleDescription('Ele sai das opções para novos lançamentos. O que já foi lançado continua. Você pode reativar quando quiser.');
   api['PATCH /fornecedores/f1'] = () => ok({ fornecedor: { ...joao, ativo: false } });
   fireEvent.click(within(pergunta).getByRole('button', { name: 'Desativar' }));
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(BASE));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`${BASE}ver/?id=f1`));
   expect(corpoDe('PATCH')).toEqual({ ativo: false });
   cleanup();
   api['GET /fornecedores/f1'] = () => ok({ fornecedor: { ...joao, ativo: false } });
-  abrir('fornecedores/editar/?id=f1', <EditarFornecedor />);
+  abrir('fornecedores/editar/?fornecedor=f1', <EditarFornecedor />);
   fireEvent.click(await screen.findByRole('button', { name: 'Reativar fornecedor' }));
   await waitFor(() => expect(corpoDe('PATCH')).toEqual({ ativo: true }));
 });
 
+test('o link guardado, com `?id=`, abre o cadastro e troca o endereço, para "Voltar" saber de quem é', async () => {
+  abrir('fornecedores/editar/?id=f1', <EditarFornecedor />);
+  expect(await screen.findByLabelText('Nome do fornecedor')).toHaveValue('Seu João');
+  expect(router.replace).toHaveBeenCalledWith(`${BASE}editar/?fornecedor=f1`);
+});
+
 test('id que falta ou não existe leva para a lista', async () => {
   api['GET /fornecedores/x'] = () => recusa(404, 'FORNECEDOR_NAO_ENCONTRADO', 'Fornecedor não encontrado.');
-  for (const busca of ['', '?id=x']) {
+  for (const busca of ['', '?fornecedor=x', '?id=x']) {
     abrir(`fornecedores/editar/${busca}`, <EditarFornecedor />);
     expect(await screen.findByText('Fornecedor não encontrado.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver fornecedores' })).toHaveAttribute('href', expect.stringMatching(/\/fornecedores\/?$/));
@@ -191,7 +199,7 @@ test.each([
 
 test('aviso ao abrir a edição com documento errado, em cliente e em fornecedor', async () => {
   api['GET /fornecedores/f1'] = () => ok({ fornecedor: { ...joao, documento: '529.982.247-24' } });
-  for (const [endereco, tela] of [['fornecedores/editar/?id=f1', <EditarFornecedor key="f" />], ['clientes/editar/?cliente=c1', <EditarCliente key="c" />]] as const) {
+  for (const [endereco, tela] of [['fornecedores/editar/?fornecedor=f1', <EditarFornecedor key="f" />], ['clientes/editar/?cliente=c1', <EditarCliente key="c" />]] as const) {
     abrir(endereco, tela);
     expect(await screen.findByLabelText(DOCUMENTO)).toHaveAccessibleDescription(expect.stringContaining(AVISO));
     expect(screen.getByLabelText(DOCUMENTO)).not.toHaveFocus();

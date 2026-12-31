@@ -49,9 +49,11 @@ afterAll(async () => {
 
 const rotasDe = (router) => router.stack.flatMap(({ route }) => [...new Set(route.stack.map(({ method }) => method))].map((m) => [m, route.path]));
 
-test('3: as rotas de fornecedores são só estas cinco, e nenhuma apaga', () => {
+test('3: as rotas de fornecedores são só estas, e nenhuma apaga', () => {
   const [, router] = ROTAS.find(([caminho]) => caminho === '/fornecedores');
-  expect(rotasDe(router).map((r) => r.join(' ')).sort()).toEqual(['get /', 'get /:id', 'patch /:id', 'post /', 'put /:id']);
+  expect(rotasDe(router).map((r) => r.join(' ')).sort()).toEqual([
+    'get /', 'get /:id', 'get /:id/conta', 'patch /:id', 'post /', 'post /:id/pagamentos', 'post /:id/pagamentos/:pagamentoId/estornar', 'put /:id',
+  ]);
 });
 
 test('3 e 6: nenhuma leitura da API entrega contato ou documento ao funcionário e ao cliente; o nome, só nas opções da coleta', async () => {
@@ -81,6 +83,7 @@ test('6: para o admin, o documento só vem no cadastro aberto, em nenhuma lista'
     const res = await pessoas.admin.chamar('get', rota.replace(/(.)\/$/, '$1'));
     expect([rota, DOCUMENTOS.test(res.text ?? '')]).toEqual([rota, false]);
   }
+  expect(DOCUMENTOS.test((await pessoas.admin.chamar('get', `/fornecedores/${segredo.id}/conta`)).text)).toBe(false);
   expect((await pessoas.admin.chamar('get', `/fornecedores/${segredo.id}`)).body.data.fornecedor.documento).toBe('SEGREDO-F');
   expect((await pessoas.admin.chamar('get', `/clientes/${loja.clienteId}`)).body.data.cliente.documento).toBe('SEGREDO-C');
 });

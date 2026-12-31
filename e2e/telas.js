@@ -12,6 +12,8 @@ const DENTRO_DE_MAIS = [
   ['Equipe', '/equipe/mais/equipe/'],
   ['Configurações', '/equipe/mais/configuracoes/'],
 ];
+// A conta de um fornecedor.
+const DO_FORNECEDOR = [['Fornecedor', '/equipe/mais/fornecedores/ver/'], ['Lançar pagamento', '/equipe/mais/fornecedores/pagar/'], ['Estornar pagamento', '/equipe/mais/fornecedores/estornar/']];
 // Abertas a partir de Produtos, de Unidades, de Clientes, de Fornecedores e de Equipe, só pelo admin.
 const CADASTROS = [
   ['Novo produto', '/equipe/mais/produtos/novo/'], ['Editar produto', '/equipe/mais/produtos/editar/'],
@@ -20,6 +22,7 @@ const CADASTROS = [
   ['Novo endereço', '/equipe/mais/clientes/endereco-novo/'], ['Editar endereço', '/equipe/mais/clientes/endereco/'],
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
   ['Novo fornecedor', '/equipe/mais/fornecedores/novo/'], ['Editar fornecedor', '/equipe/mais/fornecedores/editar/'],
+  ...DO_FORNECEDOR,
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
 // Abertas a partir de Pedidos, só pelo admin.
@@ -87,5 +90,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_FORNECEDOR, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

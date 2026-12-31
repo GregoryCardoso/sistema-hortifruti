@@ -121,6 +121,8 @@ test('do pedido à chegada: encomendar com preço, o funcionário busca e lança
   await conferir(dono, 'Encomenda');
   await foto(dono, 'encomenda');
 
+  // Conferir e fotografar mexem na tela, e o toque logo depois é ignorado: ver lib/toque.ts.
+  await dono.waitForTimeout(600);
   await link(dono, 'Mudar preço').tap();
   await estaNaTela(dono, 'admin', PRECO);
   await dono.getByLabel('Preço de 1 Caixa, em R$').fill('40');

@@ -8,19 +8,18 @@ import Formulario from '@/components/ui/Formulario';
 import VerComoFicou from '@/components/VerComoFicou';
 import { MUDA_COM_FORNECEDOR } from '@/lib/cadastros';
 import { useEnvio, useGravacao } from '@/lib/envio';
-import { FORNECEDORES } from '@/lib/telas';
+import { FORNECEDORES, verFornecedor } from '@/lib/telas';
 import { formatarTelefone } from '@/lib/telefone';
 import { alterarFornecedor, criarFornecedor, ligarFornecedor } from '@/services/api';
 import type { Fornecedor } from '@/types/api';
 
-const GRAVACAO = { lista: FORNECEDORES, muda: MUDA_COM_FORNECEDOR };
-
 type Props = { fornecedor?: Fornecedor; verComoFicou?: () => Promise<void> };
 
-// Sem `fornecedor`, cria um novo. Termina sempre na lista.
+// Sem `fornecedor`, cria um novo e termina na lista. Ao editar, volta para ele.
 export default function FormularioDoFornecedor({ fornecedor, verComoFicou }: Props) {
-  const { enviando, erro, gravar } = useGravacao(GRAVACAO);
-  const ligar = useGravacao(GRAVACAO);
+  const gravacao = { lista: fornecedor ? verFornecedor(fornecedor.id) : FORNECEDORES, muda: MUDA_COM_FORNECEDOR };
+  const { enviando, erro, gravar } = useGravacao(gravacao);
+  const ligar = useGravacao(gravacao);
   const recarga = useEnvio();
   const [nome, setNome] = useState(fornecedor?.nome ?? '');
   const [telefone, setTelefone] = useState(formatarTelefone(fornecedor?.telefone ?? ''));

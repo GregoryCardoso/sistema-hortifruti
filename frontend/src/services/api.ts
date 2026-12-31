@@ -1,6 +1,6 @@
 import type {
-  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovoLancamento, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
+  AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -423,6 +423,20 @@ export async function alterarFornecedor(id: string, dados: DadosDoFornecedor & {
 
 export async function ligarFornecedor(id: string, ativo: boolean): Promise<Fornecedor> {
   return (await request<{ fornecedor: Fornecedor }>(doFornecedor(id), { method: 'PATCH', body: { ativo } })).fornecedor;
+}
+
+// `mes` vazio é o de hoje.
+export function verContaDoFornecedor(id: string, mes: string, signal?: AbortSignal): Promise<ContaDoFornecedor> {
+  return request<ContaDoFornecedor>(`${doFornecedor(id)}/conta${mes ? `?${new URLSearchParams({ mes })}` : ''}`, { signal });
+}
+
+export function pagarFornecedor(id: string, pagamento: NovoPagamentoAoFornecedor): Promise<{ pagamento: PagamentoAoFornecedor; repetido: boolean }> {
+  return request<{ pagamento: PagamentoAoFornecedor; repetido: boolean }>(`${doFornecedor(id)}/pagamentos`, { method: 'POST', body: pagamento });
+}
+
+export async function estornarPagamentoAoFornecedor(id: string, pagamentoId: string, motivo: string): Promise<PagamentoAoFornecedor> {
+  const { pagamento } = await request<{ pagamento: PagamentoAoFornecedor }>(`${doFornecedor(id)}/pagamentos/${encodeURIComponent(pagamentoId)}/estornar`, { method: 'POST', body: { motivo } });
+  return pagamento;
 }
 
 export async function listarEquipe(signal?: AbortSignal): Promise<Pessoa[]> {

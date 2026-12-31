@@ -15,6 +15,8 @@ beforeAll(async () => {
 afterAll(() => banco?.apagar());
 
 const TABELAS = Object.keys(REGRAS);
+// Não têm RLS próprio nem aceitam escrita: valem as regras das tabelas que elas leem.
+const VISOES = ['notas_resumo', 'fornecedores_resumo'];
 const LER_TUDO = TABELAS.map((t) => `select '${t}' as tabela, ${chaveDe(t)}::text as chave from ${t}`).join(' union all ');
 
 // Como `lerComo`, mas também sem usuário, que `lerComo` recusa.
@@ -189,7 +191,7 @@ test('7: ninguém lê as tabelas proibidas por app_leitura, nem o admin', async 
 test('7: app_leitura não escreve nem fora do modo somente leitura', async () => {
   const db = await pool.connect();
   try {
-    for (const tabela of [...TABELAS.filter((t) => t !== 'notas_resumo'), ...PROIBIDAS]) {
+    for (const tabela of [...TABELAS.filter((t) => !VISOES.includes(t)), ...PROIBIDAS]) {
       const chave = chaveDe(tabela);
       for (const sql of [`insert into ${tabela} default values`, `update ${tabela} set ${chave} = ${chave}`, `delete from ${tabela}`, `truncate ${tabela}`]) {
         await db.query('begin');
@@ -273,7 +275,7 @@ describe('as conferências falham quando a proteção é estragada', () => {
     expect(await estragando('select 1', (db) => conferirLeituras(lerNaTransacao(db)))).toEqual([]);
   });
 
-  test.each(TABELAS.filter((t) => t !== 'notas_resumo'))('RLS desligado em %s', async (tabela) => {
+  test.each(TABELAS.filter((t) => !VISOES.includes(t)))('RLS desligado em %s', async (tabela) => {
     await estragando(`alter table ${tabela} disable row level security`, async (db) => {
       expect(await conferirEstrutura(db)).toEqual([`${tabela} sem RLS`]);
       expect(await conferirLeituras(lerNaTransacao(db), [cenario.viewer['nao-definido']])).toContainEqual(expect.stringMatching(`nao-definido LEU ${tabela} `));
@@ -311,8 +313,10 @@ describe('as conferências falham quando a proteção é estragada', () => {
     ['funcionário vê encomenda', trocar('encomendas', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU encomendas/],
     ['funcionário vê o preço da encomenda', trocar('encomenda_precos', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU encomenda_precos/],
     ['funcionário vê o que abateu', trocar('encomenda_coletas', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU encomenda_coletas/],
+    ['funcionário vê o pagamento ao fornecedor', trocar('pagamentos_fornecedor', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU pagamentos_fornecedor/],
     ['segunda política que libera tudo', 'create policy outra on pedidos for select using (true)', /^clienteA LEU pedidos .*"dono":"B"/],
     ['visão com a permissão do dono', 'alter view notas_resumo set (security_invoker = false)', /^clienteA LEU notas_resumo .*"dono":"B"/],
+    ['visão do que falta pagar com a permissão do dono', 'alter view fornecedores_resumo set (security_invoker = false)', /^funcionario1 LEU fornecedores_resumo/],
   ])('%s', async (_nome, sql, esperado) => {
     const erros = await estragando(sql, (db) => conferirLeituras(lerNaTransacao(db)));
     expect(erros).toContainEqual(expect.stringMatching(esperado));

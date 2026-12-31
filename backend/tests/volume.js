@@ -7,7 +7,9 @@ const pedidoModel = require('../src/models/pedidoModel');
 const coletaService = require('../src/services/coletaService');
 const compraService = require('../src/services/compraService');
 const encomendaService = require('../src/services/encomendaService');
+const fornecedorService = require('../src/services/fornecedorService');
 const notaService = require('../src/services/notaService');
+const pagamentoFornecedorService = require('../src/services/pagamentoFornecedorService');
 const painelService = require('../src/services/painelService');
 const precoService = require('../src/services/precoService');
 const { criarBanco } = require('./bancoTemporario');
@@ -84,6 +86,11 @@ const DADOS = `
     select k.id, 35, a.id, k.lancado_em, k.lancado_em + interval '1 minute' from com_preco k cross join (select id from perfis where papel = 'admin') a where k.n % 10 > 0 and k.n % 5 = 1;
   insert into coleta_precos (coleta_id, preco_unitario, definido_por, definido_em)
     select k.id, 38.55, a.id, k.lancado_em + interval '1 minute' from com_preco k cross join (select id from perfis where papel = 'admin') a where k.n % 10 > 0;
+  -- dois pagamentos por semana a cada fornecedor, um em cada dez estornado
+  insert into pagamentos_fornecedor (id, fornecedor_id, valor, metodo, pago_em, lancado_por, estornado_por, estornado_em, motivo_estorno)
+    select gen_random_uuid(), f.id, 1000 + f.n + d, 'cheque', ${HOJE} - d, a.id,
+           case when (f.n + d) % 10 = 0 then a.id end, case when (f.n + d) % 10 = 0 then now() end, case when (f.n + d) % 10 = 0 then 'Valor errado' end
+    from quem f cross join generate_series(0, 298) d cross join (select id from perfis where papel = 'admin') a where d % 7 in (0, 3);
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 100, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 100, recebido_por from pagamentos;
@@ -143,6 +150,23 @@ async function main() {
           [data]
         )
       ).rows[0].total;
+    // O que falta pagar a todos, a um, e as listas do mês dele, em centavos, contra uma conta à parte sobre as linhas cruas.
+    const { rows: [{ id: umFornecedor }] } = await db.query('select id from quem where n = 0');
+    const faltaPagar = async (id) =>
+      (
+        await db.query(
+          `select ((select sum(round(k.quantidade * p.preco_unitario, 2)) from coletas k join coleta_precos p on p.coleta_id = k.id and p.trocado_em is null
+                    where k.anulado_em is null and ($1::uuid is null or k.fornecedor_id = $1))
+                 - (select sum(valor) from pagamentos_fornecedor where estornado_em is null and ($1::uuid is null or fornecedor_id = $1))) * 100 as falta`,
+          [id]
+        )
+      ).rows.map(({ falta }) => Number(falta))[0];
+    const { rows: [{ noMes }] } = await db.query(
+      `select ((select count(*) from coletas where fornecedor_id = $1 and to_char(lancado_em at time zone 'America/Sao_Paulo', 'YYYY-MM') = to_char(${HOJE} - 40, 'YYYY-MM'))
+             + (select count(*) from pagamentos_fornecedor where fornecedor_id = $1 and to_char(pago_em, 'YYYY-MM') = to_char(${HOJE} - 40, 'YYYY-MM')))::int as "noMes"`,
+      [umFornecedor]
+    );
+    const contaDele = (mes) => pagamentoFornecedorService.verConta(contexto, admin, umFornecedor, { mes });
     const { rows: [{ atrasadas }] } = await db.query(`select count(*)::int as atrasadas from notas where status = 'em_rota' and data_entrega < ${HOJE}`);
     const pendentes = (data) => async () => (await painelService.verPedidos(contexto, admin, { data })).clientes.flatMap(({ entregas }) => entregas).flatMap(({ pedidos }) => pedidos);
     const somados = (data) => async () => ({ length: (await painelService.somarPorProduto(contexto, admin, { data })).linhas.reduce((soma, linha) => soma + linha.total, 0) });
@@ -180,6 +204,9 @@ async function main() {
       ['compras sem preço, admin', admin, async () => (await compraService.ver(contexto, admin, {})).fornecedores.flatMap((f) => f.lancamentos), 200],
       ['compras de hoje, admin (centavos)', admin, compras(hoje), await compradoNoDia(hoje)],
       ['compras de ontem, admin (centavos)', admin, compras(ontem), await compradoNoDia(ontem)],
+      ['fornecedores com o que falta pagar, admin (centavos)', admin, async () => ({ length: (await fornecedorService.listar(contexto, admin)).reduce((soma, f) => soma + f.faltaPagarCentavos, 0) }), await faltaPagar(null)],
+      ['conta de um fornecedor, admin (centavos)', admin, async () => ({ length: (await contaDele()).faltaPagarCentavos }), await faltaPagar(umFornecedor)],
+      ['conta de outro mês, admin (linhas)', admin, async () => { const { lancamentos, pagamentos } = await contaDele((await dia(-40)).slice(0, 7)); return [...lancamentos, ...pagamentos]; }, noMes],
       ['opções da coleta, funcionário', funcionario, async () => (await coletaService.opcoes(contexto, { id: funcionario })).produtos, 200],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
