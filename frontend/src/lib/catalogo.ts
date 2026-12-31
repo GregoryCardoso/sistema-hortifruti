@@ -11,6 +11,8 @@ const PRODUTOS = ['produtos'];
 const UNIDADES = ['unidades'];
 const PRECOS = ['precos'];
 export const NOTAS = ['notas'];
+// O que entra, sai ou é pedido muda a conta do estoque: quem grava qualquer um deles a esquece.
+export const ESTOQUE = ['estoque'];
 
 export const useProdutos = () => useQuery({ queryKey: PRODUTOS, queryFn: ({ signal }) => listarProdutos(signal), ...LISTA });
 export const useUnidades = () => useQuery({ queryKey: UNIDADES, queryFn: ({ signal }) => listarUnidades(signal), ...LISTA });

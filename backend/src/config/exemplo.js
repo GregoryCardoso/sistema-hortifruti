@@ -311,12 +311,13 @@ async function criarVendaNaPedra(db, hoje) {
   });
   if (!criada) return;
   for (const [produtoUnidadeId, quantidade, preco] of [[TOMATE_CAIXA, 3, '75.00'], [ALFACE_MOLHO, 10, '3.00']]) {
-    await inserir(db, 'venda_pedra_itens', {
-      venda_id: vendaId,
-      produto_unidade_id: produtoUnidadeId,
-      quantidade,
-      preco_unitario: preco,
-    });
+    // O nome, a unidade e o conteúdo de agora, como a API grava.
+    await db.query(
+      `insert into venda_pedra_itens (venda_id, produto_unidade_id, nome, unidade, conteudo, quantidade, preco_unitario)
+       select $1, v.id, p.nome, u.nome, v.conteudo, $3, $4
+       from produto_unidades v join produtos p on p.id = v.produto_id join unidades u on u.id = v.unidade_id where v.id = $2`,
+      [vendaId, produtoUnidadeId, quantidade, preco]
+    );
   }
 }
 

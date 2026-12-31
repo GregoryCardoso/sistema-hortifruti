@@ -41,17 +41,24 @@ async function criarBanco({ migrar = true } = {}) {
   return { pool, nome, apagar };
 }
 
-// O RLS de `notas` usa o relógio do banco, que nenhum teste controla. Troca só o `now()` dele por um instante fixo: o resto da regra continua o da migração.
-async function pararRelogioDoRls(pool, instante) {
-  const { rows } = await pool.query("select qual from pg_policies where schemaname = 'public' and tablename = 'notas' and policyname = 'ler'");
+// O RLS de `notas` e o de `vendas_pedra` usam o relógio do banco, que nenhum teste controla. Troca só o `now()` dele por um instante fixo: o resto da regra continua o da migração.
+async function pararRelogioDoRls(pool, instante, tabela = 'notas') {
+  const { rows } = await pool.query("select qual from pg_policies where schemaname = 'public' and tablename = $1 and policyname = 'ler'", [tabela]);
   const RELOGIO = /now\(\)|'[^']+'::timestamp with time zone/g;
-  if (!RELOGIO.test(rows[0].qual)) throw new Error('A política de notas não usa mais now().');
-  await pool.query(`alter policy ler on notas using (${rows[0].qual.replace(RELOGIO, `'${new Date(instante).toISOString()}'::timestamptz`)})`);
+  if (!RELOGIO.test(rows[0].qual)) throw new Error(`A política de ${tabela} não usa mais now().`);
+  await pool.query(`alter policy ler on ${tabela} using (${rows[0].qual.replace(RELOGIO, `'${new Date(instante).toISOString()}'::timestamptz`)})`);
 }
 
 // Para os testes das migrações anteriores, que voltam o banco à mão. Cada um desfaz também as migrações de depois dele.
 // O lançamento feito depois da v012 não cabe na tabela de antes e sai.
-const DESFAZER_V018 = `
+const DESFAZER_V020 = 'drop table contagens;';
+const DESFAZER_V019 = `${DESFAZER_V020}
+  alter table venda_pedra_itens drop constraint venda_pedra_itens_check, drop column unidade, drop column conteudo, alter column nome drop not null;
+  alter table venda_pedra_itens rename column nome to nome_digitado;
+  alter table venda_pedra_itens add constraint venda_pedra_itens_check
+    check (produto_unidade_id is not null or (nome_digitado is not null and unidade_digitada_id is not null));
+  alter table vendas_pedra drop column vendida_em;`;
+const DESFAZER_V018 = `${DESFAZER_V019}
   drop function saldos_a_receber(); drop view pagamentos_resumo;
   drop index aplicacao_ativa, aplicacoes_por_pagamento, aplicacoes_por_uso, pagamentos_por_cliente;
   alter table pagamento_notas drop column uso_id;
@@ -88,4 +95,4 @@ async function apagarEsquecidos() {
   });
 }
 
-module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, DESFAZER_V014, DESFAZER_V015, DESFAZER_V016, DESFAZER_V017, DESFAZER_V018, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };
+module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, DESFAZER_V014, DESFAZER_V015, DESFAZER_V016, DESFAZER_V017, DESFAZER_V018, DESFAZER_V019, DESFAZER_V020, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };

@@ -18,12 +18,14 @@ type Props = {
   // Outra ação da tela está em andamento: nada aqui responde.
   travado?: boolean;
   onEnviar: () => void;
+  // Um segundo botão, antes do principal. `enviando` diz que foi ele o tocado: só o tocado mostra carregando, e os dois ficam travados.
+  outraAcao?: { botao: string; enviando: boolean; onEnviar: () => void };
   rodape?: ReactNode;
   children: ReactNode;
 };
 
 export default function Formulario({
-  className = '', erro, saida, botao, botaoPreso = false, enviando, esperando = false, travado = false, onEnviar, rodape, children,
+  className = '', erro, saida, botao, botaoPreso = false, enviando, esperando = false, travado = false, onEnviar, outraAcao, rodape, children,
 }: Props) {
   const campos = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -55,10 +57,21 @@ export default function Formulario({
     onEnviar();
   };
 
-  const enviarBotao = (
-    <Button ref={enviar} type="submit" form={id} loading={enviando || esperando}>
+  const pelaOutra = enviando && outraAcao?.enviando === true;
+  const principal = (
+    <Button ref={enviar} type="submit" form={id} loading={(enviando || esperando) && !pelaOutra} disabled={pelaOutra}>
       {botao}
     </Button>
+  );
+  const enviarBotao = outraAcao ? (
+    <div className={styles.duas}>
+      <Button variant="secundaria" loading={pelaOutra} disabled={enviando && !pelaOutra} onClick={outraAcao.onEnviar}>
+        {outraAcao.botao}
+      </Button>
+      {principal}
+    </div>
+  ) : (
+    principal
   );
   return (
     <form id={id} className={`${styles.formulario} ${className}`} noValidate inert={travado} onSubmit={aoEnviar}>

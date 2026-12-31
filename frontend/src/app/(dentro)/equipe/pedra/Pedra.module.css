@@ -1,0 +1,84 @@
+.tela,
+.secao,
+.dados,
+.linhas,
+.linha {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  overflow-wrap: anywhere;
+}
+
+.secao,
+.linhas {
+  gap: var(--espaco-3);
+}
+
+.dados,
+.linha {
+  gap: var(--espaco-1);
+}
+
+.titulo {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.valor {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.suave {
+  color: var(--cor-texto-suave);
+}
+
+.linhas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linhas:empty {
+  display: none;
+}
+
+.linha {
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+}
+
+.nome {
+  font-weight: var(--peso-forte);
+}
+
+.linha .acao {
+  align-self: flex-end;
+  width: auto;
+  min-height: var(--toque);
+}
+
+/* Os dois modos lado a lado, e o nome da forma com o campo dela. Com letra ampliada, um por linha. */
+.modos,
+.forma {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--espaco-2) var(--espaco-3);
+}
+
+/* A linha tem sempre a altura do maior texto que cabe nela. O erro tem um ícone antes e uma margem em cima. */
+.forte {
+  font-size: var(--letra-media);
+  font-weight: var(--peso-forte);
+}
+
+.erro {
+  padding: var(--espaco-2) 0 0 max(2rem, 24px + var(--espaco-2));
+  font-weight: var(--peso-forte);
+}

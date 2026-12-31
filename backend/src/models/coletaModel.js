@@ -12,6 +12,17 @@ const ITENS = `
 // A mesma conta de `chave_do_nome` (v006), que só as escritas podem executar. `porProduto.test.js` confere que as duas dão igual.
 const CHAVE_DO_NOME = String.raw`trim(lower(regexp_replace(regexp_replace(normalize(nome, NFD), '[\u0300-\u036f]', '', 'g'), '\s+', ' ', 'g')))`;
 
+// O que falta chegar das encomendas, por produto e unidade, de todos os fornecedores e datas. `nome` e `em` são os da mais recente. A tela Estoque também usa.
+const ENCOMENDADO = `
+       select e.produto_unidade_id, e.unidade_digitada_id, case when e.produto_unidade_id is null then ${CHAVE_DO_NOME} end as chave, sum(e.quantidade - a.chegou) as falta,
+              (array_agg(e.nome order by e.encomendado_em desc, e.id))[1] as nome, max(e.encomendado_em) as em
+       from encomendas e
+       cross join lateral (
+         select coalesce(sum(x.quantidade), 0) as chegou from encomenda_coletas x join coletas k on k.id = x.coleta_id where x.encomenda_id = e.id and k.anulado_em is null
+       ) a
+       where e.cancelado_em is null and e.quantidade > a.chegou
+       group by 1, 2, 3`;
+
 // A soma do que está em Pedidos: só nota aberta, sem `data` de todos os dias. Os "só desta vez" somam por nome e unidade.
 // `a_chegar` é o que falta das encomendas daquele produto, de todos os fornecedores e datas.
 // A linha `aguardando` traz em `total` quantos itens ficaram de fora. Em uma consulta só: um item resolvido no meio não pode sumir dos dois lugares.
@@ -28,14 +39,7 @@ async function somarPendentes(db, data = null) {
      ), escritos as (
        select min(id::text) as id, min(nome) as nome, ${CHAVE_DO_NOME} as chave, unidade_digitada_id, sum(qtd_entregue) as total, count(distinct cliente_id)::int as clientes
        from somados where produto_unidade_id is null group by ${CHAVE_DO_NOME}, unidade_digitada_id
-     ), encomendado as (
-       select e.produto_unidade_id, e.unidade_digitada_id, case when e.produto_unidade_id is null then ${CHAVE_DO_NOME} end as chave, sum(e.quantidade - a.chegou) as falta
-       from encomendas e
-       cross join lateral (
-         select coalesce(sum(x.quantidade), 0) as chegou from encomenda_coletas x join coletas k on k.id = x.coleta_id where x.encomenda_id = e.id and k.anulado_em is null
-       ) a
-       where e.cancelado_em is null and e.quantidade > a.chegou
-       group by 1, 2, 3
+     ), encomendado as (${ENCOMENDADO}
      )
      select 'produto' as tipo, x.id::text as id, d.nome, u.nome as unidade, u.id as unidade_id, v.conteudo, x.total, x.clientes, coalesce(c.falta, 0) as a_chegar
      from por_produto x
@@ -145,4 +149,4 @@ async function listarMarcados(db, pedidoId) {
   return rows.map(({ id }) => id);
 }
 
-module.exports = { anular, buscar, buscarProduto, lancar, listar, listarFornecedores, listarMarcados, somarPendentes };
+module.exports = { CHAVE_DO_NOME, ENCOMENDADO, anular, buscar, buscarProduto, lancar, listar, listarFornecedores, listarMarcados, somarPendentes };

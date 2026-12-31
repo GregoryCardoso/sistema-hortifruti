@@ -194,24 +194,69 @@ const PAGAMENTOS = `(
   from pagamento_notas x join pagamentos g on g.id = x.pagamento_id join perfis a on a.id = g.recebido_por where x.nota_id = r.id
 )`;
 
+// O mesmo para o cliente dela: só a parte aplicada nesta nota, sem id nem autor. Do pagamento mais antigo para o mais novo.
+const PAGAMENTOS_DO_CLIENTE = `(
+  select json_agg(json_build_object(
+    'valor', x.valor_aplicado::text, 'metodo', g.metodo, 'recebidoEm', g.recebido_em, 'doCredito', x.uso_id is not null, 'desfeitaEm', x.desfeita_em, 'motivo', x.motivo_desfeita
+  ) order by g.recebido_em, x.aplicado_em, x.id)
+  from pagamento_notas x join pagamentos g on g.id = x.pagamento_id where x.nota_id = r.id
+)`;
+
+// Só do pedido `p` cancelado. Vazio se foi o cliente.
+const DO_CLIENTE = `'pelaEquipe', e_da_equipe(p.criado_por),
+                'motivoCancelamento', case when p.status = 'cancelado' then (select h.motivo from nota_historico h where h.nota_id = r.id and h.pedido_id = p.id) end,`;
+
+// `notas_resumo` deixa vazia a situação da nota sem nenhum item valendo. Entregue, com total zero, ela é paga.
+const SITUACAO_DA_ENTREGUE = "coalesce(s.situacao_pagamento, 'pago')";
+
+// Só as entregues, da entrega mais nova para a mais antiga e, no mesmo dia, pelo número. `depoisDe` é a última já mostrada: { dataEntrega, numero }.
+// Filtra pelo cliente mesmo com o RLS.
+async function listarEntreguesDoCliente(db, { clienteId, situacao = null, depoisDe = null, limite }) {
+  const { rows } = await db.query(
+    `select r.id, r.numero, r.data_entrega, coalesce(r.endereco_entregue, e.descricao) as endereco, s.total, s.pago, s.saldo, ${SITUACAO_DA_ENTREGUE} as situacao_pagamento
+     from (
+       select n.id, n.numero, n.data_entrega, n.endereco_entregue, n.endereco_id from notas n
+       where n.cliente_id = $1 and n.status = 'entregue'
+         and ($2::text is null or (select ${SITUACAO_DA_ENTREGUE} from notas_resumo s where s.id = n.id) = $2)
+         and ($3::date is null or n.data_entrega < $3 or (n.data_entrega = $3 and n.numero > $4::bigint))
+       order by n.data_entrega desc, n.numero
+       limit $5
+     ) r
+     join notas_resumo s on s.id = r.id
+     join enderecos e on e.id = r.endereco_id
+     order by r.data_entrega desc, r.numero`,
+    [clienteId, situacao, depoisDe?.dataEntrega ?? null, depoisDe?.numero ?? null, limite]
+  );
+  return rows.map((row) => mapRow(row, { dinheiro: ['total', 'pago', 'saldo'], inteiro: ['numero'] }));
+}
+
+// O lugar da nota em `listarEntreguesDoCliente`. Depois de entregue, não muda mais.
+async function buscarLugarNaLista(db, { id, clienteId }) {
+  const { rows } = await db.query("select data_entrega, numero from notas where id = $1 and cliente_id = $2 and status = 'entregue'", [id, clienteId]);
+  return mapRow(rows[0], { inteiro: ['numero'] });
+}
+
 // Uma nota, de qualquer cliente, com os pedidos e o histórico. Em uma consulta só: total e itens são do mesmo instante.
 // O funcionário só lê o próprio perfil: com autores, os pedidos dos outros sumiriam sem erro. Para ele, `comAutores: false`, sem histórico.
-async function buscar(db, id, { comAutores = true } = {}) {
+// Com `clienteId`, só se for dele, com o que o cliente pode ver a mais: sempre junto de `comAutores: false`.
+async function buscar(db, id, { comAutores = true, ...opcoes } = {}) {
+  const doCliente = Object.hasOwn(opcoes, 'clienteId');
+  if (doCliente && comAutores) throw new TypeError('A nota do cliente nunca vai com autores.');
   const { rows } = await db.query(
     `select r.id, r.numero, c.nome as cliente, coalesce(n.endereco_entregue, e.descricao) as endereco, e.referencia, n.entregue_em, ${FOTOS} as fotos, r.data_entrega, r.status, r.total, r.pago, r.saldo, r.situacao_pagamento, r.pendencias::int as pendencias, r.motivo_cancelamento,
             (
               select json_agg(json_build_object(
-                'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, ${comAutores ? "'criadoPor', a.nome," : ''} 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: comAutores })}
+                'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, ${comAutores ? "'criadoPor', a.nome," : ''} ${doCliente ? DO_CLIENTE : ''} 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: comAutores })}
               ) order by p.criado_em, p.id)
               from pedidos p ${comAutores ? 'join perfis a on a.id = p.criado_por' : ''} where p.nota_id = r.id
             ) as pedidos,
-            ${comAutores ? HISTORICO : 'null'} as historico, ${comAutores ? PAGAMENTOS : 'null'} as pagamentos
+            ${comAutores ? HISTORICO : 'null'} as historico, ${doCliente ? PAGAMENTOS_DO_CLIENTE : comAutores ? PAGAMENTOS : 'null'} as pagamentos
      from notas_resumo r
      join notas n on n.id = r.id
      join clientes c on c.id = r.cliente_id
      join enderecos e on e.id = r.endereco_id
-     where r.id = $1`,
-    [id]
+     where r.id = $1 ${doCliente ? 'and r.cliente_id = $2' : ''}`,
+    doCliente ? [id, opcoes.clienteId] : [id]
   );
   const nota = mapRow(rows[0], { dinheiro: ['total', 'pago', 'saldo'], inteiro: ['numero'] });
   return (
@@ -221,10 +266,11 @@ async function buscar(db, id, { comAutores = true } = {}) {
       pedidos: (nota.pedidos ?? []).map((pedido) => ({ ...pedido, criadoEm: new Date(pedido.criadoEm), itens: lerItens(pedido.itens) })),
       historico: (nota.historico ?? []).map((passo) => ({ ...passo, em: new Date(passo.em) })),
       pagamentos: (nota.pagamentos ?? []).map(({ valor, valorDoPagamento, recebidoEm, em, desfeitaEm, ...um }) => ({
-        ...um, valorCentavos: paraCentavos(valor), valorDoPagamentoCentavos: paraCentavos(valorDoPagamento), recebidoEm: paraData(recebidoEm), em: paraData(em), desfeitaEm: paraData(desfeitaEm),
+        ...um, valorCentavos: paraCentavos(valor), recebidoEm: paraData(recebidoEm), desfeitaEm: paraData(desfeitaEm),
+        ...(!doCliente && { valorDoPagamentoCentavos: paraCentavos(valorDoPagamento), em: paraData(em) }),
       })),
     }
   );
 }
 
-module.exports = { buscar, buscarLugar, cancelar, confirmar, criar, iniciarRota, listar, listarOutras, listarPendentes, listarProximas, listarSituacao, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia, travarParaSair };
+module.exports = { buscar, buscarLugar, buscarLugarNaLista, cancelar, confirmar, criar, iniciarRota, listar, listarEntreguesDoCliente, listarOutras, listarPendentes, listarProximas, listarSituacao, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia, travarParaSair };

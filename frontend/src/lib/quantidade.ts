@@ -4,22 +4,22 @@ export const MAXIMO = 99_999.999;
 
 const arredondar = (valor: number) => Math.round(valor * 1000) / 1000;
 
-// "2,5" e "2.5" viram 2.5. Devolve `null` se não serve para a unidade.
-export function lerQuantidade(texto: string, aceitaFracao: boolean): number | null {
+// "2,5" e "2.5" viram 2.5. Devolve `null` se não serve para a unidade. Zero só serve onde é uma resposta, como na contagem do estoque.
+export function lerQuantidade(texto: string, aceitaFracao: boolean, aceitaZero = false): number | null {
   const limpo = texto.trim();
   if (!FORMATO.test(limpo)) return null;
   const valor = Number(limpo.replace(',', '.'));
-  return valor > 0 && (aceitaFracao || Number.isInteger(valor)) ? valor : null;
+  return (valor > 0 || aceitaZero) && (aceitaFracao || Number.isInteger(valor)) ? valor : null;
 }
 
 // Vazio só é erro quando o produto já está no pedido, com o `valor`.
-export const quantidadeErrada = (texto: string, aceitaFracao: boolean, valor?: number): boolean =>
-  lerQuantidade(texto, aceitaFracao) === null && !(texto.trim() === '' && valor === undefined);
+export const quantidadeErrada = (texto: string, aceitaFracao: boolean, valor?: number, aceitaZero = false): boolean =>
+  lerQuantidade(texto, aceitaFracao, aceitaZero) === null && !(texto.trim() === '' && valor === undefined);
 
 export const mostrarQuantidade = (valor: number): string => String(valor).replace('.', ',');
 
-export const erroDaQuantidade = (aceitaFracao: boolean): string =>
-  aceitaFracao ? 'Use um número maior que zero, com até 3 casas, como 2,5.' : 'Use um número inteiro, como 2.';
+export const erroDaQuantidade = (aceitaFracao: boolean, aceitaZero = false): string =>
+  aceitaFracao ? `Use um número${aceitaZero ? '' : ' maior que zero'}, com até 3 casas, como 2,5.` : 'Use um número inteiro, como 2.';
 
 // De 1 em 1. `null` tira o item: chegaria a zero ou menos.
 export function somarQuantidade(atual: number, passo: 1 | -1): number | null {

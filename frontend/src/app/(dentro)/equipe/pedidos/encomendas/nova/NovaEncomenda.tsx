@@ -20,7 +20,7 @@ import { ENCOMENDAS } from '@/lib/telas';
 import { ApiRequestError, encomendar, semResposta, verOpcoesDaColeta } from '@/services/api';
 import type { OpcoesDaColeta, Usuario } from '@/types/api';
 import DeQuem, { type FornecedorEscolhido } from '../../../coleta/lancar/DeQuem';
-import { paraEnviar, type Escolhido } from '../../../coleta/lancar/produto';
+import { paraEnviar, produtoDoEndereco, type Escolhido } from '../../../coleta/lancar/produto';
 import { BuscaDoProduto, DadosDoProduto, QuantoDoProduto, useProdutoEscolhido } from '../../../coleta/lancar/ProdutoEscolhido';
 import styles from '../Encomendas.module.css';
 
@@ -148,20 +148,6 @@ function FormularioDeEncomendar({ usuario, opcoes, inicial }: Props) {
       </div>
     </Formulario>
   );
-}
-
-// O produto que veio de Somar por produto. O que saiu do catálogo ou da lista de unidades não é achado, e a tela abre na busca.
-function produtoDoEndereco({ produtos, unidades }: OpcoesDaColeta, busca: URLSearchParams): Escolhido | null {
-  const [id, nome, unidadeId] = [busca.get('produto'), busca.get('nome'), busca.get('unidade')];
-  if (id) {
-    for (const produto of produtos) {
-      const achada = produto.unidades.find((u) => u.produtoUnidadeId === id);
-      if (achada) return { nome: produto.nome, unidade: achada.nome, conteudo: achada.conteudo, aceitaFracao: achada.aceitaFracao, produtoUnidadeId: id };
-    }
-    return null;
-  }
-  const unidade = unidades.find((u) => u.id === unidadeId);
-  return nome && unidade ? { nome, unidade: unidade.nome, conteudo: null, aceitaFracao: unidade.aceitaFracao, unidadeId: unidade.id } : null;
 }
 
 function Tela({ usuario, busca }: { usuario: Usuario; busca: URLSearchParams }) {

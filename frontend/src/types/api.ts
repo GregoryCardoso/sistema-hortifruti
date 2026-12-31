@@ -120,6 +120,8 @@ export type Pedido = PedidoDaLista & {
   dataMudou: { de: string; para: string } | null;
   // Só quando o admin cancelou o pedido, ou a nota com ele dentro.
   motivoCancelamento: string | null;
+  // Só com a nota entregue, e nunca no pedido cancelado.
+  notaId: string | null;
 } & Entregue;
 // `versao` é a que estava na tela. Item que não vem é tirado do pedido.
 export type AlteracaoDoPedido = { versao: number; observacao: string; itens: { id: string; quantidade: number }[] };
@@ -140,6 +142,24 @@ export type NotaDaLista = {
 // Só vale depois de entregue (RN29).
 export type SituacaoDoPagamento = 'a_confirmar' | 'pendente' | 'parcial' | 'pago';
 export type Metodo = 'pix' | 'dinheiro' | 'cartao';
+// Venda na pedra (RN42 a RN48). O `id` é criado no aparelho, e `pessoaId` só é comparado com a sessão. Forma ausente é zero. Sem `itens`, é só o total.
+export type NovaVendaNaPedra = { id: string; pessoaId: string; haSegundos: number } & CorpoDaVenda;
+// A parte que não muda entre as tentativas.
+export type CorpoDaVenda = {
+  pixCentavos?: number; dinheiroCentavos?: number; cartaoCentavos?: number;
+  itens?: ({ quantidade: number; precoCentavos: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string }))[];
+};
+export type TotaisDaPedra = { totalCentavos: number; pixCentavos: number; dinheiroCentavos: number; cartaoCentavos: number };
+// `vendidoPor` e `por` só vêm para o admin.
+export type VendaNaPedra = TotaisDaPedra & {
+  id: string; data: string; vendidaEm: string;
+  itens: { nome: string; unidade: string; conteudo: string | null; quantidade: number; precoCentavos: number; totalCentavos: number }[];
+  minha: boolean;
+  vendidoPor?: string;
+  anulacao: { motivo: string; em: string; por?: string } | null;
+};
+// `totais` sem as anuladas. `vendas` da mais nova para a mais antiga.
+export type VendasDoDia = { hoje: string; data: string; totais: TotaisDaPedra; vendas: VendaNaPedra[] };
 export type NotaEmAberto = { id: string; numero: number; saldoCentavos: number };
 // `notas` da entrega mais antiga para a mais nova. `creditoCentavos` só existe para o admin.
 export type AReceber = { id: string; nome: string; saldoCentavos: number; notas: NotaEmAberto[]; creditoCentavos?: number };
@@ -165,6 +185,19 @@ export type Inicio = { proximasEntregas: ProximaEntrega[]; emAbertoCentavos: num
 // Vazio não filtra. Com `numero`, os outros não valem.
 export type FiltrosDasNotas = { status: StatusDaNota | 'andamento' | 'atrasadas' | 'todas'; data: string; clienteId: string; numero: string; pagamento: '' | 'aberto' | 'pendente' | 'parcial' | 'pago' };
 export type NotasAchadas = { notas: NotaDaLista[]; temMais: boolean };
+// A nota para o próprio cliente, só depois de entregue. Nunca traz o nome de ninguém da equipe.
+export type SituacaoDaMinhaNota = Exclude<SituacaoDoPagamento, 'a_confirmar'>;
+export type MinhaNota = {
+  id: string; numero: number; dataEntrega: string; endereco: string; totalCentavos: number; pagoCentavos: number; saldoCentavos: number; situacaoPagamento: SituacaoDaMinhaNota;
+};
+export type MinhasNotas = { notas: MinhaNota[]; temMais: boolean };
+// `motivoCancelamento` é vazio se foi o cliente que cancelou.
+export type PedidoDaMinhaNota = {
+  id: string; criadoEm: string; pelaEquipe: boolean; status: 'enviado' | 'cancelado'; motivoCancelamento: string | null; observacao: string | null; itens: ItemDoPedido[];
+};
+// `valorCentavos` é só o que entrou nesta nota.
+export type PagamentoDaMinhaNota = { valorCentavos: number; metodo: Metodo; recebidoEm: string; doCredito: boolean; estorno: { em: string; motivo: string } | null };
+export type MinhaNotaAberta = MinhaNota & { entregueEm: string; fotos: FotoTirada[]; pedidos: PedidoDaMinhaNota[]; pagamentos: PagamentoDaMinhaNota[] };
 export type PassoDaNota = {
   antes: StatusDaNota | null;
   depois: StatusDaNota;
@@ -403,6 +436,27 @@ export type Perda = {
   anulacao: Desfeito | null;
 };
 export type Perdas = { hoje: string; perdas: Perda[]; temMais: boolean };
+// Sem nenhuma contagem ainda, `ligado` é falso e `linhas` vem vazia. `contadoEm` nulo: falta contar. `galpao` pode ser negativo.
+export type LinhaDoEstoque = {
+  tipo: 'produto' | 'escrito';
+  id: string;
+  nome: string;
+  unidade: string;
+  unidadeId: string;
+  conteudo: string | null;
+  galpao: number;
+  aChegar: number;
+  comAChegar: number;
+  pedidos: number;
+  faltam: number;
+  contadoEm: string | null;
+};
+export type Estoque = { ligado: boolean; aguardando: number; linhas: LinhaDoEstoque[] };
+export type NovaContagem = { id: string; quantidade: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
+export type Contagem = { id: string; nome: string; unidade: string; conteudo: string | null; quantidade: number; contadoEm: string };
+// `aChegar` é só informação: não diminui `falta`. `jaEmitido` é de outras notas que ainda vão sair.
+export type FaltaDoProduto = { chave: string; nome: string; unidade: string; conteudo: string | null; nestaNota: number; galpao: number; jaEmitido: number; falta: number; aChegar: number; contado: boolean };
+export type FaltaNaNota = { ligado: boolean; faltas: FaltaDoProduto[] };
 export type DadosDoEndereco = { descricao: string; referencia: string };
 export type Pessoa = {
   id: string;

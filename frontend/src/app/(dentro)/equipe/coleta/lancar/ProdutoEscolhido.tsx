@@ -124,8 +124,9 @@ export function DadosDoProduto({ escolha: { opcoes, doCatalogo, aMao, setAMao, u
   );
 }
 
-// Começa vazia: sugerir seria dizer quanto coletar ou encomendar.
-export function QuantoDoProduto({ escolha: { aMao, unidade, produto, quantidade, setQuantidade, conferiu }, campo }: { escolha: Escolha; campo: RefObject<HTMLDivElement | null> }) {
+type PropsDeQuanto = { escolha: Escolha; campo: RefObject<HTMLDivElement | null>; aceitaZero?: boolean };
+// Começa vazia: sugerir seria dizer quanto coletar, encomendar ou contar.
+export function QuantoDoProduto({ escolha: { aMao, unidade, produto, quantidade, setQuantidade, conferiu }, campo, aceitaZero }: PropsDeQuanto) {
   const id = useId();
   const semQuantidade = conferiu && quantidade === undefined;
   return (
@@ -138,6 +139,7 @@ export function QuantoDoProduto({ escolha: { aMao, unidade, produto, quantidade,
         key={aMao ? aMao.unidadeId : ''}
         nome={produto ? nomeDoProduto(produto) : 'produto'}
         aceitaFracao={produto?.aceitaFracao ?? unidade?.aceitaFracao ?? true}
+        aceitaZero={aceitaZero}
         valor={quantidade}
         onMudar={(nova) => setQuantidade(nova ?? undefined)}
       />

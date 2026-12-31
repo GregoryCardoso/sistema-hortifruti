@@ -62,6 +62,7 @@ const REGRAS = {
   fornecedores_resumo: soAdmin,
   pagamentos_fornecedor: soAdmin,
   perdas: soAdmin,
+  contagens: soAdmin,
   encomendas: soAdmin,
   encomenda_coletas: soAdmin,
   encomenda_precos: soAdmin,
@@ -264,6 +265,13 @@ function montar(hoje) {
     }
   }
 
+  // A contagem, também em nome do funcionário: nem assim ele lê.
+  for (const contadoPor of [admin, f1]) {
+    for (const produtoContado of [{ produto_unidade_id: produtoUnidade }, { unidade_digitada_id: unidade }]) {
+      criar('contagens', { ...produtoContado, nome: 'Tomate', unidade: 'Unidade do cenário', quantidade: 3, contado_por: contadoPor, contado_em: agora }, { contadoPor });
+    }
+  }
+
   const categoria = {};
   for (const tipo of ['despesa', 'receita_avulsa', 'retirada']) {
     categoria[tipo] = criar('categorias_financeiras', { nome: 'Do cenário', tipo, ativo: true });
@@ -286,7 +294,7 @@ function montar(hoje) {
           },
           info
         );
-        criar('venda_pedra_itens', { venda_id: venda, produto_unidade_id: produtoUnidade, quantidade: 1, preco_unitario: '10.00' }, info);
+        criar('venda_pedra_itens', { venda_id: venda, produto_unidade_id: produtoUnidade, nome: 'Tomate', unidade: 'Unidade do cenário', quantidade: 1, preco_unitario: '10.00' }, info);
       }
     }
   }

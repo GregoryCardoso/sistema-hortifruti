@@ -137,6 +137,14 @@
   font-weight: var(--peso-forte);
 }
 
+/* O que falta no galpão, entre os itens e o total. */
+.falta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  padding: var(--espaco-4) 0;
+}
+
 /* O item e o valor na mesma linha. Com letra ampliada, o valor passa para baixo. */
 .linha {
   display: flex;

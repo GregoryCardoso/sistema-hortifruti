@@ -45,7 +45,9 @@ function paraTela({ status, notaStatus, itens, ...pedido }) {
   const semEntrega = situacao === 'cancelado' && pedido.dataMudou;
   // Só ao abrir o pedido. O cancelado não foi entregue, mesmo que a nota tenha sido.
   const semFoto = situacao === 'cancelado' && pedido.fotos;
-  return { ...pedido, situacao, ...(semEntrega && { dataMudou: null }), ...(semFoto && { entregueEm: null, fotos: [] }), ...(itens && { itens: itens.sort(porNomeEUnidade) }) };
+  // Só ao abrir o pedido. O cliente abre a nota só depois de entregue.
+  const comNota = pedido.notaId !== undefined && { notaId: situacao === 'entregue' ? pedido.notaId : null };
+  return { ...pedido, situacao, ...(semEntrega && { dataMudou: null }), ...(semFoto && { entregueEm: null, fotos: [] }), ...comNota, ...(itens && { itens: itens.sort(porNomeEUnidade) }) };
 }
 
 // RN04: enquanto a nota está `aberta` e antes do horário limite do dia dela.

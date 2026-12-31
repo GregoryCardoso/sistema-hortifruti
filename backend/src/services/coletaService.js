@@ -12,12 +12,11 @@ const fornecedorModel = require('../models/fornecedorModel');
 const { lerProdutos, lerUnidades } = require('./catalogoService');
 const compraService = require('./compraService');
 const encomendaService = require('./encomendaService');
+const { horaDoToque } = require('./horaDoToque');
 const { invalido } = require('./notaService');
 const { conferirDia } = require('./painelService');
 const { lerProduto } = require('./produtoEscolhido');
 const { conferirQuantidades } = require('./quantidade');
-
-const TRINTA_DIAS = 30 * 24 * 60 * 60;
 
 const naoEncontrado = () => new NotFoundError('LANCAMENTO_NAO_ENCONTRADO', 'Lançamento não encontrado.');
 
@@ -90,13 +89,12 @@ async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quan
     const gravado = await coletaModel.buscar(db, id);
     if (gravado) return { lancamento: doMesmoAutor(gravado, usuario), repetido: true };
     if (precoCentavos !== undefined) compraService.conferirPrecoAoLancar(precoCentavos, usuario);
-    if (haSegundos < 0 || haSegundos > TRINTA_DIAS) throw invalido('haSegundos');
+    const lancadoEm = horaDoToque(agora, haSegundos);
     const produto = await lerProduto(db, qual);
     conferirQuantidades([{ ...produto, quantidade }], 'quantidade');
     if (!ehUuid(fornecedorId) || !(await fornecedorModel.buscar(db, fornecedorId))) {
       throw new NotFoundError('FORNECEDOR_NAO_ENCONTRADO', 'Fornecedor não encontrado. Escolha outro na lista.', { field: 'fornecedorId' });
     }
-    const lancadoEm = new Date(agora.getTime() - haSegundos * 1000);
     const novo = await coletaModel.lancar(db, { id, ...produto, fornecedorId, quantidade, usuarioId: usuario.id, lancadoEm, agora });
     const lancamento = await coletaModel.buscar(db, id);
     if (novo) {

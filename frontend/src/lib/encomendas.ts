@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { LISTA, NOTAS } from '@/lib/catalogo';
+import { ESTOQUE, LISTA, NOTAS } from '@/lib/catalogo';
 import { COLETA } from '@/lib/coleta';
 import { diaDoInstante } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
@@ -8,8 +8,8 @@ import { ApiRequestError, buscarEncomenda, listarEncomendas } from '@/services/a
 import type { Encomenda, SituacaoDasEncomendas } from '@/types/api';
 
 const ENCOMENDAS = ['encomendas'];
-// "A buscar", em Coleta, e "A chegar", em Somar por produto, também mudam.
-export const MUDA_COM_ENCOMENDA = [ENCOMENDAS, COLETA, [...NOTAS, 'por-produto']];
+// "A buscar", em Coleta, e "A chegar", em Somar por produto, e o estoque também mudam.
+export const MUDA_COM_ENCOMENDA = [ENCOMENDAS, COLETA, [...NOTAS, 'por-produto'], ESTOQUE];
 
 export const useEncomendas = (situacao: SituacaoDasEncomendas) =>
   useQuery({ queryKey: [...ENCOMENDAS, 'lista', situacao], queryFn: ({ signal }) => listarEncomendas(situacao, signal), ...LISTA });

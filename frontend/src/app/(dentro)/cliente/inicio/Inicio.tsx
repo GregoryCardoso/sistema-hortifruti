@@ -15,10 +15,11 @@ import { diaDaSemana } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
 import { useEnvio } from '@/lib/envio';
 import { useAviso, useQuantidadesErradas } from '@/lib/memoria';
+import { useFiltroDasMinhasNotas } from '@/lib/minhasNotas';
 import { consultaDasOpcoes, consultaDoPedido, NOME_DA_SITUACAO, textosDoTotal, useInicio, usePedidos } from '@/lib/pedidos';
 import { useRascunho } from '@/lib/rascunho';
 import { useQuemEntrou } from '@/lib/sessao';
-import { CATALOGO, REVISAR } from '@/lib/telas';
+import { CATALOGO, MINHAS_NOTAS, REVISAR } from '@/lib/telas';
 import { ApiRequestError } from '@/services/api';
 import type { Inicio, ProximaEntrega } from '@/types/api';
 import styles from './Inicio.module.css';
@@ -64,12 +65,19 @@ function ProximasEntregas({ consulta }: { consulta: ReturnType<typeof useInicio>
 // O crédito vem à parte: não é descontado do que está em aberto. Enquanto não chega, quem avisa é "Próxima entrega".
 function Pagamentos({ inicio: { emAbertoCentavos, creditoCentavos } }: { inicio: Inicio }) {
   const id = useId();
+  const [, filtrar] = useFiltroDasMinhasNotas();
   return (
     <section aria-labelledby={id} className={styles.secao}>
       <h2 id={id} className={styles.titulo}>
         Pagamentos
       </h2>
       <p>{emAbertoCentavos > 0 ? `Em aberto ${reais(emAbertoCentavos)}` : 'Nada em aberto.'}</p>
+      {emAbertoCentavos > 0 && (
+        // Daqui, Notas abre sempre em "Todas".
+        <Link href={MINHAS_NOTAS} prefetch={false} onClick={() => filtrar('')} className={`${botao.button} ${botao.secundaria}`}>
+          Ver notas
+        </Link>
+      )}
       {creditoCentavos > 0 && <p>{`Crédito ${reais(creditoCentavos)}`}</p>}
       {creditoCentavos > 0 && emAbertoCentavos > 0 && <p>Crédito é o que você pagou a mais. Falta usar nas notas.</p>}
     </section>

@@ -83,7 +83,7 @@ function perderResposta(metodo) {
 test('29 e 30: do catálogo ao pedido, outro na mesma nota, alterar e cancelar, com toque duplo', async ({ page, context }) => {
   const ana = await novaPessoa('Ana');
   await abrir(page, context, ana, INICIO);
-  await expect(principal(page)).toHaveText('Próxima entregaNenhuma entrega marcada.');
+  await expect(principal(page)).toHaveText('Próxima entregaNenhuma entrega marcada.PagamentosNada em aberto.');
   await expect(repetir(page)).toHaveCount(0);
   await conferir(page, 'início vazio');
   await page.getByRole('link', { name: 'Novo pedido' }).tap();
@@ -171,7 +171,7 @@ test('29 e 30: do catálogo ao pedido, outro na mesma nota, alterar e cancelar, 
   await expect(principal(page).getByRole('link', { name: /Cancelado/ })).toHaveCount(2);
   expect(await sql('select status, motivo_cancelamento from notas where cliente_id = $1', [ana.clienteId])).toEqual([{ status: 'cancelada', motivo_cancelamento: 'Todos os pedidos foram cancelados.' }]);
   await item(page, 'Início').tap();
-  await expect(principal(page)).toHaveText('Próxima entregaNenhuma entrega marcada.');
+  await expect(principal(page)).toHaveText('Próxima entregaNenhuma entrega marcada.PagamentosNada em aberto.');
   await expect(page.getByRole('link', { name: 'Novo pedido' })).toBeVisible();
 });
 
@@ -504,7 +504,7 @@ test('outra loja não vê, não altera e não cancela, pelo endereço da tela e 
   }
   await conferir(page, 'não encontrado');
   await page.goto(servidor.url + INICIO[1]);
-  await expect(principal(page)).toHaveText('Próxima entregaNenhuma entrega marcada.');
+  await expect(principal(page)).toHaveText('Próxima entregaNenhuma entrega marcada.PagamentosNada em aberto.');
   const tentar = async () => [await mandar(context, 'put', `/pedidos/${pedido.id}`, { versao: 1, itens }), await mandar(context, 'post', `/pedidos/${pedido.id}/cancelar`)];
   for (const res of await tentar()) expect([res.status(), (await res.json()).error.code]).toEqual([404, 'PEDIDO_NAO_ENCONTRADO']);
 

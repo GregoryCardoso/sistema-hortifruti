@@ -18,11 +18,12 @@ import { NOME_DO_STATUS, useDataAoEmitir, useOrigemDaNota, useOutrasNotas } from
 import { MUDA_COM_ITEM_RESOLVIDO, numeroDaNota, quantosItens } from '@/lib/pedidos';
 import { mostrarQuantidade } from '@/lib/quantidade';
 import { PEDIDOS_PENDENTES, telaDeEmitir, verNota } from '@/lib/telas';
-import { ApiRequestError, buscarNota, emitirNota } from '@/services/api';
-import type { NotaDoAdmin, OutraNota } from '@/types/api';
+import { ApiRequestError, buscarNota, emitirNota, verFaltaNaNota } from '@/services/api';
+import type { FaltaNaNota, NotaDoAdmin, OutraNota } from '@/types/api';
 import { NotaNaoEncontrada, notaSumiu } from '../../notas/NotaNaoEncontrada';
 import { SECUNDARIA } from '../../notas/PartesDaNota';
 import styles from '../Pedidos.module.css';
+import FaltaNoGalpao from './FaltaNoGalpao';
 
 const soNumero = ({ numero }: { numero: number }) => numeroDaNota(numero).replace('Nota ', '');
 
@@ -51,7 +52,9 @@ function OutraNotaDoDia({ outra, aoVer }: { outra: OutraNota; aoVer: () => void 
   );
 }
 
-function FormularioDeEmitir({ nota, verComoFicou }: { nota: NotaDoAdmin; verComoFicou: () => Promise<void> }) {
+type Props = { nota: NotaDoAdmin; estoque: FaltaNaNota | null; verComoFicou: () => Promise<void> };
+
+function FormularioDeEmitir({ nota, estoque, verComoFicou }: Props) {
   const { id, numero, cliente, endereco, dataEntrega, pedidos, totalCentavos, marca } = nota;
   const { enviando, erro, limparErro, gravar } = useGravacao({ lista: PEDIDOS_PENDENTES, muda: MUDA_COM_ITEM_RESOLVIDO });
   const recarga = useEnvio();
@@ -170,6 +173,7 @@ function FormularioDeEmitir({ nota, verComoFicou }: { nota: NotaDoAdmin; verComo
               </li>
             ))}
           </ul>
+          <FaltaNoGalpao estoque={estoque} />
           <p className={`${styles.linha} ${styles.total}`}>
             <span>Total</span> <span>{reais(totalCentavos)}</span>
           </p>
@@ -207,17 +211,23 @@ function impedimento({ status, pendencias, semItens }: NotaDoAdmin): string | nu
   return semItens ? 'Nenhum item para entregar.' : null;
 }
 
+// A nota e o que falta no galpão, juntos: o aviso não pode chegar depois e mover a tela. Sem ele, `null`, e a nota é emitida do mesmo jeito.
+async function buscarParaEmitir(id: string, signal: AbortSignal) {
+  const [nota, estoque] = await Promise.all([buscarNota(id, signal), verFaltaNaNota(id, signal).catch(() => null)]);
+  return { nota, estoque };
+}
+
 function Aberta({ id }: { id: string }) {
-  const consulta = useQuery({ queryKey: ['formulario-da-nota', id], queryFn: ({ signal }) => buscarNota(id, signal), ...SO_AO_ABRIR });
+  const consulta = useQuery({ queryKey: ['formulario-da-nota', id], queryFn: ({ signal }) => buscarParaEmitir(id, signal), ...SO_AO_ABRIR });
   if (notaSumiu(consulta.error)) return <NotaNaoEncontrada />;
   return (
     <Consulta consulta={consulta} avisarAntiga={false}>
-      {(nota) => {
+      {({ nota, estoque }) => {
         const motivo = impedimento(nota);
         return motivo ? (
           <NaoEncontrado texto={motivo} caminho={verNota(id)} acao="Ver nota" />
         ) : (
-          <FormularioDeEmitir key={consulta.dataUpdatedAt} nota={nota} verComoFicou={async () => void (await consulta.refetch({ throwOnError: true }))} />
+          <FormularioDeEmitir key={consulta.dataUpdatedAt} nota={nota} estoque={estoque} verComoFicou={async () => void (await consulta.refetch({ throwOnError: true }))} />
         );
       }}
     </Consulta>

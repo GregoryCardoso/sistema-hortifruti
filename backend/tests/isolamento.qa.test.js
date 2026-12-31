@@ -312,6 +312,7 @@ describe('as conferências falham quando a proteção é estragada', () => {
     ['funcionário vê fornecedor', trocar('fornecedores', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU fornecedores/],
     ['funcionário vê encomenda', trocar('encomendas', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU encomendas/],
     ['funcionário vê o preço da encomenda', trocar('encomenda_precos', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU encomenda_precos/],
+    ['funcionário vê a contagem do estoque', trocar('contagens', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU contagens/],
     ['funcionário vê o que abateu', trocar('encomenda_coletas', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU encomenda_coletas/],
     ['funcionário vê o pagamento ao fornecedor', trocar('pagamentos_fornecedor', `${papel} in ('admin', 'funcionario')`), /^funcionario1 LEU pagamentos_fornecedor/],
     ['segunda política que libera tudo', 'create policy outra on pedidos for select using (true)', /^clienteA LEU pedidos .*"dono":"B"/],

@@ -19,6 +19,36 @@
   padding-top: var(--espaco-3);
 }
 
+/* Lado a lado, se couberem. A borda interna menor deixa lugar para o sinal de carregando. */
+.duas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}
+
+.duas > button {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 100%;
+  padding-inline: var(--espaco-2);
+}
+
+/* Como na moldura (Area.module.css): em px, para a ação não tomar a tela. */
+@container (max-width: 16rem) {
+  .duas {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .duas > button {
+    min-width: 0;
+    min-height: 48px;
+    font-size: 0.8125rem;
+    padding: 4px 8px;
+    line-height: 1.2;
+  }
+}
+
 .erro {
   color: var(--cor-erro);
   font-weight: var(--peso-forte);

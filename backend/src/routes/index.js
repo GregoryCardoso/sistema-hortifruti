@@ -6,10 +6,12 @@ const compraRoutes = require('./compraRoutes');
 const conviteRoutes = require('./conviteRoutes');
 const encomendaRoutes = require('./encomendaRoutes');
 const entregaRoutes = require('./entregaRoutes');
+const estoqueRoutes = require('./estoqueRoutes');
 const fornecedorRoutes = require('./fornecedorRoutes');
 const fotoRoutes = require('./fotoRoutes');
 const healthRoutes = require('./healthRoutes');
 const inicioRoutes = require('./inicioRoutes');
+const minhasNotasRoutes = require('./minhasNotasRoutes');
 const notaRoutes = require('./notaRoutes');
 const opcoesDeEntregaRoutes = require('./opcoesDeEntregaRoutes');
 const itemAguardandoRoutes = require('./itemAguardandoRoutes');
@@ -24,6 +26,7 @@ const produtoRoutes = require('./produtoRoutes');
 const receberRoutes = require('./receberRoutes');
 const sessaoRoutes = require('./sessaoRoutes');
 const unidadeRoutes = require('./unidadeRoutes');
+const vendaPedraRoutes = require('./vendaPedraRoutes');
 
 // Toda rota da API passa por aqui. Quem pode usar cada uma é o primeiro da linha, no arquivo dela.
 const ROTAS = [
@@ -42,14 +45,17 @@ const ROTAS = [
   ['/pedidos', pedidoRoutes],
   ['/pedir-para', pedirParaRoutes],
   ['/notas', notaRoutes],
+  ['/minhas-notas', minhasNotasRoutes],
   ['/painel', painelRoutes],
   ['/entregas', entregaRoutes],
   ['/receber', receberRoutes],
   ['/pagamentos', pagamentoRoutes],
+  ['/vendas-pedra', vendaPedraRoutes],
   ['/coleta', coletaRoutes],
   ['/encomendas', encomendaRoutes],
   ['/compras', compraRoutes],
   ['/perdas', perdaRoutes],
+  ['/estoque', estoqueRoutes],
   ['/itens-aguardando', itemAguardandoRoutes],
   ['/precos', precoRoutes],
 ];

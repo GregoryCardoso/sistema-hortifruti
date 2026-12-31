@@ -34,6 +34,10 @@ test('cria os dados descritos e nenhuma credencial', async () => {
     clientes: 2, perfis: 5, enderecos: 3, produtos: 5, produto_unidades: 6, precos: 6, notas: 7,
     pagamentos: 3, pagamento_notas: 3, vendas_pedra: 1, venda_pedra_itens: 2, lancamentos: 3, credenciais: 0, unidades: 7,
   });
+  expect((await banco.pool.query('select nome, unidade, conteudo from venda_pedra_itens order by nome')).rows).toEqual([
+    { nome: 'Alface crespa', unidade: 'Molho', conteudo: null },
+    { nome: 'Tomate italiano', unidade: 'Caixa', conteudo: '20 kg' },
+  ]);
   expect(await situacoes()).toEqual([
     ['aberta', 'a_confirmar'],
     ['confirmada', 'pendente'],

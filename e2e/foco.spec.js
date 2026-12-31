@@ -103,6 +103,7 @@ test('cliente: Catálogo com o botão de revisar, Revisar, Não encontrei, Pedid
     ['Não encontrei', '/cliente/catalogo/escrever/', page.getByLabel('Nome do produto'), 4],
     ['Pedido', `/cliente/pedidos/ver/?id=${id}`, page.getByRole('link', { name: 'Alterar pedido' }), 2],
     ['Alterar', `/cliente/pedidos/alterar/?pedido=${id}`, campo(page, 'Verdura 15, Caixa'), 14],
+    ['Notas', '/cliente/notas/', page.getByLabel('Mostrar'), 1],
   ]) {
     await page.goto(servidor.url + caminho);
     await expect(pronto).toBeVisible();
@@ -130,6 +131,7 @@ test('admin: Pedidos, Itens aguardando, Somar por produto, Notas, Nota, Editar i
     ['Novo cliente', '/equipe/mais/clientes/novo/', page.getByLabel('Nome'), 3],
     ['Novo fornecedor', '/equipe/mais/fornecedores/novo/', page.getByLabel('Nome'), 3],
     ['Lançar perda', '/equipe/mais/perdas/lancar/', page.getByLabel('Buscar produto'), 5],
+    ['Contar produto', '/equipe/mais/estoque/contar/', page.getByLabel('Buscar produto'), 5],
     ['Cliente', `/equipe/mais/clientes/ver/?id=${bia.clienteId}`, principal(page).getByRole('link').first(), 3],
   ]) {
     await page.goto(servidor.url + caminho);

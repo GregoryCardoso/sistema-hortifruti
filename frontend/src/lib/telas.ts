@@ -18,6 +18,8 @@ export const ESCREVER_ITEM = '/cliente/catalogo/escrever/';
 export const PEDIDOS = '/cliente/pedidos/';
 const PEDIDO_ABERTO = `${PEDIDOS}ver/`;
 const ALTERAR_PEDIDO = `${PEDIDOS}alterar/`;
+export const MINHAS_NOTAS = '/cliente/notas/';
+const MINHA_NOTA = `${MINHAS_NOTAS}ver/`;
 export const PEDIDOS_PENDENTES = '/equipe/pedidos/';
 export const AGUARDANDO = `${PEDIDOS_PENDENTES}aguardando/`;
 export const POR_PRODUTO = `${PEDIDOS_PENDENTES}por-produto/`;
@@ -57,6 +59,8 @@ export const FORNECEDORES = '/equipe/mais/fornecedores/';
 export const PERDAS = '/equipe/mais/perdas/';
 export const LANCAR_PERDA = `${PERDAS}lancar/`;
 const ANULAR_PERDA = `${PERDAS}anular/`;
+export const ESTOQUE = '/equipe/mais/estoque/';
+export const CONTAR_PRODUTO = `${ESTOQUE}contar/`;
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 const FORNECEDOR_ABERTO = `${FORNECEDORES}ver/`;
@@ -67,13 +71,18 @@ export const RECEBIDOS = `${RECEBER}recebidos/`;
 const PAGAMENTO_ABERTO = `${RECEBER}pagamento/`;
 const USAR_CREDITO = `${RECEBER}credito/`;
 const ESTORNAR_RECEBIDO = `${RECEBER}estornar/`;
+export const PEDRA = '/equipe/pedra/';
+export const PRODUTO_DA_PEDRA = `${PEDRA}produto/`;
+export const VENDAS_DA_PEDRA = `${PEDRA}vendas/`;
+const ANULAR_VENDA = `${PEDRA}anular/`;
 const PAGAR_FORNECEDOR = `${FORNECEDORES}pagar/`;
 const ESTORNAR_PAGAMENTO = `${FORNECEDORES}estornar/`;
 
 // `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai: ver `telaDeCima`.
+// `senao` é a tela de cima para quem não vê a de `dentroDe`. Sem ele, vale a inicial.
 // `noMenuDe` limita o menu a esses papéis: para os outros, a tela fica dentro de `dentroDe`.
 // `voltarCom` é o nome, no endereço, do id que a tela de `dentroDe` precisa receber de volta. Se houver `data`, ela vai junto.
-export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; voltarCom?: string; noMenuDe?: Papel[] };
+export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; senao?: string; voltarCom?: string; noMenuDe?: Papel[] };
 
 const CLIENTE: Papel[] = ['cliente'];
 const EQUIPE: Papel[] = ['admin', 'funcionario'];
@@ -90,7 +99,8 @@ export const TELAS: Tela[] = [
   { caminho: PEDIDOS, titulo: 'Pedidos', papeis: CLIENTE, Icone: ShoppingBasket },
   { caminho: PEDIDO_ABERTO, titulo: 'Pedido', papeis: CLIENTE, dentroDe: PEDIDOS },
   { caminho: ALTERAR_PEDIDO, titulo: 'Alterar pedido', papeis: CLIENTE, dentroDe: PEDIDO_ABERTO, voltarCom: 'pedido' },
-  { caminho: '/cliente/notas/', titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
+  { caminho: MINHAS_NOTAS, titulo: 'Notas', papeis: CLIENTE, Icone: ReceiptText },
+  { caminho: MINHA_NOTA, titulo: 'Nota', papeis: CLIENTE, dentroDe: MINHAS_NOTAS },
   { caminho: PEDIDOS_PENDENTES, titulo: 'Pedidos', papeis: ADMIN, Icone: ShoppingBasket },
   { caminho: AGUARDANDO, titulo: 'Itens aguardando', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
   { caminho: POR_PRODUTO, titulo: 'Somar por produto', papeis: ADMIN, dentroDe: PEDIDOS_PENDENTES },
@@ -124,7 +134,6 @@ export const TELAS: Tela[] = [
   { caminho: EDITAR_ITEM, titulo: 'Editar item', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
   { caminho: MUDAR_PEDIDO, titulo: 'Mudar pedido', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
   { caminho: CANCELAR_NOTA, titulo: 'Cancelar nota', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
-  { caminho: RECEBER, titulo: 'Receber', papeis: EQUIPE, Icone: HandCoins, noMenuDe: FUNCIONARIO, dentroDe: MAIS },
   { caminho: RECEBER_DO_CLIENTE, titulo: 'Receber do cliente', papeis: EQUIPE, dentroDe: RECEBER },
   { caminho: RECEBIDOS, titulo: 'Recebidos', papeis: EQUIPE, dentroDe: RECEBER },
   { caminho: PAGAMENTO_ABERTO, titulo: 'Pagamento', papeis: ADMIN, dentroDe: RECEBIDOS },
@@ -132,6 +141,12 @@ export const TELAS: Tela[] = [
   { caminho: ESTORNAR_RECEBIDO, titulo: 'Estornar pagamento', papeis: ADMIN, dentroDe: PAGAMENTO_ABERTO, voltarCom: 'pagamento' },
   { caminho: MAIS, titulo: 'Mais', papeis: ADMIN, Icone: Menu },
   { caminho: '/equipe/mais/financeiro/', titulo: 'Financeiro', papeis: ADMIN, dentroDe: MAIS },
+  // O funcionário chega por Receber.
+  { caminho: PEDRA, titulo: 'Venda na pedra', papeis: EQUIPE, dentroDe: MAIS, senao: RECEBER },
+  { caminho: RECEBER, titulo: 'Receber', papeis: EQUIPE, Icone: HandCoins, noMenuDe: FUNCIONARIO, dentroDe: MAIS },
+  { caminho: PRODUTO_DA_PEDRA, titulo: 'Adicionar produto', papeis: EQUIPE, dentroDe: PEDRA },
+  { caminho: VENDAS_DA_PEDRA, titulo: 'Vendas do dia', papeis: EQUIPE, dentroDe: PEDRA },
+  { caminho: ANULAR_VENDA, titulo: 'Anular venda', papeis: ADMIN, dentroDe: VENDAS_DA_PEDRA },
   { caminho: PRODUTOS, titulo: 'Produtos', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${PRODUTOS}novo/`, titulo: 'Novo produto', papeis: ADMIN, dentroDe: PRODUTOS },
   { caminho: `${PRODUTOS}editar/`, titulo: 'Editar produto', papeis: ADMIN, dentroDe: PRODUTOS },
@@ -157,6 +172,8 @@ export const TELAS: Tela[] = [
   { caminho: PERDAS, titulo: 'Perdas', papeis: ADMIN, dentroDe: MAIS },
   { caminho: LANCAR_PERDA, titulo: 'Lançar perda', papeis: ADMIN, dentroDe: PERDAS },
   { caminho: ANULAR_PERDA, titulo: 'Anular perda', papeis: ADMIN, dentroDe: PERDAS },
+  { caminho: ESTOQUE, titulo: 'Estoque', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: CONTAR_PRODUTO, titulo: 'Contar produto', papeis: ADMIN, dentroDe: ESTOQUE },
   { caminho: PESSOAS_DA_EQUIPE, titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${PESSOAS_DA_EQUIPE}nova/`, titulo: 'Nova pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
   { caminho: `${PESSOAS_DA_EQUIPE}editar/`, titulo: 'Editar pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
@@ -166,6 +183,7 @@ export const TELAS: Tela[] = [
 
 export const verPedido = (id: string): string => `${PEDIDO_ABERTO}?id=${encodeURIComponent(id)}`;
 export const telaDeAlterar = (id: string): string => `${ALTERAR_PEDIDO}?pedido=${encodeURIComponent(id)}`;
+export const telaDaMinhaNota = (id: string): string => `${MINHA_NOTA}?id=${encodeURIComponent(id)}`;
 export const telaDeResolver = (id: string): string => `${RESOLVER_ITEM}?id=${encodeURIComponent(id)}`;
 export const telaDaNotaDoDia = (id: string): string => `${NOTA_DO_DIA}?id=${encodeURIComponent(id)}`;
 export const telaDePedirPara = (cliente: string): string => `${CATALOGO_DO_CLIENTE}?id=${encodeURIComponent(cliente)}`;
@@ -186,8 +204,10 @@ export const verEncomenda = (id: string): string => `${ENCOMENDA_ABERTA}?id=${en
 export const telaDoPrecoDaEncomenda = (id: string): string => `${PRECO_DA_ENCOMENDA}?encomenda=${encodeURIComponent(id)}`;
 export const telaDeCancelarEncomenda = (id: string): string => `${CANCELAR_ENCOMENDA}?encomenda=${encodeURIComponent(id)}`;
 // Já com o produto de Somar por produto. O escrito à mão vai pelo nome e pela unidade.
-export const telaDeEncomendar = ({ tipo, id, nome, unidadeId }: Pick<LinhaPorProduto, 'tipo' | 'id' | 'nome' | 'unidadeId'>): string =>
-  `${NOVA_ENCOMENDA}?${new URLSearchParams(tipo === 'produto' ? { produto: id } : { nome, unidade: unidadeId })}`;
+type QualProduto = Pick<LinhaPorProduto, 'tipo' | 'id' | 'nome' | 'unidadeId'>;
+const comProduto = (tela: string, { tipo, id, nome, unidadeId }: QualProduto): string => `${tela}?${new URLSearchParams(tipo === 'produto' ? { produto: id } : { nome, unidade: unidadeId })}`;
+export const telaDeEncomendar = (produto: QualProduto): string => comProduto(NOVA_ENCOMENDA, produto);
+export const telaDeContar = (produto: QualProduto): string => comProduto(CONTAR_PRODUTO, produto);
 export const verFornecedor = (id: string): string => `${FORNECEDOR_ABERTO}?id=${encodeURIComponent(id)}`;
 export const telaDeEditarFornecedor = (id: string): string => `${EDITAR_FORNECEDOR}?fornecedor=${encodeURIComponent(id)}`;
 export const telaDePagar = (fornecedor: string): string => `${PAGAR_FORNECEDOR}?fornecedor=${encodeURIComponent(fornecedor)}`;
@@ -200,6 +220,8 @@ export const telaDeReceberNota = (nota: string): string => `${RECEBER_DO_CLIENTE
 export const verPagamento = (id: string): string => `${PAGAMENTO_ABERTO}?id=${encodeURIComponent(id)}`;
 export const telaDoCredito = (cliente: string): string => `${USAR_CREDITO}?cliente=${encodeURIComponent(cliente)}`;
 export const telaDeEstornarRecebido = (pagamento: string): string => `${ESTORNAR_RECEBIDO}?pagamento=${encodeURIComponent(pagamento)}`;
+// `dia` é o da lista em que a venda foi vista.
+export const telaDeAnularVenda = (venda: string, dia: string): string => `${ANULAR_VENDA}?venda=${encodeURIComponent(venda)}&data=${dia}`;
 export const telaDeAnularPerda = (id: string): string => `${ANULAR_PERDA}?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
@@ -225,11 +247,11 @@ export function telaInicial(papel: Papel): string {
   return menuDe(papel)[0].caminho;
 }
 
-// A tela que leva até esta. Se a pessoa não vê a de cima, vale a inicial dela.
+// A tela que leva até esta. Se a pessoa não vê a de cima, vale `senao` ou a inicial dela.
 export function telaDeCima(papel: Papel, tela: Tela): string | undefined {
-  const { dentroDe } = tela;
+  const { dentroDe, senao } = tela;
   if (!dentroDe || estaNoMenu(papel, tela)) return undefined;
-  return podeVer(papel, telaDe(dentroDe)) ? dentroDe : telaInicial(papel);
+  return podeVer(papel, telaDe(dentroDe)) ? dentroDe : (senao ?? telaInicial(papel));
 }
 
 // O item do menu a que a tela pertence. Conta não tem nenhum.

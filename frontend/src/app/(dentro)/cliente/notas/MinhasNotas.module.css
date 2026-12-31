@@ -1,0 +1,72 @@
+.tela,
+.secao,
+.dados,
+.pagamento {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  font-size: var(--letra-media);
+  overflow-wrap: anywhere;
+}
+
+.secao {
+  gap: var(--espaco-3);
+}
+
+.dados {
+  align-items: flex-start;
+  gap: var(--espaco-1);
+}
+
+.etiqueta {
+  padding: 0 var(--espaco-2);
+  border-radius: var(--espaco-1);
+  background: var(--cor-caixa);
+  font-weight: var(--peso-forte);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.valores {
+  margin: 0;
+}
+
+.valores div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--espaco-3);
+}
+
+.valores dd {
+  margin: 0;
+  font-weight: var(--peso-forte);
+}
+
+.itens {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pagamento {
+  padding: var(--espaco-3) 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.suave {
+  color: var(--cor-texto-suave);
+  font-size: var(--letra-base);
+}
+
+.erro {
+  color: var(--cor-erro);
+  font-weight: var(--peso-forte);
+}

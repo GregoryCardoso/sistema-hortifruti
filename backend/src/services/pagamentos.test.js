@@ -245,10 +245,12 @@ describe('dinheiro do cliente', () => {
       const pagos = await sql('select id from pagamentos where estornado_em is null');
       const quantidades = new Map((await sql('select id, qtd_entregue::float as q from pedido_itens')).map(({ id, q }) => [id, q]));
       const alvo = notas[sorteio(3)];
-      const acoes = [
+      const usos = abertas.length > 0 && cliente.creditoCentavos > 0 ? [() => usar(cliente.creditoCentavos, abertas)] : [];
+      // Junto dos outros, o crédito pode perder sempre: na primeira vez que há crédito, só ele corre, contra ele mesmo.
+      const acoes = usos.length > 0 && !aceitas.has('/api/pagamentos/credito') ? [...usos, ...usos] : [
         abertas.length > 0 && (() => pagar(1 + sorteio(4000), abertas.slice(0, 1 + sorteio(3)))),
         abertas.length > 0 && (() => pagar(1 + sorteio(9000), abertas.slice().reverse(), { quem: 'outro' })),
-        abertas.length > 0 && cliente.creditoCentavos > 0 && (() => usar(cliente.creditoCentavos, abertas)),
+        ...usos,
         pagos.length > 1 && (() => estornar(pagos[sorteio(pagos.length)].id)),
         () => corrigir(alvo, quantidades.get(alvo.item) + (sorteio(2) ? 0.5 : -0.5), quantidades.get(alvo.item)),
       ].filter(Boolean);

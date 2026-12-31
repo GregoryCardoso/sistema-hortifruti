@@ -1,0 +1,20 @@
+.tela,
+.secao {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.tela {
+  gap: var(--espaco-5);
+}
+
+.secao {
+  gap: var(--espaco-3);
+}
+
+.aviso {
+  padding: var(--espaco-3);
+  border-left: 0.375rem solid var(--cor-caixa);
+  background: var(--cor-campo-fixo);
+}

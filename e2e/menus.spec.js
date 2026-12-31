@@ -9,24 +9,30 @@ const EM_CONSTRUCAO = 'Em construçãoEsta tela ainda não está pronta.';
 const CONTA = ['Conta', '/conta/'];
 // O banco deste arquivo é novo: só tem as sete unidades da migração, as pessoas de teste e o cliente de uma delas.
 const SEM_ENTREGA = 'Nenhuma nota para entregar. As notas aparecem aqui depois de emitidas.';
+const SEM_NADA_A_RECEBER = 'Ver recebidosNenhuma nota para receber. As notas aparecem aqui depois de entregues.';
 const PRONTAS_DO_MENU = {
   cliente: {
-    Início: 'Próxima entregaNenhuma entrega marcada.', Catálogo: 'Nenhum produto no catálogo.Não encontrei o produto', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo',
+    Início: 'Próxima entregaNenhuma entrega marcada.PagamentosNada em aberto.', Catálogo: 'Nenhum produto no catálogo.Não encontrei o produto', Pedidos: 'Você ainda não fez nenhum pedido.Ver catálogo',
+    Notas: 'MostrarTodasPendentesParciaisPagasVocê ainda não tem nota. As notas aparecem aqui depois da entrega.Controle interno, sem valor fiscal',
   },
   admin: {
     Pedidos: 'Somar por produtoEncomendasBuscar clienteData da entregaMostrando todas as datas.Nenhum pedido pendente. As notas emitidas ficam em Notas.',
     Entregas: SEM_ENTREGA,
     Coleta: /^Dia da coletaPreços da compraColeta de [^,]+, \d\d\/\d\dNada lançado neste dia\.$/,
     // As opções das duas listas também são texto da tela.
-    Notas: 'Número da notaSituaçãoTodasEm andamentoAtrasadasAbertaEmitidaEm rotaEntregueCanceladaData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
+    Notas: 'Número da notaSituaçãoTodasEm andamentoAtrasadasAbertaEmitidaEm rotaEntregueCanceladaPagamentoTodosEm abertoPendenteParcialPagoData da entregaClienteTodos os clientesLoja de Pessoa clienteNenhuma nota encontrada.',
   },
   funcionario: {
     Hoje: /^Data da entregaHoje, [^,]+, \d\d\/\d\dAmanhã, [^,]+, \d\d\/\d\dNotas de [^,]+, \d\d\/\d\dNenhuma nota para este dia\.$/,
     Entregas: SEM_ENTREGA,
     Coleta: /^Dia da coletaHoje, [^,]+, \d\d\/\d\dOntem, [^,]+, \d\d\/\d\dColeta de [^,]+, \d\d\/\d\dNada lançado neste dia\.$/,
+    Receber: `Venda na pedra${SEM_NADA_A_RECEBER}`,
   },
 };
 const PRONTAS = {
+  Receber: { conteudo: SEM_NADA_A_RECEBER },
+  // O cursor já começa no total.
+  'Venda na pedra': { conteudo: /Como recebeu.*Ver vendas do diaVendido na pedra hoje: R\$\s0,00$/, comBotoes: true, foco: 'Total da venda, em R$' },
   Produtos: { conteudo: 'Nenhum produto cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo produto') },
   Unidades: { conteudo: 'BandejaCaixaDúziaKgAceita quantidade quebrada, como 2,5.MolhoSacoUnidade', nova: CADASTROS.find(([nome]) => nome === 'Nova unidade') },
   // Sem nada para pôr preço, não há campo nem botão.
@@ -34,6 +40,10 @@ const PRONTAS = {
   Clientes: { conteudo: /^Buscar clienteLoja de Pessoa cliente\(10\) 9\d{4}-\d{4}Sem endereço$/, nova: CADASTROS.find(([nome]) => nome === 'Novo cliente') },
   Fornecedores: { conteudo: 'Nenhum fornecedor cadastrado.', nova: CADASTROS.find(([nome]) => nome === 'Novo fornecedor') },
   Perdas: { conteudo: 'Nenhuma perda lançada.', nova: CADASTROS.find(([nome]) => nome === 'Lançar perda'), pronto: 'Escrever o nome' },
+  Estoque: {
+    conteudo: 'Para começar, conte o que tem no galpão. Só o que acontecer depois da contagem entra na conta.',
+    nova: CADASTROS.find(([nome]) => nome === 'Contar produto'), pronto: 'Escrever o nome',
+  },
   Equipe: {
     conteudo: /^Pessoa funcionario\(10\) 9\d{4}-\d{4}FuncionárioTio do Teste\(10\) 9\d{4}-\d{4}Administrador$/,
     nova: CADASTROS.find(([nome]) => nome === 'Nova pessoa da equipe'),
@@ -41,7 +51,7 @@ const PRONTAS = {
     acao: 'Nova pessoa',
   },
 };
-const COM_ROLAGEM = ['Mais', 'Unidades', 'Novo produto', 'Novo cliente'];
+const COM_ROLAGEM = ['Mais', 'Venda na pedra', 'Unidades', 'Novo produto', 'Novo cliente'];
 
 let contas;
 let servidor;
@@ -72,7 +82,7 @@ for (const papel of PAPEIS) {
     page.on('pageerror', (err) => erros.push(err.message));
     page.on('response', (res) => res.status() >= 400 && erros.push(`${res.status()} ${res.url()}`));
     // Sair da lista cancela a consulta dela que ainda não respondeu. Qualquer outra falha conta.
-    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perdas|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|entregas|coleta|coleta\/opcoes|compras|pedir-para|notas\?[^/]*|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
+    const cancelada = (req) => /\/api\/(produtos|unidades|clientes|perdas|estoque|receber|vendas-pedra|fornecedores|fornecedores\/[^/]+\/conta(\?[^/]*)?|perfis|catalogo|pedidos|opcoes-de-entrega|inicio|itens-aguardando|precos|painel|painel\/pedidos|painel\/pedidos\/por-produto|entregas|coleta|coleta\/opcoes|compras|pedir-para|notas\?[^/]*|minhas-notas(\?[^/]*)?|encomendas\?[^/]*)$/.test(req.url()) && req.failure().errorText === 'net::ERR_ABORTED';
     page.on('requestfailed', (req) => cancelada(req) || erros.push(`falhou ${req.url()}`));
     await page.goto(servidor.url);
     await estaNoInicio(page, papel);
@@ -80,11 +90,11 @@ for (const papel of PAPEIS) {
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     await page.evaluate(() => (window.semRecarregar = true));
 
-    const conferir = async (tela, ativo, { comBotoes = tela === CONTA } = {}) => {
+    const conferir = async (tela, ativo, { comBotoes = tela === CONTA, foco } = {}) => {
       const [nome] = tela;
       await estaNaTela(page, papel, tela);
       await expect(page).toHaveTitle(`${nome} | Pedidos`);
-      await expect(titulo(page)).toBeFocused();
+      await expect(foco ? page.getByLabel(foco) : titulo(page)).toBeFocused();
       const marcados = await menu(page).getByRole('link').evaluateAll((links) => links.filter((a) => a.ariaCurrent).map((a) => [a.innerText.trim(), a.getAttribute('aria-current')]));
       expect(marcados).toEqual(ativo);
       if (!comBotoes) await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
@@ -104,7 +114,7 @@ for (const papel of PAPEIS) {
       await expect(links).toHaveText(DENTRO_DE_MAIS.map(([nome]) => nome));
       for (const tela of DENTRO_DE_MAIS) {
         await page.getByRole('main').getByRole('link', { name: tela[0], exact: true }).tap();
-        await conferir(tela, [['Mais', 'true']]);
+        await conferir(tela, [['Mais', 'true']], PRONTAS[tela[0]]);
         if (!PRONTAS[tela[0]]) await expect(page.getByRole('main')).toHaveText(EM_CONSTRUCAO);
         else {
           const { conteudo, nova, acao = nova?.[0], pronto = 'Salvar' } = PRONTAS[tela[0]];
@@ -142,9 +152,10 @@ for (const papel of PAPEIS) {
         .replace(/\s+/g, ' ')
         .trim()
         .replace(/Hoje, \S+, \S+ Amanhã, \S+, \S+/, 'Hoje')
+        .replace(' Pagamentos Nada em aberto.', '')
         .replace(/Nenhuma entrega marcada\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 61, funcionario: 55, admin: 11 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 72, funcionario: 62, admin: 11 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

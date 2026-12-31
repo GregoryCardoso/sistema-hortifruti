@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { LISTA, MUDA_COM_PRECO } from '@/lib/catalogo';
+import { ESTOQUE, LISTA, MUDA_COM_PRECO } from '@/lib/catalogo';
 import { reais } from '@/lib/dinheiro';
 import { mostrarQuantidade, subtotal } from '@/lib/quantidade';
 import { buscarPedido, listarItensAguardando, listarPedidos, verOpcoesDeEntrega, verInicio, verUnidadesParaPedir } from '@/services/api';
@@ -29,7 +29,7 @@ export const MUDA_COM_UNIDADE_PARA_PEDIR = [UNIDADES_PARA_PEDIR];
 const ITENS_AGUARDANDO = ['itens-aguardando'];
 export const useItensAguardando = () => useQuery({ queryKey: ITENS_AGUARDANDO, queryFn: ({ signal }) => listarItensAguardando(signal), ...LISTA });
 // Resolvido, o item pode ficar esperando preço. Com o preço posto, o pedido ganha versão nova, e a lista de aguardando a traz.
-export const MUDA_COM_ITEM_RESOLVIDO = [ITENS_AGUARDANDO, ...MUDA_COM_PRECO];
+export const MUDA_COM_ITEM_RESOLVIDO = [ITENS_AGUARDANDO, ...MUDA_COM_PRECO, ESTOQUE];
 
 export const MUDA_COM_PEDIDO = [PEDIDOS, PROXIMAS_ENTREGAS];
 

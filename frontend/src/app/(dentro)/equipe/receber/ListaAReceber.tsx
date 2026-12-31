@@ -8,7 +8,8 @@ import Campo from '@/components/ui/Campo';
 import { combina } from '@/lib/busca';
 import { reais } from '@/lib/dinheiro';
 import { quantasEmAberto, useAReceber } from '@/lib/recebimentos';
-import { RECEBIDOS, telaDeReceber } from '@/lib/telas';
+import { useQuemEntrou } from '@/lib/sessao';
+import { PEDRA, RECEBIDOS, telaDeReceber } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import type { AReceber } from '@/types/api';
 import { SECUNDARIA } from '../notas/PartesDaNota';
@@ -60,8 +61,15 @@ function Lista({ clientes }: { clientes: AReceber[] }) {
 
 export default function ListaAReceber() {
   const consulta = useAReceber();
+  const { usuario } = useQuemEntrou();
   return (
     <div className={styles.tela}>
+      {/* O admin tem em Mais. */}
+      {usuario?.papel === 'funcionario' && (
+        <Link href={PEDRA} prefetch={false} className={SECUNDARIA}>
+          Venda na pedra
+        </Link>
+      )}
       <Link href={RECEBIDOS} prefetch={false} className={SECUNDARIA}>
         Ver recebidos
       </Link>

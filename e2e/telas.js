@@ -6,9 +6,11 @@ const MENUS = {
   admin: [['Pedidos', '/equipe/pedidos/'], ['Coleta', '/equipe/coleta/'], ['Entregas', '/equipe/entregas/'], ['Notas', '/equipe/notas/'], ['Mais', '/equipe/mais/']],
   funcionario: [['Hoje', '/equipe/hoje/'], ['Coleta', '/equipe/coleta/'], ['Entregas', '/equipe/entregas/'], ['Receber', '/equipe/receber/']],
 };
+const VENDA_NA_PEDRA = ['Venda na pedra', '/equipe/pedra/'];
 const DENTRO_DE_MAIS = [
-  ['Financeiro', '/equipe/mais/financeiro/'], ['Produtos', '/equipe/mais/produtos/'], ['Unidades', '/equipe/mais/unidades/'],
+  ['Financeiro', '/equipe/mais/financeiro/'], VENDA_NA_PEDRA, ['Receber', '/equipe/receber/'], ['Produtos', '/equipe/mais/produtos/'], ['Unidades', '/equipe/mais/unidades/'],
   ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Fornecedores', '/equipe/mais/fornecedores/'], ['Perdas', '/equipe/mais/perdas/'],
+  ['Estoque', '/equipe/mais/estoque/'],
   ['Equipe', '/equipe/mais/equipe/'],
   ['Configurações', '/equipe/mais/configuracoes/'],
 ];
@@ -23,7 +25,7 @@ const CADASTROS = [
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
   ['Novo fornecedor', '/equipe/mais/fornecedores/novo/'], ['Editar fornecedor', '/equipe/mais/fornecedores/editar/'],
   ...DO_FORNECEDOR,
-  ['Lançar perda', '/equipe/mais/perdas/lancar/'], ['Anular perda', '/equipe/mais/perdas/anular/'],
+  ['Lançar perda', '/equipe/mais/perdas/lancar/'], ['Anular perda', '/equipe/mais/perdas/anular/'], ['Contar produto', '/equipe/mais/estoque/contar/'],
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
 // Abertas a partir de Pedidos, só pelo admin.
@@ -41,6 +43,12 @@ const PEDIR_PARA = [
 const DE_COLETA = [['Lançar coleta', '/equipe/coleta/lancar/'], ['Anular lançamento', '/equipe/coleta/anular/'], ['Envios', '/equipe/envios/']];
 // A partir de Entregas, pela equipe.
 const DE_ENTREGAS = [['Sair para a rota', '/equipe/entregas/sair/'], ['Entrega', '/equipe/entregas/ver/']];
+// A partir de Venda na pedra, pela equipe, e de Vendas do dia, só pelo admin.
+const DE_PEDRA = [['Adicionar produto', '/equipe/pedra/produto/'], ['Vendas do dia', '/equipe/pedra/vendas/']];
+// A partir de Receber, pela equipe, e o que é só do admin.
+const DE_RECEBER = [['Receber do cliente', '/equipe/receber/cliente/'], ['Recebidos', '/equipe/receber/recebidos/']];
+const DO_RECEBIDO = [['Pagamento', '/equipe/receber/pagamento/'], ['Usar crédito', '/equipe/receber/credito/'], ['Estornar pagamento', '/equipe/receber/estornar/']];
+const ANULAR_VENDA = ['Anular venda', '/equipe/pedra/anular/'];
 // A partir de Coleta, só pelo admin.
 const DA_COMPRA = [['Preços da compra', '/equipe/coleta/precos/']];
 // A partir de Hoje, só pelo funcionário.
@@ -48,13 +56,13 @@ const NOTA_DO_DIA = ['Nota', '/equipe/hoje/nota/'];
 // A partir de Notas e de Nota.
 const DE_NOTAS = [['Nota', '/equipe/notas/ver/'], ['Editar item', '/equipe/notas/item/'], ['Mudar pedido', '/equipe/notas/pedido/'], ['Cancelar nota', '/equipe/notas/cancelar/']];
 const DE_PRECOS = [['Preço do item', '/equipe/mais/precos/item/']];
-// Abertas a partir de Catálogo, de Pedidos e de Pedido, só pelo cliente.
+// Abertas a partir de Catálogo, de Pedidos, de Pedido e de Notas, só pelo cliente.
 const DO_PEDIDO = [
   ['Revisar pedido', '/cliente/catalogo/revisar/'], ['Não encontrei o produto', '/cliente/catalogo/escrever/'],
-  ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'],
+  ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'], ['Nota', '/cliente/notas/ver/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS, ...DA_COMPRA] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [...PEDIR_PARA, ...DE_COLETA, ...DE_ENTREGAS])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS, ...DA_COMPRA, ANULAR_VENDA, ...DO_RECEBIDO] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA, VENDA_NA_PEDRA] : []), ...(papel === 'cliente' ? DO_PEDIDO : [...PEDIR_PARA, ...DE_COLETA, ...DE_ENTREGAS, ...DE_PEDRA, ...DE_RECEBER])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -93,5 +101,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_FORNECEDOR, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DE_ENTREGAS, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_FORNECEDOR, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DE_ENTREGAS, VENDA_NA_PEDRA, DE_PEDRA, ANULAR_VENDA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

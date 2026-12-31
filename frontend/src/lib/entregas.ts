@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { LISTA, NOTAS, SO_AO_ABRIR } from '@/lib/catalogo';
+import { ESTOQUE, LISTA, NOTAS, SO_AO_ABRIR } from '@/lib/catalogo';
 import { diaDaSemana } from '@/lib/datas';
 import { verEntrega, verEntregas } from '@/services/api';
 import type { Entregas, NotaDaLista } from '@/types/api';
@@ -10,7 +10,7 @@ export const useEntregas = () => useQuery({ queryKey: [...NOTAS, 'entregas'], qu
 export const useParaSair = () => useQuery({ queryKey: [...NOTAS, 'para-sair'], queryFn: ({ signal }) => verEntregas(signal), ...SO_AO_ABRIR });
 export const consultaDaEntrega = (id: string) => queryOptions({ queryKey: [...NOTAS, 'entrega', id], queryFn: ({ signal }) => verEntrega(id, signal), ...LISTA });
 
-export const MUDA_COM_ENTREGA = [NOTAS];
+export const MUDA_COM_ENTREGA = [NOTAS, ESTOQUE];
 
 export type GrupoDoDia = { titulo: string; notas: NotaDaLista[] };
 

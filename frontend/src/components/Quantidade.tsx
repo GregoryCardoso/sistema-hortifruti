@@ -20,6 +20,8 @@ type Props = {
   // "Tomate italiano, Caixa", para o leitor de tela.
   nome: string;
   aceitaFracao: boolean;
+  // Zero é uma resposta, e não tirar: − para em zero, e `onMudar` nunca recebe `null`.
+  aceitaZero?: boolean;
   // Vazio: o produto ainda não está no pedido.
   valor?: number;
   // `null` tira do pedido.
@@ -30,14 +32,14 @@ type Props = {
 };
 
 // Botões − e + com o campo no meio. Enquanto o texto está errado, quem chama continua com a última quantidade certa.
-export default function Quantidade({ nome, aceitaFracao, valor, onMudar, errado, onErrado }: Props) {
+export default function Quantidade({ nome, aceitaFracao, aceitaZero = false, valor, onMudar, errado, onErrado }: Props) {
   const id = useId();
   // O que está sendo digitado. Sem isso, mostra o `valor`.
   const [digitado, setDigitado] = useState<string | null>(errado ?? null);
   const [saiu, setSaiu] = useState(errado !== undefined);
   const texto = digitado ?? (valor === undefined ? '' : mostrarQuantidade(valor));
   const vazio = texto.trim() === '';
-  const errada = quantidadeErrada(texto, aceitaFracao, valor);
+  const errada = quantidadeErrada(texto, aceitaFracao, valor, aceitaZero);
   // Só reclama depois de sair do campo: "0," é o começo de "0,5".
   const mostrarErro = errada && (saiu || digitado === null);
 
@@ -48,8 +50,8 @@ export default function Quantidade({ nome, aceitaFracao, valor, onMudar, errado,
   function digitar(novo: string) {
     clearTimeout(reclamar.current);
     setDigitado(novo);
-    onErrado?.(quantidadeErrada(novo, aceitaFracao, valor) ? novo : null);
-    const quantidade = lerQuantidade(novo, aceitaFracao);
+    onErrado?.(quantidadeErrada(novo, aceitaFracao, valor, aceitaZero) ? novo : null);
+    const quantidade = lerQuantidade(novo, aceitaFracao, aceitaZero);
     if (quantidade !== null) {
       setSaiu(false);
       if (quantidade !== valor) onMudar(quantidade);
@@ -62,13 +64,13 @@ export default function Quantidade({ nome, aceitaFracao, valor, onMudar, errado,
     setSaiu(false);
     onErrado?.(null);
     const atual = vazio ? 0 : (valor ?? 0);
-    if (passo === 1 || valor !== undefined) onMudar(somarQuantidade(atual, passo));
+    if (passo === 1 || valor !== undefined) onMudar(somarQuantidade(atual, passo) ?? (aceitaZero ? 0 : null));
   }
 
   return (
     <div>
       <div className={styles.linha}>
-        <button type="button" className={styles.botao} aria-label={`Diminuir ${nome}`} aria-disabled={valor === undefined || undefined} onClick={() => somar(-1)}>
+        <button type="button" className={styles.botao} aria-label={`Diminuir ${nome}`} aria-disabled={valor === undefined || (aceitaZero && valor === 0) || undefined} onClick={() => somar(-1)}>
           <Minus aria-hidden="true" />
         </button>
         <input
@@ -92,7 +94,7 @@ export default function Quantidade({ nome, aceitaFracao, valor, onMudar, errado,
           <Plus aria-hidden="true" />
         </button>
       </div>
-      {mostrarErro && <ErroDoCampo id={id}>{erroDaQuantidade(aceitaFracao)}</ErroDoCampo>}
+      {mostrarErro && <ErroDoCampo id={id}>{erroDaQuantidade(aceitaFracao, aceitaZero)}</ErroDoCampo>}
     </div>
   );
 }

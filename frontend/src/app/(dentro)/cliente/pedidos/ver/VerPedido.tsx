@@ -10,57 +10,16 @@ import FotoDaEntrega from '@/components/FotoDaEntrega';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
 import { diaDaSemana, diaDaSemanaEHora, diaEHora, diaEMes } from '@/lib/datas';
-import { reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
 import {
-  consultaDoPedido, foiRemovido, MUDA_COM_PEDIDO, NOME_DA_SITUACAO, numeroDaNota, temOQueAlterar, textoDaMudanca, textoDoMotivo, textosDoTotal, usePedido,
+  consultaDoPedido, MUDA_COM_PEDIDO, NOME_DA_SITUACAO, numeroDaNota, temOQueAlterar, textoDoMotivo, textosDoTotal, usePedido,
 } from '@/lib/pedidos';
-import { mostrarQuantidade } from '@/lib/quantidade';
-import { PEDIDOS, telaDeAlterar, verPedido } from '@/lib/telas';
+import { PEDIDOS, telaDaMinhaNota, telaDeAlterar, verPedido } from '@/lib/telas';
 import { cancelarPedido } from '@/services/api';
-import type { ItemDoPedido, Pedido } from '@/types/api';
+import type { Pedido } from '@/types/api';
+import ItemDoCliente from '../ItemDoCliente';
 import styles from '../Pedidos.module.css';
 import { PedidoNaoEncontrado, pedidoSumiu } from '../PedidoNaoEncontrado';
-
-// `pelaEquipe`: não foi o cliente que pediu nem escreveu.
-function Item({ item, cancelado, pelaEquipe }: { item: ItemDoPedido; cancelado: boolean; pelaEquipe: boolean }) {
-  const { nome, unidade, conteudo, quantidade, precoCentavos, subtotalCentavos, situacao, produtoUnidadeId, nomeDigitado, observacao, motivoDaRecusa, quantidadePedida, mudancas } = item;
-  const removido = foiRemovido(item);
-  const pediu = `${pelaEquipe ? 'Pedido:' : 'Você pediu'} ${mostrarQuantidade(quantidadePedida)}.`;
-  const deQue = conteudo ? `${unidade} (${conteudo})` : unidade;
-  const conta = precoCentavos === null ? mostrarQuantidade(quantidade) : `${mostrarQuantidade(quantidade)} × ${reais(precoCentavos)}`;
-  return (
-    <li className={styles.item}>
-      <span className={styles.nome}>{nome}</span>
-      {produtoUnidadeId && nomeDigitado && nomeDigitado !== nome && <span>{`${pelaEquipe ? 'Escrito no pedido' : 'Você escreveu'}: ${nomeDigitado}`}</span>}
-      <span>{removido ? deQue : `${deQue}: ${conta}`}</span>
-      {observacao && <span>{`Observação: ${observacao}`}</span>}
-      {situacao === 'aguardando' && !cancelado && <span className={styles.etiqueta}>Aguardando confirmação</span>}
-      {situacao === 'recusado' ? (
-        <>
-          <span className={styles.etiqueta}>Não atendido</span>
-          {motivoDaRecusa && <span>{`Motivo: ${motivoDaRecusa}`}</span>}
-        </>
-      ) : removido ? (
-        <>
-          <span className={styles.etiqueta}>Removido</span>
-          <span>{pediu}</span>
-        </>
-      ) : (
-        <span>{subtotalCentavos === null ? 'Preço a confirmar' : reais(subtotalCentavos)}</span>
-      )}
-      {/* RN09. O motivo do não atendido já está acima. */}
-      {situacao !== 'recusado' && (
-        <>
-          {!removido && quantidade !== quantidadePedida && <span>{`${pediu} Ficou ${mostrarQuantidade(quantidade)}.`}</span>}
-          {mudancas.map((mudanca, i) => (
-            <span key={i}>{textoDaMudanca(mudanca)}</span>
-          ))}
-        </>
-      )}
-    </li>
-  );
-}
 
 // Cancelado, volta para a lista, onde ele aparece com a situação nova.
 function Mudar({ pedido: { id, alterarAte, itens } }: { pedido: Pedido }) {
@@ -95,7 +54,7 @@ function Mudar({ pedido: { id, alterarAte, itens } }: { pedido: Pedido }) {
 }
 
 function TelaDoPedido({ pedido }: { pedido: Pedido }) {
-  const { criadoEm, pelaEquipe, dataEntrega, dataMudou, endereco, notaNumero, situacao, motivoCancelamento, observacao, itens, outrosPedidos } = pedido;
+  const { criadoEm, pelaEquipe, dataEntrega, dataMudou, endereco, notaNumero, situacao, motivoCancelamento, observacao, itens, outrosPedidos, notaId } = pedido;
   const id = useId();
   return (
     <div className={styles.tela}>
@@ -109,13 +68,18 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
         <p>{`${pelaEquipe ? 'Feito por nossa equipe' : 'Enviado'} em ${diaEHora(criadoEm)}`}</p>
       </div>
       <FotoDaEntrega entrega={pedido} />
+      {notaId && (
+        <Link href={telaDaMinhaNota(notaId)} prefetch={false} className={`${botao.button} ${botao.secundaria}`}>
+          Ver a nota
+        </Link>
+      )}
       <section aria-labelledby={`${id}-itens`}>
         <h2 id={`${id}-itens`} className={styles.titulo}>
           Itens
         </h2>
         <ul className={styles.itens}>
           {itens.map((item) => (
-            <Item key={item.id} item={item} cancelado={situacao === 'cancelado'} pelaEquipe={pelaEquipe} />
+            <ItemDoCliente key={item.id} item={item} cancelado={situacao === 'cancelado'} pelaEquipe={pelaEquipe} />
           ))}
         </ul>
       </section>

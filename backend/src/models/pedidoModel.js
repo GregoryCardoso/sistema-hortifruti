@@ -85,7 +85,7 @@ async function listar(db, clienteId) {
 // `data_pedida` é o dia da nota antes da primeira mudança feita depois do pedido. Voltou a ser o mesmo: não mudou.
 async function buscar(db, { id, clienteId }) {
   const { rows } = await db.query(
-    `select ${COLUNAS}, p.observacao, p.versao, n.entregue_em, ${FOTOS} as fotos,
+    `select ${COLUNAS}, n.id as nota_id, p.observacao, p.versao, n.entregue_em, ${FOTOS} as fotos,
             case when p.status = 'cancelado' then (select h.motivo from nota_historico h where h.nota_id = n.id and h.pedido_id = p.id) else n.motivo_cancelamento end as motivo_cancelamento,
             ${itensDoPedido()} as itens,
             (select h.data_antes from nota_historico h where h.nota_id = n.id and h.data_antes is not null and h.feito_em >= p.criado_em order by h.feito_em, h.id limit 1) as data_pedida,

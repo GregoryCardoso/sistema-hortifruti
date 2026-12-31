@@ -6,7 +6,7 @@ import Cartao, { Cartoes } from '@/components/Cartao';
 import Consulta from '@/components/Consulta';
 import { useFiltrosDosPedidos, usePedidosPorProduto } from '@/lib/notas';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { telaDeEncomendar } from '@/lib/telas';
+import { ESTOQUE, telaDeEncomendar } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import type { PedidosPorProduto } from '@/types/api';
 import { SECUNDARIA } from '../../notas/PartesDaNota';
@@ -51,6 +51,9 @@ export default function PorProduto() {
   return (
     <div className={styles.tela}>
       <div className={styles.secao}>
+        <Link href={ESTOQUE} prefetch={false} className={SECUNDARIA}>
+          Ver estoque
+        </Link>
         <p>Só os pedidos que ainda não viraram nota emitida, de todos os clientes.</p>
         <p>A chegar é a soma de todas as encomendas, de qualquer data.</p>
         <FiltroDeData

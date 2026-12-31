@@ -9,6 +9,7 @@ const compraService = require('../src/services/compraService');
 const entregaService = require('../src/services/entregaService');
 const encomendaService = require('../src/services/encomendaService');
 const fornecedorService = require('../src/services/fornecedorService');
+const minhasNotasService = require('../src/services/minhasNotasService');
 const notaService = require('../src/services/notaService');
 const pagamentoFornecedorService = require('../src/services/pagamentoFornecedorService');
 const painelService = require('../src/services/painelService');
@@ -177,6 +178,14 @@ async function main() {
     const pendentes = (data) => async () => (await painelService.verPedidos(contexto, admin, { data })).clientes.flatMap(({ entregas }) => entregas).flatMap(({ pedidos }) => pedidos);
     const somados = (data) => async () => ({ length: (await painelService.somarPorProduto(contexto, admin, { data })).linhas.reduce((soma, linha) => soma + linha.total, 0) });
     const { rows: [{ pendente }] } = await db.query("select sum(i.qtd_entregue)::float as pendente from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where n.status = 'aberta' and i.situacao = 'ok'");
+    // As notas do cliente, contra uma conta à parte. Cada uma recebeu 100, e o total passa disso.
+    const dele = { usuarioId: await pessoa('c1'), clienteId: cliente };
+    const minhas = (filtros) => async () => (await minhasNotasService.listar(contexto, dele, filtros)).notas;
+    const { rows: entregues } = await db.query("select id from notas where cliente_id = $1 and status = 'entregue' order by data_entrega desc, numero", [cliente]);
+    const { rows: [quantas] } = await db.query(
+      `select ${['pago', 'parcial', 'pendente'].map((s) => `least(50, count(*) filter (where situacao_pagamento = '${s}'))::int as ${s}`).join()} from notas_resumo where cliente_id = $1 and status = 'entregue'`,
+      [cliente]
+    );
     const LISTA = `select * from notas_resumo where data_entrega = ${HOJE}`;
     // O último de cada linha é quantas são esperadas. A consulta é um texto ou a função do model que a tela usa.
     const consultas = [
@@ -189,6 +198,10 @@ async function main() {
       ['próxima entrega do cliente', await pessoa('c1'), (c) => notaModel.listarProximas(c, cliente), 1],
       ['itens aguardando, admin', await pessoa('admin'), (c) => pedidoModel.listarAguardando(c), 40],
       ['um pedido do cliente', await pessoa('c1'), async (c) => [await pedidoModel.buscar(c, { id: pedido, clienteId: cliente })].filter(Boolean), 1],
+      ['minhas notas, cliente', dele.usuarioId, minhas({}), 50],
+      ...['pago', 'parcial', 'pendente'].map((situacao) => [`minhas notas, ${situacao}, cliente`, dele.usuarioId, minhas({ situacao }), quantas[situacao]]),
+      ['minhas notas, segunda página, cliente', dele.usuarioId, minhas({ depoisDe: entregues[49].id }), 50],
+      ['uma nota do cliente', dele.usuarioId, async () => [await minhasNotasService.buscar(contexto, dele, entregues[0].id)], 1],
       ['preços do dia, admin', admin, async () => (await precoService.listar(contexto, admin)).precos, 400],
       ['só desta vez sem preço, admin', admin, (c) => pedidoModel.listarAvulsosSemPreco(c), 20],
       ['notas em andamento, admin', admin, async () => (await notaService.listar(contexto, admin, {})).notas, 100],

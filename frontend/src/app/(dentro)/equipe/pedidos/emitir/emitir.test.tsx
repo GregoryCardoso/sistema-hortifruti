@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
-import type { ItemDoPedido, NotaDoAdmin, OutraNota } from '@/types/api';
+import type { FaltaDoProduto, ItemDoPedido, NotaDoAdmin, OutraNota } from '@/types/api';
 import PedidosPendentes from '../PedidosPendentes';
 import EmitirNota from './EmitirNota';
 
@@ -52,6 +52,7 @@ beforeEach(() => {
   [nota, doDia] = [NOTA, {}];
   api = {
     'GET /api/sessao': () => ok({ usuario: { id: '1', nome: 'Tio', papel: 'admin' } }), 'GET /api/notas/n1': () => ok({ nota }),
+    'GET /api/estoque/notas/n1': () => ok({ ligado: false, faltas: [] }),
     'GET /api/notas/n1/outras': (_corpo, consulta) => ok({ notas: doDia[consulta.get('data')!] ?? [] }),
     'GET /api/painel/pedidos': () => ok({ hoje: '2026-12-29', amanha: DIA, avisos: { aguardando: 0, semPreco: 0, atrasados: 0 }, clientes: [] }),
     'POST /api/notas/n1/confirmar': ({ marca, dataEntrega, outrasVistas }) => {
@@ -65,9 +66,11 @@ beforeEach(() => {
       return ok({ nota: (nota = { ...nota, status: 'confirmada', dataEntrega }) });
     },
   };
-  vi.stubGlobal('fetch', vi.fn(async (endereco: string, { method, body }: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn(async (endereco: string, { method, body, signal }: RequestInit) => {
     const url = new URL(endereco, 'http://localhost');
-    return api[`${method} ${url.pathname}`](body ? JSON.parse(body as string) : undefined, url.searchParams);
+    // Como o de verdade: desistir de esperar também é falha.
+    const desistiu = new Promise<never>((_resolve, reject) => signal?.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))));
+    return Promise.race([api[`${method} ${url.pathname}`](body ? JSON.parse(body as string) : undefined, url.searchParams), desistiu]);
   }));
 });
 afterEach(() => {
@@ -270,3 +273,40 @@ test('nota que não pode ser emitida diz por quê; a que não existe tem saída'
     cleanup();
   }
 });
+
+const FALTA: FaltaDoProduto = { chave: 'cx', nome: 'Tomate', unidade: 'Caixa', conteudo: null, nestaNota: 8, galpao: 10, jaEmitido: 8, falta: 6, aChegar: 10, contado: true };
+test('o que falta no galpão aparece entre os itens e o total, junto com a nota, e ela é emitida do mesmo jeito', async () => {
+  let soltar = () => {};
+  api['GET /api/estoque/notas/n1'] = () => new Promise((resolve) => (soltar = () => resolve(ok({ ligado: true, faltas: [FALTA, { ...FALTA, chave: 'mo', nome: 'Couve', unidade: 'Molho', falta: 1, contado: false }] }))));
+  abrir();
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toContain('/api/estoque/notas/n1'));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByLabelText('Data da entrega')).toBeNull();
+  soltar();
+  await screen.findByLabelText('Data da entrega');
+  expect(texto()).toMatch(
+    /Couve R\$ 250,00Falta no galpãoTomate, Caixa: faltam 6Nesta nota 8, no galpão 10, já emitido para outros 8\.A chegar: 10Couve, Molho: falta 1.*Este produto ainda não foi contado\.Dá para emitir assim mesmo\.Total R\$ 850,00/
+  );
+  tocar('Emitir nota');
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/pedidos/'));
+  expect(enviados()).toHaveLength(1);
+});
+
+test('nada falta: nenhum aviso; com erro ou sem resposta em 5 segundos, abre sem ele e emite', async () => {
+  api['GET /api/estoque/notas/n1'] = () => ok({ ligado: true, faltas: [] });
+  await abrirFormulario();
+  expect(texto()).not.toMatch(/galpão|estoque/);
+  cleanup();
+  api['GET /api/estoque/notas/n1'] = () => recusa(500, 'ERRO_INTERNO', 'x');
+  await abrirFormulario();
+  expect(texto()).toContain('Não deu para conferir o estoque.Total');
+  cleanup();
+  api['GET /api/estoque/notas/n1'] = () => new Promise(() => {});
+  const abriuEm = performance.now();
+  abrir();
+  await screen.findByLabelText('Data da entrega', undefined, { timeout: 7000 });
+  expect(performance.now() - abriuEm).toBeGreaterThan(4500);
+  expect(texto()).toContain('Não deu para conferir o estoque.Total');
+  tocar('Emitir nota');
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/pedidos/'));
+}, 15_000);

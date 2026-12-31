@@ -65,10 +65,11 @@ test('cada linha com total e clientes, na ordem do servidor, o "só desta vez" c
   expect(main().getByText('Só os pedidos que ainda não viraram nota emitida, de todos os clientes.')).toBeInTheDocument();
   expect(main().getByText('A chegar é a soma de todas as encomendas, de qualquer data.')).toBeInTheDocument();
   // Critério 20.
-  expect(main().getAllByRole('link').map((l) => [l.getAttribute('aria-label'), caminho(l)])).toEqual([
+  expect(main().getAllByRole('link').map((l) => [l.getAttribute('aria-label') ?? l.textContent, caminho(l)])).toEqual([
+    ['Ver estoque', '/equipe/mais/estoque/'],
     ['Encomendar jiló, Caixa', '/equipe/pedidos/encomendas/nova/?nome=jil%C3%B3&unidade=u1'], ['Encomendar Tomate italiano, Caixa', '/equipe/pedidos/encomendas/nova/?produto=v1'], ['Encomendar Tomate italiano, Kg', '/equipe/pedidos/encomendas/nova/?produto=v2'],
   ]);
-  expect(screen.getByRole('main').textContent).not.toMatch(/R\$|estoque|faltam/i);
+  expect(screen.getByRole('main').textContent).not.toMatch(/R\$|faltam/i);
   expect(caminho(screen.getByRole('link', { name: 'Voltar' }))).toBe('/equipe/pedidos/');
 });
 

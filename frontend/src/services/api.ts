@@ -1,7 +1,7 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
-  AReceber, FiltrosDasNotas, Fornecedor, Inicio, NotaPaga, NovoPagamento, PagamentoAberto, PagamentoFeito, Recebidos, UsoDoCredito, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
-  UnidadeParaPedir, Usuario,
+  AReceber, FiltrosDasNotas, Fornecedor, Inicio, NotaPaga, NovoPagamento, PagamentoAberto, PagamentoFeito, Recebidos, UsoDoCredito, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, MinhaNotaAberta, MinhasNotas, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, Resolucao, Sessao, SituacaoDaMinhaNota, SituacaoDasEncomendas, Unidade,
+  Contagem, Estoque, FaltaNaNota, NovaContagem, NovaVendaNaPedra, UnidadeParaPedir, Usuario, VendaNaPedra, VendasDoDia,
 } from '@/types/api';
 
 const BASE = '/api';
@@ -259,6 +259,16 @@ export async function definirPrecoDoItem(id: string, valorCentavos: number): Pro
   return (await request<{ item: { id: string; nome: string; precoCentavos: number } }>(caminho, { method: 'POST', body: { valorCentavos } })).item;
 }
 
+// As do próprio cliente. `situacao` vazia são todas; `depoisDe` é o id da última já mostrada.
+export function listarMinhasNotas(situacao: SituacaoDaMinhaNota | '', depoisDe: string, signal?: AbortSignal): Promise<MinhasNotas> {
+  const filtros = new URLSearchParams(Object.entries({ situacao, depoisDe }).filter(([, valor]) => valor !== '')).toString();
+  return request<MinhasNotas>(filtros ? `/minhas-notas?${filtros}` : '/minhas-notas', { signal });
+}
+
+export async function verMinhaNota(id: string, signal?: AbortSignal): Promise<MinhaNotaAberta> {
+  return (await request<{ nota: MinhaNotaAberta }>(`/minhas-notas/${encodeURIComponent(id)}`, { signal })).nota;
+}
+
 export function listarNotas({ numero, ...outros }: FiltrosDasNotas, signal?: AbortSignal): Promise<NotasAchadas> {
   const filtros = Object.entries(numero ? { numero } : outros).filter(([, valor]) => valor !== '');
   return request<NotasAchadas>(`/notas?${new URLSearchParams(filtros)}`, { signal });
@@ -366,6 +376,20 @@ export async function buscarPagamento(id: string, signal?: AbortSignal): Promise
 // Repetir devolve o que está gravado, com o primeiro motivo.
 export async function estornarPagamento(id: string, motivo: string, aplicacoesVistas: string[]): Promise<PagamentoAberto> {
   return (await request<{ pagamento: PagamentoAberto }>(`/pagamentos/${encodeURIComponent(id)}/estornar`, { method: 'POST', body: { motivo, aplicacoesVistas } })).pagamento;
+}
+
+// `data` vazia é hoje.
+export function verVendasDaPedra(data: string, signal?: AbortSignal): Promise<VendasDoDia> {
+  return request<VendasDoDia>(data ? `/vendas-pedra?${new URLSearchParams({ data })}` : '/vendas-pedra', { signal });
+}
+
+// Repetir com o mesmo `id` é seguro: `repetido` diz que já estava gravada.
+export function venderNaPedra(dados: NovaVendaNaPedra): Promise<{ venda: VendaNaPedra; repetido: boolean }> {
+  return request('/vendas-pedra', { method: 'POST', body: dados });
+}
+
+export async function anularVendaNaPedra(id: string, motivo: string): Promise<VendaNaPedra> {
+  return (await request<{ venda: VendaNaPedra }>(`/vendas-pedra/${encodeURIComponent(id)}/anular`, { method: 'POST', body: { motivo } })).venda;
 }
 
 // Sem data, o servidor usa hoje.
@@ -499,6 +523,20 @@ export function lancarPerda(dados: NovaPerda): Promise<{ perda: Perda; repetido:
 
 export async function anularPerda(id: string, motivo: string): Promise<Perda> {
   return (await request<{ perda: Perda }>(`/perdas/${encodeURIComponent(id)}/anular`, { method: 'POST', body: { motivo } })).perda;
+}
+
+export function verEstoque(signal?: AbortSignal): Promise<Estoque> {
+  return request<Estoque>('/estoque', { signal });
+}
+
+export function contarProduto(dados: NovaContagem): Promise<{ contagem: Contagem; repetido: boolean }> {
+  return request<{ contagem: Contagem; repetido: boolean }>('/estoque/contagens', { method: 'POST', body: dados });
+}
+
+// Só um aviso: emitir não espera por ele mais do que isto.
+const PRAZO_DO_AVISO_MS = 5_000;
+export function verFaltaNaNota(notaId: string, signal?: AbortSignal): Promise<FaltaNaNota> {
+  return request<FaltaNaNota>(`/estoque/notas/${encodeURIComponent(notaId)}`, { signal, prazoMs: PRAZO_DO_AVISO_MS });
 }
 
 export async function listarEquipe(signal?: AbortSignal): Promise<Pessoa[]> {
