@@ -13,7 +13,8 @@ import type { FiltrosDasNotas } from '@/types/api';
 import CartaoDaNota from './CartaoDaNota';
 import styles from './Notas.module.css';
 
-const SEM_FILTRO: FiltrosDasNotas = { status: 'todas', data: '', clienteId: '', numero: '' };
+const SEM_FILTRO: FiltrosDasNotas = { status: 'todas', data: '', clienteId: '', numero: '', pagamento: '' };
+const PAGAMENTOS: [FiltrosDasNotas['pagamento'], string][] = [['', 'Todos'], ['aberto', 'Em aberto'], ['pendente', 'Pendente'], ['parcial', 'Parcial'], ['pago', 'Pago']];
 const SITUACOES = Object.entries({ todas: 'Todas', andamento: 'Em andamento', atrasadas: 'Atrasadas', ...NOME_DO_STATUS });
 
 export default function ListaDeNotas() {
@@ -34,6 +35,8 @@ export default function ListaDeNotas() {
     setFiltros(novos);
     guardar(novos);
   }
+  // O filtro de pagamento só vale para nota entregue.
+  const mudarStatus = (status: FiltrosDasNotas['status']) => mudar({ status, ...(!['todas', 'entregue'].includes(status) && { pagamento: '' }) });
   return (
     <div className={styles.tela}>
       <div className={styles.secao}>
@@ -47,8 +50,15 @@ export default function ListaDeNotas() {
           value={filtros.numero}
           onChange={(event) => mudar({ numero: event.target.value.replace(/\D/g, '') })}
         />
-        <Selecao rotulo="Situação" name="status" value={filtros.status} onChange={(event) => mudar({ status: event.target.value as FiltrosDasNotas['status'] })}>
+        <Selecao rotulo="Situação" name="status" value={filtros.status} onChange={(event) => mudarStatus(event.target.value as FiltrosDasNotas['status'])}>
           {SITUACOES.map(([valor, nome]) => (
+            <option key={valor} value={valor}>
+              {nome}
+            </option>
+          ))}
+        </Selecao>
+        <Selecao rotulo="Pagamento" name="pagamento" value={filtros.pagamento} onChange={(event) => mudar({ pagamento: event.target.value as FiltrosDasNotas['pagamento'], ...(event.target.value && { status: 'todas' }) })}>
+          {PAGAMENTOS.map(([valor, nome]) => (
             <option key={valor} value={valor}>
               {nome}
             </option>

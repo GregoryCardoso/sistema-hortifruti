@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
+  AReceber, FiltrosDasNotas, Fornecedor, Inicio, NotaPaga, NovoPagamento, PagamentoAberto, PagamentoFeito, Recebidos, UsoDoCredito, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -232,8 +232,8 @@ export async function cancelarPedido(id: string): Promise<Pedido> {
   return (await request<{ pedido: Pedido }>(`${doPedido(id)}/cancelar`, { method: 'POST' })).pedido;
 }
 
-export async function verProximasEntregas(signal?: AbortSignal): Promise<ProximaEntrega[]> {
-  return (await request<{ proximasEntregas: ProximaEntrega[] }>('/inicio', { signal })).proximasEntregas;
+export function verInicio(signal?: AbortSignal): Promise<Inicio> {
+  return request<Inicio>('/inicio', { signal });
 }
 
 export async function listarItensAguardando(signal?: AbortSignal): Promise<ItemAguardando[]> {
@@ -340,6 +340,33 @@ export function entregarNota({ id, pessoaId, corpo: { notaId, marca, foto }, haS
 
 // A foto só abre com a sessão de quem pode ver a nota.
 export const enderecoDaFoto = (fotoId: string): string => `${BASE}/fotos/entregas/${fotoId}`;
+
+export async function verAReceber(signal?: AbortSignal): Promise<AReceber[]> {
+  return (await request<{ clientes: AReceber[] }>('/receber', { signal })).clientes;
+}
+
+// O servidor divide o valor entre as notas. Repetir com o mesmo `id` é seguro: `repetido` diz que já estava gravado.
+export function lancarPagamento(corpo: NovoPagamento): Promise<{ pagamento: PagamentoFeito; repetido: boolean }> {
+  return request('/pagamentos', { method: 'POST', body: corpo });
+}
+
+export function usarCredito(corpo: UsoDoCredito): Promise<{ uso: { notas: NotaPaga[] }; repetido: boolean }> {
+  return request('/pagamentos/credito', { method: 'POST', body: corpo });
+}
+
+// `data` vazia é hoje.
+export function verRecebidos(data: string, signal?: AbortSignal): Promise<Recebidos> {
+  return request<Recebidos>(data ? `/pagamentos?${new URLSearchParams({ data })}` : '/pagamentos', { signal });
+}
+
+export async function buscarPagamento(id: string, signal?: AbortSignal): Promise<PagamentoAberto> {
+  return (await request<{ pagamento: PagamentoAberto }>(`/pagamentos/${encodeURIComponent(id)}`, { signal })).pagamento;
+}
+
+// Repetir devolve o que está gravado, com o primeiro motivo.
+export async function estornarPagamento(id: string, motivo: string, aplicacoesVistas: string[]): Promise<PagamentoAberto> {
+  return (await request<{ pagamento: PagamentoAberto }>(`/pagamentos/${encodeURIComponent(id)}/estornar`, { method: 'POST', body: { motivo, aplicacoesVistas } })).pagamento;
+}
 
 // Sem data, o servidor usa hoje.
 export function verColeta(data: string, signal?: AbortSignal): Promise<Coleta> {

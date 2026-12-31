@@ -32,7 +32,13 @@ export function useEnvio() {
     }
   }
 
-  return { enviando, erro, enviar, limparErro: () => setErro(null) };
+  // Para quem continua na mesma tela depois de dar certo.
+  function liberar() {
+    ocupado.current = false;
+    setEnviando(false);
+  }
+
+  return { enviando, erro, enviar, liberar, limparErro: () => setErro(null) };
 }
 
 // Parte foi gravada. `aviso` é o texto para quem já saiu do formulário; `message`, para quem continua nele.

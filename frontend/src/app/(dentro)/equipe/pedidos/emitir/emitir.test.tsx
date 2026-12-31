@@ -23,7 +23,7 @@ const item = (dados: Partial<ItemDoPedido> = {}): ItemDoPedido => ({
 const pedido = (itens: ItemDoPedido[], dados = {}): NotaDoAdmin['pedidos'][number] => ({ id: 'p1', criadoEm: EM, criadoPor: 'Ana', versao: 1, status: 'enviado', observacao: null, itens, ...dados });
 const CRIADA: NotaDoAdmin['historico'][number] = { antes: null, depois: 'aberta', pedidoId: null, motivo: null, automatico: false, por: 'Ana', em: EM, dataAntes: null, dataDepois: null };
 const NOTA: NotaDoAdmin = {
-  id: 'n1', numero: 152, cliente: 'Mercado do João', endereco: 'Rua 1', dataEntrega: DIA, status: 'aberta', totalCentavos: 85000, pendencias: 0, marca: 'm1', motivoCancelamento: null, entregueEm: null, fotos: [], semItens: false, historico: [CRIADA],
+  id: 'n1', numero: 152, cliente: 'Mercado do João', endereco: 'Rua 1', dataEntrega: DIA, status: 'aberta', totalCentavos: 85000, pendencias: 0, saldoCentavos: 85000, situacaoPagamento: 'pendente', pagamentos: [], marca: 'm1', motivoCancelamento: null, entregueEm: null, fotos: [], pagoCentavos: 0, semItens: false, historico: [CRIADA],
   pedidos: [
     pedido([item(), item({ id: 'i2', nome: 'Couve', unidade: 'Molho', conteudo: '10 pés', quantidade: 5, subtotalCentavos: 25000 }), item({ id: 'i3', nome: 'Uva', quantidade: 0, subtotalCentavos: 0 }), item({ id: 'i4', nome: 'caqui', situacao: 'recusado' })]),
     pedido([item({ id: 'i5', nome: 'Alface' })], { id: 'p2', status: 'cancelado' }),

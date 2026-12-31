@@ -12,8 +12,8 @@ beforeEach(async () => {
 afterEach(() => banco.apagar());
 const sql = async (texto, valores) => (await banco.pool.query(texto, valores)).rows;
 const indice = () => sql("select indexdef from pg_indexes where indexname = 'edicoes_por_item'");
-// As colunas que a v010 põe.
-const DA_V010 = { notas: { repetida_no_dia: false }, nota_historico: { data_antes: null, data_depois: null } };
+// As colunas que vieram depois, na v010 e na v018. A da v017 depende do status.
+const DA_V010 = { notas: { repetida_no_dia: false }, nota_historico: { data_antes: null, data_depois: null }, pagamento_notas: { uso_id: null } };
 const NOVO = [{ indexdef: 'CREATE INDEX edicoes_por_item ON public.nota_edicoes USING btree (pedido_item_id, editado_em)' }];
 
 test('banco novo tem o índice', async () => {
@@ -40,6 +40,8 @@ test('sobre a v007 com os dados de exemplo e uma edição: cria o índice e não
   }
   expect(await indice()).toEqual(NOVO);
   // As colunas da v010 entram vazias, e o resto não muda.
-  expect(await ler()).toEqual(antes.map((linhas, i) => linhas.map((linha) => ({ ...linha, ...DA_V010[TABELAS[i]] }))));
+  expect(await ler()).toEqual(antes.map((linhas, i) => linhas.map((linha) => ({
+    ...linha, ...DA_V010[TABELAS[i]], ...(TABELAS[i] === 'notas' && { endereco_entregue: linha.status === 'entregue' ? expect.any(String) : null }),
+  }))));
   expect((await criarExemplo(config)).notasCriadas).toBe(0);
 });

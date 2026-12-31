@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { LISTA, MUDA_COM_PRECO } from '@/lib/catalogo';
 import { reais } from '@/lib/dinheiro';
 import { mostrarQuantidade, subtotal } from '@/lib/quantidade';
-import { buscarPedido, listarItensAguardando, listarPedidos, verOpcoesDeEntrega, verProximasEntregas, verUnidadesParaPedir } from '@/services/api';
+import { buscarPedido, listarItensAguardando, listarPedidos, verOpcoesDeEntrega, verInicio, verUnidadesParaPedir } from '@/services/api';
 import type { ItemDoPedido, Mudanca, PedidoDaLista, Situacao } from '@/types/api';
 
 const PEDIDOS = ['pedidos'];
@@ -15,7 +15,7 @@ export const consultaDoPedido = (id: string) => queryOptions({ queryKey: [...PED
 export const usePedido = (id: string) => useQuery(consultaDoPedido(id));
 const OPCOES_DE_ENTREGA = ['opcoes-de-entrega'];
 export const consultaDasOpcoes = { queryKey: OPCOES_DE_ENTREGA, queryFn: ({ signal }: { signal: AbortSignal }) => verOpcoesDeEntrega(signal), ...LISTA };
-export const useProximasEntregas = () => useQuery({ queryKey: PROXIMAS_ENTREGAS, queryFn: ({ signal }) => verProximasEntregas(signal), ...LISTA });
+export const useInicio = () => useQuery({ queryKey: PROXIMAS_ENTREGAS, queryFn: ({ signal }) => verInicio(signal), ...LISTA });
 
 const UNIDADES_PARA_PEDIR = ['unidades-para-pedir'];
 // Sem elas não dá para escrever o item: tenta de novo até chegarem.

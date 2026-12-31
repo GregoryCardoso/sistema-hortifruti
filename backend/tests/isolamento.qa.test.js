@@ -16,7 +16,7 @@ afterAll(() => banco?.apagar());
 
 const TABELAS = Object.keys(REGRAS);
 // Não têm RLS próprio nem aceitam escrita: valem as regras das tabelas que elas leem.
-const VISOES = ['notas_resumo', 'fornecedores_resumo'];
+const VISOES = ['notas_resumo', 'pagamentos_resumo', 'fornecedores_resumo'];
 const LER_TUDO = TABELAS.map((t) => `select '${t}' as tabela, ${chaveDe(t)}::text as chave from ${t}`).join(' union all ');
 
 // Como `lerComo`, mas também sem usuário, que `lerComo` recusa.
@@ -107,7 +107,7 @@ async function conferirEstrutura(db) {
   for (const f of funcoes) {
     if (f.publica) erros.push(`função ${f.nome} executável por public`);
     if (!f.config?.some((c) => c.startsWith('search_path='))) erros.push(`função ${f.nome} sem search_path fixo`);
-    if (f.definer && !['e_da_equipe', 'encomendas_a_buscar', 'fornecedores_da_coleta', 'meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
+    if (f.definer && !['e_da_equipe', 'encomendas_a_buscar', 'saldos_a_receber', 'fornecedores_da_coleta', 'meu_cliente', 'meu_papel'].includes(f.nome)) erros.push(`função ${f.nome} é security definer`);
   }
   return erros;
 }
@@ -134,7 +134,7 @@ test('14: cliente A não acha dado dos outros clientes nem procurando pelo id', 
   const comDono = TABELAS.filter((t) => cenario.linhas[t].some((l) => l.dono === 'B') && cenario.linhas[t].some((l) => l.dono === 'C'));
   expect(comDono.sort()).toEqual([
     'clientes', 'coletas', 'enderecos', 'nota_edicoes', 'nota_fotos', 'nota_historico', 'notas', 'notas_resumo',
-    'pagamento_notas', 'pagamentos', 'pedido_itens', 'pedido_versoes', 'pedidos', 'precos',
+    'pagamento_notas', 'pagamentos', 'pagamentos_resumo', 'pedido_itens', 'pedido_versoes', 'pedidos', 'precos',
   ]);
   for (const tabela of comDono) {
     const ids = cenario.linhas[tabela].filter((l) => l.dono && l.dono !== 'A').map((l) => l.chave);
@@ -287,7 +287,7 @@ describe('as conferências falham quando a proteção é estragada', () => {
   test.each([
     ['meu_papel()', () => funcaoAntiga('meu_papel'), ['configuracoes', 'perfis', 'precos', 'produto_unidades', 'produtos', 'unidades']],
     ['meu_cliente()', () => funcaoAntiga('meu_cliente'), [
-      'clientes', 'enderecos', 'nota_edicoes', 'nota_fotos', 'nota_historico', 'notas', 'notas_resumo', 'pagamento_notas', 'pagamentos',
+      'clientes', 'enderecos', 'nota_edicoes', 'nota_fotos', 'nota_historico', 'notas', 'notas_resumo', 'pagamento_notas', 'pagamentos', 'pagamentos_resumo',
       'pedido_itens', 'pedido_versoes', 'pedidos',
     ]],
     ['a política de perfis', () => trocar('perfis', "(id = (select usuario_atual()) and ativo) or (select meu_papel()) = 'admin'"), ['perfis']],

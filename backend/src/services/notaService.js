@@ -23,6 +23,8 @@ const NOME_DO_STATUS = { aberta: 'aberta', confirmada: 'emitida', em_rota: 'em r
 const EM_ANDAMENTO = ['aberta', 'confirmada', 'em_rota'];
 // O filtro `status` de cada escolha. Os outros valem por si. `atrasadas` são só as de dia passado.
 const GRUPOS = { andamento: EM_ANDAMENTO, atrasadas: EM_ANDAMENTO, todas: null };
+// O filtro `pagamento` de cada escolha.
+const SITUACOES_DO_PAGAMENTO = { aberto: ['pendente', 'parcial'], pendente: ['pendente'], parcial: ['parcial'], pago: ['pago'] };
 const PODE_EDITAR = [...EM_ANDAMENTO, 'entregue'];
 
 const naoEncontrada = () => new NotFoundError('NOTA_NAO_ENCONTRADA', 'Nota não encontrada.');
@@ -52,9 +54,9 @@ function marcaDe({ dataEntrega, pedidos }) {
 
 // O que a equipe inteira vê: sem autores, histórico nem `marca`.
 function paraEquipe(nota) {
-  const { id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, entregueEm, fotos } = nota;
+  const { id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, entregueEm, fotos, saldoCentavos, pagoCentavos, situacaoPagamento } = nota;
   return {
-    id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, entregueEm, fotos,
+    id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, entregueEm, fotos, saldoCentavos, pagoCentavos, situacaoPagamento,
     semItens: estaSemItens(nota),
     pedidos: nota.pedidos.map((pedido) => ({
       id: pedido.id, criadoEm: pedido.criadoEm, status: pedido.status, observacao: pedido.observacao, itens: [...pedido.itens].sort(porNomeEUnidade),
@@ -65,11 +67,13 @@ function paraEquipe(nota) {
 function paraTela(nota) {
   const daEquipe = paraEquipe(nota);
   const pedidos = daEquipe.pedidos.map((pedido, i) => ({ ...pedido, criadoPor: nota.pedidos[i].criadoPor, versao: nota.pedidos[i].versao }));
-  return { ...daEquipe, pedidos, historico: nota.historico, marca: marcaDe(nota) };
+  return { ...daEquipe, pedidos, historico: nota.historico, pagamentos: nota.pagamentos, marca: marcaDe(nota) };
 }
 
 function limparFiltros(digitados, agora) {
-  const { status = 'andamento', data, clienteId, numero } = digitados;
+  const { data, clienteId, numero, pagamento } = digitados;
+  // Só nota entregue tem o que receber.
+  const { status = pagamento === undefined ? 'andamento' : 'todas' } = digitados;
   if (numero !== undefined) {
     // O número acha a nota em qualquer status, sozinho.
     if (Object.keys(digitados).length > 1 || !/^0*\d{1,15}$/.test(numero)) throw invalido('numero');
@@ -78,8 +82,9 @@ function limparFiltros(digitados, agora) {
   if (![...Object.keys(GRUPOS), ...Object.keys(NOME_DO_STATUS)].includes(status)) throw invalido('status');
   if (data !== undefined) conferirDia(data, 'data');
   if (clienteId !== undefined && !ehUuid(clienteId)) throw invalido('clienteId');
+  if (pagamento !== undefined && !Object.hasOwn(SITUACOES_DO_PAGAMENTO, pagamento)) throw invalido('pagamento');
   const antesDe = status === 'atrasadas' ? diaEmSaoPaulo(agora) : null;
-  return { status: status in GRUPOS ? GRUPOS[status] : [status], data, antesDe, clienteId, antigasPrimeiro: ['andamento', 'atrasadas'].includes(status) };
+  return { status: status in GRUPOS ? GRUPOS[status] : [status], data, antesDe, clienteId, pagamento: SITUACOES_DO_PAGAMENTO[pagamento], antigasPrimeiro: ['andamento', 'atrasadas'].includes(status) };
 }
 
 async function listar({ pool, now }, usuarioId, digitados) {

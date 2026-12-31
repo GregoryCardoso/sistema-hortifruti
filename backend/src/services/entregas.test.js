@@ -162,7 +162,7 @@ describe('a rota', () => {
     expect(idsDe(doAdmin)).toEqual([[rota.id], [atrasada.id, hoje.id, amanha.id, longe.id], [cedo.id, antiga.id, tarde.id]]);
     // Para o funcionário, a atrasada some ao ser entregue (seção 2).
     expect(idsDe(await ver('funcionario'))).toEqual([[rota.id], [atrasada.id, hoje.id, amanha.id], [cedo.id, tarde.id]]);
-    expect(doAdmin.emRota[0]).toEqual({ id: rota.id, numero: rota.numero, cliente: 'Loja de A', endereco: 'Rua de A', dataEntrega: '2026-12-26', status: 'em_rota', totalCentavos: 15000, pendencias: 0 });
+    expect(doAdmin.emRota[0]).toEqual({ id: rota.id, numero: rota.numero, cliente: 'Loja de A', endereco: 'Rua de A', dataEntrega: '2026-12-26', status: 'em_rota', totalCentavos: 15000, pendencias: 0, saldoCentavos: 15000, situacaoPagamento: 'pendente' });
   });
 
   test('101 notas para sair: vêm todas, mas não saem de uma vez', async () => {
@@ -181,7 +181,7 @@ describe('a rota', () => {
       const res = await pessoas[quem].chamar('get', `/entregas/${id}`);
       expect(res.status).toBe(200);
       expect(Object.keys(res.body.data.nota).sort()).toEqual(
-        ['cliente', 'dataEntrega', 'endereco', 'entregueEm', 'fotos', 'id', 'marca', 'motivoCancelamento', 'numero', 'pedidos', 'pendencias', 'referencia', 'semItens', 'status', 'totalCentavos'].sort()
+        ['cliente', 'dataEntrega', 'endereco', 'entregueEm', 'fotos', 'id', 'marca', 'motivoCancelamento', 'numero', 'pagoCentavos', 'pedidos', 'pendencias', 'referencia', 'saldoCentavos', 'semItens', 'situacaoPagamento', 'status', 'totalCentavos'].sort()
       );
       expect(res.body.data.nota.referencia).toBe('Portão azul');
       const texto = JSON.stringify([res.body, await ver(quem)]);

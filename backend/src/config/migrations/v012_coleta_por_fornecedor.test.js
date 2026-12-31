@@ -90,7 +90,9 @@ test('sobre a v011 com os dados de exemplo nada mais muda, e desfazer e refazer 
   const ler = () => Promise.all(['clientes', 'perfis', 'notas', 'pedidos', 'pedido_itens', 'fornecedores', 'produtos'].map((t) => sql(`select * from ${t} order by id`)));
   const antes = await ler();
   await comCliente((client) => migrar(client, MIGRATIONS));
-  expect(await ler()).toEqual(antes);
+  // A v017 guarda o endereço nas notas já entregues.
+  const [clientes, perfis, notas, ...outras] = antes;
+  expect(await ler()).toEqual([clientes, perfis, notas.map((nota) => ({ ...nota, endereco_entregue: nota.status === 'entregue' ? expect.any(String) : null })), ...outras]);
   expect((await sql(DO_BANCO)).map(({ regra }) => regra).sort()).toEqual(regras.map(({ regra }) => regra).sort());
 });
 

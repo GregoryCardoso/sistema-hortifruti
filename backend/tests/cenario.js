@@ -51,6 +51,7 @@ const REGRAS = {
   nota_historico: daNota,
   nota_fotos: daNota,
   pagamentos: { cliente: (l, v) => l.dono === v.cliente, funcionario: (l, v) => l.recebidoPor === v.id },
+  pagamentos_resumo: { cliente: (l, v) => l.dono === v.cliente, funcionario: (l, v) => l.recebidoPor === v.id },
   pagamento_notas: {
     cliente: (l, v) => l.dono === v.cliente,
     funcionario: (l, v) => funcionarioVeNota(l.nota) || l.recebidoPor === v.id,
@@ -304,6 +305,7 @@ async function criarCenario(db, agora = null) {
     ]);
   }
   linhas.notas_resumo = linhas.notas;
+  linhas.pagamentos_resumo = linhas.pagamentos;
   linhas.fornecedores_resumo = linhas.fornecedores;
   // Linhas que a própria migração criou, em tabelas sem dono.
   for (const tabela of ['unidades', 'configuracoes', 'categorias_financeiras']) {

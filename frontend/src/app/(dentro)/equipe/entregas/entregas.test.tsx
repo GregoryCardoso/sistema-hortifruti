@@ -19,11 +19,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 const nota = (id: string, dados: Partial<NotaDaLista> = {}): NotaDaLista => ({
-  id, numero: 152, cliente: `Loja ${id}`, endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'confirmada', totalCentavos: 75000, pendencias: 0, ...dados,
+  id, numero: 152, cliente: `Loja ${id}`, endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'confirmada', totalCentavos: 75000, pendencias: 0, saldoCentavos: 75000, situacaoPagamento: 'pendente', ...dados,
 });
 const VAZIA: Entregas = { hoje: '2026-12-28', amanha: '2026-12-29', emRota: [], paraSair: [], entreguesHoje: [] };
 const PARA_SAIR = [nota('velha', { dataEntrega: '2026-12-26' }), nota('ontem', { dataEntrega: '2026-12-27' }), nota('a'), nota('b', { numero: 160 }), nota('c', { dataEntrega: '2026-12-29' }), nota('d', { dataEntrega: '2026-12-31' })];
-const ABERTA: NotaDaEntrega = { ...nota('a', { endereco: 'Praça São João, 5 & fundos' }), motivoCancelamento: null, entregueEm: null, fotos: [], semItens: false, pedidos: [], referencia: 'Portão azul', marca: 'm' };
+const ABERTA: NotaDaEntrega = { ...nota('a', { endereco: 'Praça São João, 5 & fundos' }), motivoCancelamento: null, entregueEm: null, fotos: [], pagoCentavos: 0, semItens: false, pedidos: [], referencia: 'Portão azul', marca: 'm' };
 
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 const ok = (data: unknown) => resposta({ success: true, data });

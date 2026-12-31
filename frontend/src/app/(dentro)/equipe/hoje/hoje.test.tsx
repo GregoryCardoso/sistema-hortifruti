@@ -22,7 +22,7 @@ const ITEM: ItemAguardando = {
   notaNumero: 7, pedidoEm: '2026-12-27T18:00:00.000Z', observacaoDoPedido: 'cedo',
 };
 const notaDoDia = (dados: Partial<NotaDaLista>): NotaDaLista => ({
-  id: 'n1', numero: 152, cliente: 'Mercado do João', endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'aberta', totalCentavos: 75000, pendencias: 0, ...dados,
+  id: 'n1', numero: 152, cliente: 'Mercado do João', endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'aberta', totalCentavos: 75000, pendencias: 0, saldoCentavos: 75000, situacaoPagamento: 'pendente', ...dados,
 });
 const PAINEL: Painel = { hoje: '2026-12-28', amanha: '2026-12-29', data: '2026-12-28', notas: [], atrasadas: [] };
 const produto = (nome: string, dados: Partial<Produto> = {}, unidadeId = 'u1', ativa = true): Produto => ({
@@ -150,7 +150,7 @@ describe('funcionário', () => {
     };
     const gilo: ItemDoPedido = { ...tomate, id: 'i2', produtoUnidadeId: null, nome: 'gilo', conteudo: null, quantidade: 2, precoCentavos: null, subtotalCentavos: null, situacao: 'aguardando', nomeDigitado: 'gilo', mudancas: [] };
     const pedido = { id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', status: 'enviado' as const, observacao: 'cedo', itens: [gilo, tomate] };
-    const nota: NotaDoDia = { ...notaDoDia({ totalCentavos: 37500, pendencias: 1 }), motivoCancelamento: null, entregueEm: null, fotos: [], semItens: false, pedidos: [pedido, { ...pedido, id: 'p2', status: 'cancelado', observacao: null, itens: [gilo] }] };
+    const nota: NotaDoDia = { ...notaDoDia({ totalCentavos: 37500, pendencias: 1 }), motivoCancelamento: null, entregueEm: null, fotos: [], pagoCentavos: 0, semItens: false, pedidos: [pedido, { ...pedido, id: 'p2', status: 'cancelado', observacao: null, itens: [gilo] }] };
     api['GET /api/painel/notas/n1'] = () => ok({ nota });
     abrir(<NotaDoFuncionario />, '/equipe/hoje/nota/?id=n1');
     await screen.findByRole('heading', { name: 'Nota 0152' });

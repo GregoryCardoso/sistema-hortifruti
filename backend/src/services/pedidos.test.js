@@ -674,7 +674,7 @@ describe('início', () => {
   const inicio = async (quem = 'A') => (await pessoas[quem].chamar('get', '/inicio')).body.data;
 
   test('as notas ativas do dia mais próximo, inclusive atrasado, só do próprio cliente', async () => {
-    expect(await inicio()).toEqual({ proximasEntregas: [] });
+    expect(await inicio()).toEqual({ proximasEntregas: [], emAbertoCentavos: 0, creditoCentavos: 0 });
     await pedir({ enderecoId: enderecos['B Rua 1'] }, 'B');
     await pedir({ dataEntrega: '2026-12-30' });
     const rua1 = await pedir({ itens: [item('Tomate Kg', 2.5, 450), item('Rúcula Molho', 1)] });
@@ -694,6 +694,6 @@ describe('início', () => {
     await sql("update notas set status = 'entregue', entregue_por = $1, entregue_em = now() where data_entrega = $2", [adminId, AMANHA]);
     expect((await inicio()).proximasEntregas.map((e) => e.data)).toEqual(['2026-12-30']);
     await mudarNota('cancelada');
-    expect(await inicio()).toEqual({ proximasEntregas: [] });
+    expect(await inicio()).toEqual({ proximasEntregas: [], emAbertoCentavos: 0, creditoCentavos: 0 });
   });
 });

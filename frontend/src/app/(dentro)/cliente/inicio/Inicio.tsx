@@ -12,14 +12,15 @@ import Button from '@/components/ui/Button';
 import botao from '@/components/ui/Button.module.css';
 import { consultaDoCatalogo } from '@/lib/catalogo';
 import { diaDaSemana } from '@/lib/datas';
+import { reais } from '@/lib/dinheiro';
 import { useEnvio } from '@/lib/envio';
 import { useAviso, useQuantidadesErradas } from '@/lib/memoria';
-import { consultaDasOpcoes, consultaDoPedido, NOME_DA_SITUACAO, textosDoTotal, usePedidos, useProximasEntregas } from '@/lib/pedidos';
+import { consultaDasOpcoes, consultaDoPedido, NOME_DA_SITUACAO, textosDoTotal, useInicio, usePedidos } from '@/lib/pedidos';
 import { useRascunho } from '@/lib/rascunho';
 import { useQuemEntrou } from '@/lib/sessao';
 import { CATALOGO, REVISAR } from '@/lib/telas';
 import { ApiRequestError } from '@/services/api';
-import type { ProximaEntrega } from '@/types/api';
+import type { Inicio, ProximaEntrega } from '@/types/api';
 import styles from './Inicio.module.css';
 import { montarRepeticao } from './repetir';
 
@@ -31,8 +32,7 @@ const OUTRO_RASCUNHO = 'Há um pedido sendo montado. Toque de novo para decidir 
 const totalDa = ({ totalCentavos, itensSemPreco }: ProximaEntrega) =>
   textosDoTotal({ totalCentavos, itensSemPreco, quantosItens: totalCentavos === 0 ? itensSemPreco : Infinity });
 
-function ProximasEntregas() {
-  const consulta = useProximasEntregas();
+function ProximasEntregas({ consulta }: { consulta: ReturnType<typeof useInicio> }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className={styles.secao}>
@@ -40,7 +40,7 @@ function ProximasEntregas() {
         Próxima entrega
       </h2>
       <Consulta consulta={consulta} textoAntiga="Não foi possível atualizar. A entrega pode ter mudado.">
-        {(entregas) =>
+        {({ proximasEntregas: entregas }) =>
           entregas.length === 0 ? (
             <p>Nenhuma entrega marcada.</p>
           ) : (
@@ -57,6 +57,21 @@ function ProximasEntregas() {
           )
         }
       </Consulta>
+    </section>
+  );
+}
+
+// O crédito vem à parte: não é descontado do que está em aberto. Enquanto não chega, quem avisa é "Próxima entrega".
+function Pagamentos({ inicio: { emAbertoCentavos, creditoCentavos } }: { inicio: Inicio }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className={styles.secao}>
+      <h2 id={id} className={styles.titulo}>
+        Pagamentos
+      </h2>
+      <p>{emAbertoCentavos > 0 ? `Em aberto ${reais(emAbertoCentavos)}` : 'Nada em aberto.'}</p>
+      {creditoCentavos > 0 && <p>{`Crédito ${reais(creditoCentavos)}`}</p>}
+      {creditoCentavos > 0 && emAbertoCentavos > 0 && <p>Crédito é o que você pagou a mais. Falta usar nas notas.</p>}
     </section>
   );
 }
@@ -128,10 +143,12 @@ function Repetir({ usuarioId, pedidoId, montagem: { rascunho, repetir } }: Props
 
 function InicioDe({ usuarioId }: { usuarioId: string }) {
   const montagem = useRascunho(usuarioId, 'rascunho');
+  const inicio = useInicio();
   const ultimo = usePedidos().data?.find((pedido) => pedido.situacao !== 'cancelado');
   return (
     <div className={styles.tela}>
-      <ProximasEntregas />
+      <ProximasEntregas consulta={inicio} />
+      {inicio.data && <Pagamentos inicio={inicio.data} />}
       {ultimo && (
         <div className={styles.secao}>
           <Repetir usuarioId={usuarioId} pedidoId={ultimo.id} montagem={montagem} />
@@ -146,7 +163,7 @@ function InicioDe({ usuarioId }: { usuarioId: string }) {
   );
 }
 
-export default function Inicio() {
+export default function TelaDeInicio() {
   const { usuario } = useQuemEntrou();
   return usuario ? <InicioDe key={usuario.id} usuarioId={usuario.id} /> : null;
 }

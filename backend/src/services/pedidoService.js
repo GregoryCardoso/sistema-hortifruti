@@ -10,6 +10,7 @@ const coletaModel = require('../models/coletaModel');
 const configuracaoModel = require('../models/configuracaoModel');
 const enderecoModel = require('../models/enderecoModel');
 const notaModel = require('../models/notaModel');
+const pagamentoModel = require('../models/pagamentoModel');
 const pedidoModel = require('../models/pedidoModel');
 const precoModel = require('../models/precoModel');
 const unidadeModel = require('../models/unidadeModel');
@@ -364,9 +365,14 @@ async function buscar({ pool, now }, { usuarioId, clienteId }, id) {
   return pedido;
 }
 
-// A próxima entrega: as notas ativas do dia mais próximo, inclusive atrasado.
+// A próxima entrega: as notas ativas do dia mais próximo, inclusive atrasado. E o que falta pagar do que já foi entregue, sem descontar o crédito.
 async function verInicio({ pool }, { usuarioId, clienteId }) {
-  return { proximasEntregas: await lerComo(pool, usuarioId, (db) => notaModel.listarProximas(db, clienteId)) };
+  return lerComo(
+    pool,
+    usuarioId,
+    async (db) => ({ proximasEntregas: await notaModel.listarProximas(db, clienteId), ...(await pagamentoModel.somarDoCliente(db, clienteId)) }),
+    { mesmoInstante: true }
+  );
 }
 
 async function opcoesDeEntrega({ pool, now }, { usuarioId, clienteId }) {

@@ -9,6 +9,7 @@ import { consultaDaNotaDoDia } from '@/lib/notas';
 import { HOJE, telaDaEntrega } from '@/lib/telas';
 import { notaSumiu } from '../../notas/NotaNaoEncontrada';
 import styles from '../../notas/Notas.module.css';
+import PagamentoDaNota from '../../notas/PagamentoDaNota';
 import { CabecalhoDaNota, Pedido, SECUNDARIA, TotalDaNota } from '../../notas/PartesDaNota';
 
 // Também quando ela saiu do que o funcionário pode ver.
@@ -23,7 +24,7 @@ function Aberta({ id }: { id: string }) {
       {(nota) => (
         <div className={styles.tela}>
           <CabecalhoDaNota nota={nota} />
-      <FotoDaEntrega entrega={nota} />
+          <FotoDaEntrega entrega={nota} />
           {['confirmada', 'em_rota'].includes(nota.status) && (
             <Link href={telaDaEntrega(nota.id)} prefetch={false} className={SECUNDARIA}>
               Abrir em Entregas
@@ -33,6 +34,7 @@ function Aberta({ id }: { id: string }) {
             <Pedido key={pedido.id} pedido={pedido} vale={pedido.status === 'enviado' && nota.status !== 'cancelada'} />
           ))}
           <TotalDaNota nota={nota} />
+          <PagamentoDaNota nota={nota} />
         </div>
       )}
     </Consulta>

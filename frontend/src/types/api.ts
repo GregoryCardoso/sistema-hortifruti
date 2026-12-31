@@ -134,9 +134,36 @@ export type NotaDaLista = {
   totalCentavos: number;
   // Itens aguardando ou sem preço.
   pendencias: number;
+  saldoCentavos: number;
+  situacaoPagamento: SituacaoDoPagamento | null;
 };
+// Só vale depois de entregue (RN29).
+export type SituacaoDoPagamento = 'a_confirmar' | 'pendente' | 'parcial' | 'pago';
+export type Metodo = 'pix' | 'dinheiro' | 'cartao';
+export type NotaEmAberto = { id: string; numero: number; saldoCentavos: number };
+// `notas` da entrega mais antiga para a mais nova. `creditoCentavos` só existe para o admin.
+export type AReceber = { id: string; nome: string; saldoCentavos: number; notas: NotaEmAberto[]; creditoCentavos?: number };
+type NotaVista = { id: string; saldoVistoCentavos: number };
+export type NovoPagamento = { id: string; clienteId: string; valorCentavos: number; metodo: Metodo; notas: NotaVista[] };
+export type NotaPaga = { numero: number; valorCentavos: number };
+// O que aquele envio fez.
+export type PagamentoFeito = { id: string; cliente: string; valorCentavos: number; metodo: Metodo; recebidoEm: string; notas: NotaPaga[]; sobraCentavos: number };
+export type UsoDoCredito = { id: string; clienteId: string; creditoVistoCentavos: number; notas: NotaVista[] };
+// `recebidoPor` só vem para o admin.
+export type Recebido = { id: string; cliente: string; valorCentavos: number; metodo: Metodo; recebidoEm: string; estornadoEm: string | null; recebidoPor?: string };
+export type Recebidos = { hoje: string; data: string; pagamentos: Recebido[] };
+export type PagamentoAberto = Recebido & {
+  clienteId: string;
+  sobraCentavos: number;
+  aplicacoes: { id: string; notaId: string; numero: number; valorCentavos: number; doCredito: boolean; por: string; em: string; desfeitaEm: string | null }[];
+  estorno: { por: string; em: string; motivo: string } | null;
+};
+export type PagamentoDaNota = {
+  pagamentoId: string; valorCentavos: number; valorDoPagamentoCentavos: number; metodo: Metodo; recebidoEm: string; recebidoPor: string; doCredito: boolean; em: string; desfeitaEm: string | null;
+};
+export type Inicio = { proximasEntregas: ProximaEntrega[]; emAbertoCentavos: number; creditoCentavos: number };
 // Vazio não filtra. Com `numero`, os outros não valem.
-export type FiltrosDasNotas = { status: StatusDaNota | 'andamento' | 'atrasadas' | 'todas'; data: string; clienteId: string; numero: string };
+export type FiltrosDasNotas = { status: StatusDaNota | 'andamento' | 'atrasadas' | 'todas'; data: string; clienteId: string; numero: string; pagamento: '' | 'aberto' | 'pendente' | 'parcial' | 'pago' };
 export type NotasAchadas = { notas: NotaDaLista[]; temMais: boolean };
 export type PassoDaNota = {
   antes: StatusDaNota | null;
@@ -153,7 +180,7 @@ export type PassoDaNota = {
 };
 export type PedidoDoDia = { id: string; criadoEm: string; status: 'enviado' | 'cancelado'; observacao: string | null; itens: ItemDoPedido[] };
 // A nota para o funcionário: sem quem pediu ou mudou, e sem histórico. `semItens`: nada para entregar.
-export type NotaDoDia = NotaDaLista & Entregue & { motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDoDia[] };
+export type NotaDoDia = NotaDaLista & Entregue & { motivoCancelamento: string | null; semItens: boolean; pagoCentavos: number; pedidos: PedidoDoDia[] };
 // Hoje, do funcionário. As datas são do servidor. `atrasadas` só vem com o painel de hoje.
 export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[] };
 // As datas são do servidor. As listas vêm da entrega mais antiga para a mais nova; `entreguesHoje`, pela hora em que foi entregue.
@@ -264,7 +291,7 @@ export type EncomendaCompleta = Encomenda & {
 // `versao` volta para a API ao mudar o pedido.
 export type PedidoDaNota = PedidoDoDia & { criadoPor: string; versao: number };
 // `marca` muda com qualquer item, preço ou data: volta para a API ao emitir e ao cancelar.
-export type NotaDoAdmin = Omit<NotaDoDia, 'pedidos'> & { marca: string; pedidos: PedidoDaNota[]; historico: PassoDaNota[] };
+export type NotaDoAdmin = Omit<NotaDoDia, 'pedidos'> & { marca: string; pedidos: PedidoDaNota[]; historico: PassoDaNota[]; pagamentos: PagamentoDaNota[] };
 // Outra nota do mesmo cliente e endereço no dia escolhido ao emitir.
 export type OutraNota = Pick<NotaDaLista, 'id' | 'numero' | 'status' | 'totalCentavos'>;
 // `outrasVistas` são os ids das que o admin viu ao confirmar que quer mais de uma no dia (RN66).

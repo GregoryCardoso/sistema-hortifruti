@@ -13,6 +13,7 @@ const inicioRoutes = require('./inicioRoutes');
 const notaRoutes = require('./notaRoutes');
 const opcoesDeEntregaRoutes = require('./opcoesDeEntregaRoutes');
 const itemAguardandoRoutes = require('./itemAguardandoRoutes');
+const pagamentoRoutes = require('./pagamentoRoutes');
 const painelRoutes = require('./painelRoutes');
 const pedidoRoutes = require('./pedidoRoutes');
 const pedirParaRoutes = require('./pedirParaRoutes');
@@ -20,6 +21,7 @@ const perdaRoutes = require('./perdaRoutes');
 const perfilRoutes = require('./perfilRoutes');
 const precoRoutes = require('./precoRoutes');
 const produtoRoutes = require('./produtoRoutes');
+const receberRoutes = require('./receberRoutes');
 const sessaoRoutes = require('./sessaoRoutes');
 const unidadeRoutes = require('./unidadeRoutes');
 
@@ -42,6 +44,8 @@ const ROTAS = [
   ['/notas', notaRoutes],
   ['/painel', painelRoutes],
   ['/entregas', entregaRoutes],
+  ['/receber', receberRoutes],
+  ['/pagamentos', pagamentoRoutes],
   ['/coleta', coletaRoutes],
   ['/encomendas', encomendaRoutes],
   ['/compras', compraRoutes],

@@ -55,7 +55,7 @@ beforeEach(() => {
     this.dispatchEvent(new Event('close'));
   };
   api = {
-    'GET /api/sessao': () => ok({ usuario: ANA }), 'GET /api/inicio': () => ok({ proximasEntregas: [ENTREGA] }), 'GET /api/catalogo': () => ok({ produtos: CATALOGO }),
+    'GET /api/sessao': () => ok({ usuario: ANA }), 'GET /api/inicio': () => ok({ proximasEntregas: [ENTREGA], emAbertoCentavos: 0, creditoCentavos: 0 }), 'GET /api/catalogo': () => ok({ produtos: CATALOGO }),
     'GET /api/opcoes-de-entrega': () => ok(OPCOES), 'GET /api/pedidos': () => ok({ pedidos: [PEDIDO] }), 'GET /api/pedidos/p1': () => ok({ pedido: PEDIDO }),
     'PUT /api/pedidos/p1': () => ok({ pedido: PEDIDO }), 'POST /api/pedidos/p1/cancelar': () => ok({ pedido: { ...PEDIDO, situacao: 'cancelado' } }),
   };
@@ -86,7 +86,7 @@ const enviados = (metodo: string) =>
   vi.mocked(fetch).mock.calls.filter(([, opcoes]) => opcoes?.method === metodo).map(([url, opcoes]) => [url, opcoes!.body && JSON.parse(opcoes!.body as string)]);
 
 test('início: próxima entrega, dois endereços em dois cartões, nenhuma, e só os botões que servem', async () => {
-  api['GET /api/inicio'] = () => ok({ proximasEntregas: [ENTREGA, { ...ENTREGA, endereco: 'Rua 2', situacao: 'em_rota', pedidos: 1, totalCentavos: 0, itensSemPreco: 2 }] });
+  api['GET /api/inicio'] = () => ok({ proximasEntregas: [ENTREGA, { ...ENTREGA, endereco: 'Rua 2', situacao: 'em_rota', pedidos: 1, totalCentavos: 0, itensSemPreco: 2 }], emAbertoCentavos: 0, creditoCentavos: 0 });
   abrirInicio();
   await screen.findByText('Rua 2');
   await repetir();
@@ -97,7 +97,7 @@ test('início: próxima entrega, dois endereços em dois cartões, nenhuma, e s�
   cleanup();
 
   guardar();
-  api['GET /api/inicio'] = () => ok({ proximasEntregas: [] });
+  api['GET /api/inicio'] = () => ok({ proximasEntregas: [], emAbertoCentavos: 0, creditoCentavos: 0 });
   api['GET /api/pedidos'] = () => ok({ pedidos: [{ ...PEDIDO, situacao: 'cancelado' }] satisfies PedidoDaLista[] });
   abrirInicio();
   expect(await screen.findByText('Nenhuma entrega marcada.')).toBeInTheDocument();

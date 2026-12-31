@@ -10,7 +10,7 @@ const EDICAO = {
 
 const router = Router();
 
-router.get('/', exigirPapel('admin'), validarConsulta(['status', 'data', 'clienteId', 'numero']), controller.listar);
+router.get('/', exigirPapel('admin'), validarConsulta(['status', 'data', 'clienteId', 'numero', 'pagamento']), controller.listar);
 router.get('/:id', exigirPapel('admin'), controller.buscar);
 router.get('/:id/outras', exigirPapel('admin'), validarConsulta(['data']), controller.listarOutras);
 router.put('/itens/:id', exigirPapel('admin'), validarCorpo(['quantidade', 'quantidadeVista', 'motivo'], EDICAO), controller.editarItem);

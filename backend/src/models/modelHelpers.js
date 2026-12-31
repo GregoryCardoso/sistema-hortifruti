@@ -53,4 +53,7 @@ function mapRow(row, { dinheiro = [], quantidade = [], inteiro = [] } = {}) {
   return out;
 }
 
-module.exports = { mapRow, paraCentavos, paraNumeric };
+// Data que veio dentro de um JSON.
+const paraData = (texto) => texto && new Date(texto);
+
+module.exports = { mapRow, paraData, paraCentavos, paraNumeric };

@@ -32,10 +32,10 @@ function notaCom(itens: ItemDoPedido[], dados: Partial<NotaDoAdmin> = {}): NotaD
   const valem = pedidos.filter((p) => p.status === 'enviado').flatMap((p) => p.itens).filter((i) => i.situacao !== 'recusado' && i.quantidade > 0);
   return {
     id: 'n1', numero: 152, cliente: 'Mercado do João', endereco: 'Rua 1', dataEntrega: '2026-12-28', status: 'aberta', totalCentavos: valem.reduce((soma, i) => soma + (i.subtotalCentavos ?? 0), 0),
-    pendencias: valem.filter((i) => i.situacao === 'aguardando' || i.precoCentavos === null).length, marca: 'm1', motivoCancelamento: null, entregueEm: null, fotos: [], semItens: valem.length === 0, historico: [CRIADA], pedidos, ...dados,
+    pendencias: valem.filter((i) => i.situacao === 'aguardando' || i.precoCentavos === null).length, marca: 'm1', saldoCentavos: 0, situacaoPagamento: null, motivoCancelamento: null, entregueEm: null, fotos: [], pagoCentavos: 0, semItens: valem.length === 0, historico: [CRIADA], pagamentos: [], pedidos, ...dados,
   };
 }
-const daLista = ({ id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias }: NotaDoAdmin): NotaDaLista => ({ id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias });
+const daLista = ({ id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, saldoCentavos, situacaoPagamento }: NotaDoAdmin): NotaDaLista => ({ id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, saldoCentavos, situacaoPagamento });
 
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 const ok = (data: unknown) => resposta({ success: true, data });

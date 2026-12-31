@@ -166,7 +166,7 @@ describe('o que vem na resposta', () => {
     expect(res.status).toBe(200);
     const { nota } = res.body.data;
     expect(Object.keys(nota).sort()).toEqual(
-      ['cliente', 'dataEntrega', 'endereco', 'entregueEm', 'fotos', 'id', 'motivoCancelamento', 'numero', 'pedidos', 'pendencias', 'semItens', 'status', 'totalCentavos'].sort()
+      ['cliente', 'dataEntrega', 'endereco', 'entregueEm', 'fotos', 'id', 'motivoCancelamento', 'numero', 'pagoCentavos', 'pedidos', 'pendencias', 'saldoCentavos', 'semItens', 'situacaoPagamento', 'status', 'totalCentavos'].sort()
     );
     expect(nota.pedidos.map((p) => [p.id, p.status])).toEqual([[um.id, 'enviado'], [dois.id, 'enviado'], [daEquipe.id, 'enviado'], [saiu.id, 'cancelado']]);
     expect(Object.keys(nota.pedidos[0]).sort()).toEqual(['criadoEm', 'id', 'itens', 'observacao', 'status']);
@@ -199,7 +199,7 @@ describe('o que vem na resposta', () => {
     const { notas } = (await ver('funcionario')).body.data;
     expect(notas.map((nota) => nota.id)).toEqual([avenida, doA.notaId, doB.notaId, cancelada]);
     expect(notas[2]).toEqual({
-      id: doB.notaId, numero: expect.any(Number), cliente: 'Loja de B', endereco: 'Rua de B', dataEntrega: hoje(), status: 'aberta', totalCentavos: 15000, pendencias: 1,
+      id: doB.notaId, numero: expect.any(Number), cliente: 'Loja de B', endereco: 'Rua de B', dataEntrega: hoje(), status: 'aberta', totalCentavos: 15000, pendencias: 1, saldoCentavos: 15000, situacaoPagamento: 'a_confirmar',
     });
     const resumo = new Map((await sql('select id, total, pendencias::int from notas_resumo')).map((r) => [r.id, [Math.round(r.total * 100), r.pendencias]]));
     expect(notas.map((nota) => [nota.totalCentavos, nota.pendencias])).toEqual(notas.map((nota) => resumo.get(nota.id)));

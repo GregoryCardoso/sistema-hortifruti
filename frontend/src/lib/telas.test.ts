@@ -10,7 +10,7 @@ test('cada menu tem os itens da seção 5, na ordem', () => {
   expect(nomes('admin')).toEqual(['Pedidos', 'Coleta', 'Entregas', 'Notas', 'Mais']);
   expect(nomes('funcionario')).toEqual(['Hoje', 'Coleta', 'Entregas', 'Receber']);
   expect(TELAS.filter((tela) => tela.dentroDe === MAIS).map((tela) => tela.titulo)).toEqual([
-    'Financeiro', 'Produtos', 'Unidades', 'Preços do dia', 'Clientes', 'Fornecedores', 'Perdas', 'Equipe', 'Configurações',
+    'Receber', 'Financeiro', 'Produtos', 'Unidades', 'Preços do dia', 'Clientes', 'Fornecedores', 'Perdas', 'Equipe', 'Configurações',
   ]);
   expect([telaInicial('cliente'), telaInicial('admin'), telaInicial('funcionario')]).toEqual([
     '/cliente/inicio/', '/equipe/pedidos/', '/equipe/hoje/',
@@ -20,7 +20,8 @@ test('cada menu tem os itens da seção 5, na ordem', () => {
 test('só abre tela da tabela, para o papel certo', () => {
   expect(podeVer('cliente', telaDe('/cliente/notas'))).toBe(true);
   expect(podeVer('cliente', telaDe('/equipe/hoje/'))).toBe(false);
-  expect(podeVer('admin', telaDe('/equipe/receber/'))).toBe(false);
+  expect(podeVer('admin', telaDe('/equipe/receber/'))).toBe(true);
+  for (const caminho of ['/equipe/receber/pagamento/', '/equipe/receber/credito/', '/equipe/receber/estornar/']) expect(podeVer('funcionario', telaDe(caminho))).toBe(false);
   expect(podeVer('admin', telaDe('/equipe/hoje/'))).toBe(false);
   for (const caminho of ['/equipe/pedidos/', '/equipe/pedidos/aguardando/', '/equipe/pedidos/por-produto/', '/equipe/pedidos/emitir/', '/equipe/pedidos/encomendas/', '/equipe/pedidos/encomendas/nova/', '/equipe/pedidos/encomendas/ver/', '/equipe/pedidos/encomendas/preco/', '/equipe/pedidos/encomendas/cancelar/']) expect(podeVer('funcionario', telaDe(caminho))).toBe(false);
   expect(podeVer('funcionario', telaDe('/equipe/mais/financeiro/'))).toBe(false);
@@ -39,6 +40,8 @@ test('a tela de cima e o item do menu dependem do papel', () => {
   expect(de('admin', '/equipe/pedidos/encomendas/nova/')).toEqual(['/equipe/pedidos/encomendas/', '/equipe/pedidos/']);
   expect(de('admin', '/equipe/pedidos/encomendas/preco/')).toEqual(['/equipe/pedidos/encomendas/ver/', '/equipe/pedidos/']);
   expect(de('admin', '/equipe/pedidos/')).toEqual([undefined, '/equipe/pedidos/']);
+  expect(de('admin', '/equipe/receber/')).toEqual(['/equipe/mais/', '/equipe/mais/']);
+  expect(de('funcionario', '/equipe/receber/')).toEqual([undefined, '/equipe/receber/']);
   expect(de('admin', '/conta/')).toEqual([undefined, undefined]);
   // De qualquer tela, sempre se chega ao menu, por telas que a pessoa pode ver.
   for (const papel of ['admin', 'funcionario', 'cliente'] as const) {

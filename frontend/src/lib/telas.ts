@@ -61,12 +61,19 @@ export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 const FORNECEDOR_ABERTO = `${FORNECEDORES}ver/`;
 const EDITAR_FORNECEDOR = `${FORNECEDORES}editar/`;
+export const RECEBER = '/equipe/receber/';
+const RECEBER_DO_CLIENTE = `${RECEBER}cliente/`;
+export const RECEBIDOS = `${RECEBER}recebidos/`;
+const PAGAMENTO_ABERTO = `${RECEBER}pagamento/`;
+const USAR_CREDITO = `${RECEBER}credito/`;
+const ESTORNAR_RECEBIDO = `${RECEBER}estornar/`;
 const PAGAR_FORNECEDOR = `${FORNECEDORES}pagar/`;
 const ESTORNAR_PAGAMENTO = `${FORNECEDORES}estornar/`;
 
 // `Icone` põe a tela no menu de quem pode vê-la. `dentroDe` é a tela que leva até ela, para onde o "Voltar" vai: ver `telaDeCima`.
+// `noMenuDe` limita o menu a esses papéis: para os outros, a tela fica dentro de `dentroDe`.
 // `voltarCom` é o nome, no endereço, do id que a tela de `dentroDe` precisa receber de volta. Se houver `data`, ela vai junto.
-export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; voltarCom?: string };
+export type Tela = { caminho: string; titulo: string; papeis: Papel[]; Icone?: LucideIcon; dentroDe?: string; voltarCom?: string; noMenuDe?: Papel[] };
 
 const CLIENTE: Papel[] = ['cliente'];
 const EQUIPE: Papel[] = ['admin', 'funcionario'];
@@ -117,7 +124,12 @@ export const TELAS: Tela[] = [
   { caminho: EDITAR_ITEM, titulo: 'Editar item', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
   { caminho: MUDAR_PEDIDO, titulo: 'Mudar pedido', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
   { caminho: CANCELAR_NOTA, titulo: 'Cancelar nota', papeis: ADMIN, dentroDe: NOTA_ABERTA, voltarCom: 'nota' },
-  { caminho: '/equipe/receber/', titulo: 'Receber', papeis: FUNCIONARIO, Icone: HandCoins },
+  { caminho: RECEBER, titulo: 'Receber', papeis: EQUIPE, Icone: HandCoins, noMenuDe: FUNCIONARIO, dentroDe: MAIS },
+  { caminho: RECEBER_DO_CLIENTE, titulo: 'Receber do cliente', papeis: EQUIPE, dentroDe: RECEBER },
+  { caminho: RECEBIDOS, titulo: 'Recebidos', papeis: EQUIPE, dentroDe: RECEBER },
+  { caminho: PAGAMENTO_ABERTO, titulo: 'Pagamento', papeis: ADMIN, dentroDe: RECEBIDOS },
+  { caminho: USAR_CREDITO, titulo: 'Usar crédito', papeis: ADMIN, dentroDe: RECEBER },
+  { caminho: ESTORNAR_RECEBIDO, titulo: 'Estornar pagamento', papeis: ADMIN, dentroDe: PAGAMENTO_ABERTO, voltarCom: 'pagamento' },
   { caminho: MAIS, titulo: 'Mais', papeis: ADMIN, Icone: Menu },
   { caminho: '/equipe/mais/financeiro/', titulo: 'Financeiro', papeis: ADMIN, dentroDe: MAIS },
   { caminho: PRODUTOS, titulo: 'Produtos', papeis: ADMIN, dentroDe: MAIS },
@@ -182,6 +194,12 @@ export const telaDePagar = (fornecedor: string): string => `${PAGAR_FORNECEDOR}?
 // `mes` é o da lista em que o pagamento foi visto: a conta traz os pagamentos de um mês por vez.
 export const telaDeEstornar = (fornecedor: string, pagamento: string, mes: string): string =>
   `${ESTORNAR_PAGAMENTO}?fornecedor=${encodeURIComponent(fornecedor)}&pagamento=${encodeURIComponent(pagamento)}&mes=${mes}`;
+export const telaDeReceber = (cliente: string): string => `${RECEBER_DO_CLIENTE}?id=${encodeURIComponent(cliente)}`;
+// Já com a nota marcada.
+export const telaDeReceberNota = (nota: string): string => `${RECEBER_DO_CLIENTE}?nota=${encodeURIComponent(nota)}`;
+export const verPagamento = (id: string): string => `${PAGAMENTO_ABERTO}?id=${encodeURIComponent(id)}`;
+export const telaDoCredito = (cliente: string): string => `${USAR_CREDITO}?cliente=${encodeURIComponent(cliente)}`;
+export const telaDeEstornarRecebido = (pagamento: string): string => `${ESTORNAR_RECEBIDO}?pagamento=${encodeURIComponent(pagamento)}`;
 export const telaDeAnularPerda = (id: string): string => `${ANULAR_PERDA}?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
@@ -197,8 +215,10 @@ export function podeVer(papel: Papel, tela: Tela | undefined): tela is Tela {
 
 export type ItemDoMenu = Tela & { Icone: LucideIcon };
 
+const estaNoMenu = (papel: Papel, { Icone, noMenuDe }: Tela): boolean => Icone !== undefined && (noMenuDe?.includes(papel) ?? true);
+
 export function menuDe(papel: Papel): ItemDoMenu[] {
-  return TELAS.filter((tela): tela is ItemDoMenu => podeVer(papel, tela) && tela.Icone !== undefined);
+  return TELAS.filter((tela): tela is ItemDoMenu => podeVer(papel, tela) && estaNoMenu(papel, tela));
 }
 
 export function telaInicial(papel: Papel): string {
@@ -206,14 +226,15 @@ export function telaInicial(papel: Papel): string {
 }
 
 // A tela que leva até esta. Se a pessoa não vê a de cima, vale a inicial dela.
-export function telaDeCima(papel: Papel, { dentroDe }: Tela): string | undefined {
-  if (!dentroDe) return undefined;
+export function telaDeCima(papel: Papel, tela: Tela): string | undefined {
+  const { dentroDe } = tela;
+  if (!dentroDe || estaNoMenu(papel, tela)) return undefined;
   return podeVer(papel, telaDe(dentroDe)) ? dentroDe : telaInicial(papel);
 }
 
 // O item do menu a que a tela pertence. Conta não tem nenhum.
 export function noMenu(papel: Papel, tela: Tela): string | undefined {
-  if (tela.Icone) return tela.caminho;
+  if (estaNoMenu(papel, tela)) return tela.caminho;
   const deCima = telaDe(telaDeCima(papel, tela) ?? '');
   return deCima && noMenu(papel, deCima);
 }

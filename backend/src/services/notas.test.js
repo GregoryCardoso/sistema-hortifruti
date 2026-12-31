@@ -154,7 +154,7 @@ describe('GET /notas', () => {
     const pedido = await pedir({ ...tomateEcouve(), itensDigitados: [escrito()] });
     const res = await listar();
     expect(res.body.data).toEqual({
-      notas: [{ id: await notaDe(pedido), numero: pedido.notaNumero, cliente: 'Loja de A', endereco: 'Rua de A', dataEntrega: AMANHA, status: 'aberta', totalCentavos: 75000, pendencias: 2 }],
+      notas: [{ id: await notaDe(pedido), numero: pedido.notaNumero, cliente: 'Loja de A', endereco: 'Rua de A', dataEntrega: AMANHA, status: 'aberta', totalCentavos: 75000, pendencias: 2, saldoCentavos: 75000, situacaoPagamento: 'a_confirmar' }],
       temMais: false,
     });
   });
@@ -228,6 +228,7 @@ describe('GET /notas/:id', () => {
     const nota = await abrirNota(id);
     expect(nota).toEqual({
       id, numero: primeiro.notaNumero, cliente: 'Loja de A', endereco: 'Rua de A', dataEntrega: AMANHA, status: 'aberta', totalCentavos: 37500, pendencias: 1, motivoCancelamento: null, semItens: false,
+      entregueEm: null, fotos: [], pagamentos: [], pagoCentavos: 0, saldoCentavos: 37500, situacaoPagamento: 'a_confirmar',
       marca: expect.stringMatching(/^[0-9a-f]{64}$/),
       pedidos: [
         { id: primeiro.id, criadoEm: primeiro.criadoEm, criadoPor: expect.any(String), versao: 2, status: 'enviado', observacao: 'cedo', itens: [doItem(primeiro, 'Couve'), expect.objectContaining({ nome: 'Tomate', quantidadePedida: 10, quantidade: 5, subtotalCentavos: 37500, editado: true })] },

@@ -18,6 +18,7 @@ import { notaSumiu } from '../../notas/NotaNaoEncontrada';
 import styles from '../../notas/Notas.module.css';
 import daqui from '../Entregas.module.css';
 import Entregar from './Entregar';
+import PagamentoDaNota from '../../notas/PagamentoDaNota';
 import { CabecalhoDaNota, Pedido, SECUNDARIA, TotalDaNota } from '../../notas/PartesDaNota';
 
 // Também quando ela saiu do que o funcionário pode ver.
@@ -74,6 +75,7 @@ function TelaDaEntrega({ nota }: { nota: NotaDaEntrega }) {
         <Pedido key={pedido.id} pedido={pedido} vale={pedido.status === 'enviado' && nota.status !== 'cancelada'} />
       ))}
       <TotalDaNota nota={nota} />
+      <PagamentoDaNota nota={nota} />
       {falha && (
         <p ref={aVista} role="alert" className={daqui.erro}>
           {falha}

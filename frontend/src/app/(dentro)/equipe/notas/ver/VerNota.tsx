@@ -18,6 +18,7 @@ import { reabrirNota } from '@/services/api';
 import type { NotaDoAdmin, PassoDaNota } from '@/types/api';
 import { NotaNaoEncontrada, notaSumiu } from '../NotaNaoEncontrada';
 import styles from '../Notas.module.css';
+import PagamentoDaNota from '../PagamentoDaNota';
 import { CabecalhoDaNota, Pedido, SECUNDARIA, TotalDaNota } from '../PartesDaNota';
 
 function Reabrir({ nota: { id, numero }, aoReabrir }: { nota: NotaDoAdmin; aoReabrir: () => void }) {
@@ -113,6 +114,7 @@ function TelaDaNota({ nota }: { nota: NotaDoAdmin }) {
         );
       })}
       <TotalDaNota nota={nota} />
+      <PagamentoDaNota nota={nota} pagamentos={nota.pagamentos} />
       {/* A chave libera os botões quando o status muda. */}
       <Acoes key={status} nota={nota} aoReabrir={() => (reabriu.current = true)} />
       <section aria-labelledby={id}>

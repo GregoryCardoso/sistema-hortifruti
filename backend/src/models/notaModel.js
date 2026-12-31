@@ -1,4 +1,4 @@
-const { mapRow, paraNumeric } = require('./modelHelpers');
+const { mapRow, paraCentavos, paraData, paraNumeric } = require('./modelHelpers');
 const { FALTA_PRECO, FOTOS, itensDoPedido, lerFotos, lerItens } = require('./pedidoModel');
 
 // O registro novo fica sempre depois dos anteriores, mesmo no mesmo milissegundo ou com o relógio do servidor atrasado.
@@ -117,18 +117,20 @@ async function listarProximas(db, clienteId) {
   return rows.map((row) => mapRow(row, { dinheiro: ['total'] }));
 }
 
+// `pagamento` é uma lista de situações, só de nota entregue.
 // `entregueEm` é o dia, em São Paulo, em que foi entregue: aí a ordem é a da hora da entrega.
 // Para a equipe. Filtro vazio não filtra; `status` é uma lista, e sem `limite` vêm todas. Corta antes de juntar os totais, que custam por nota.
-async function listar(db, { status = null, data = null, antesDe = null, clienteId = null, numero = null, entregueEm = null, antigasPrimeiro, limite = null }) {
+async function listar(db, { status = null, data = null, antesDe = null, clienteId = null, numero = null, entregueEm = null, pagamento = null, antigasPrimeiro, limite = null }) {
   const ordem = (nota) => `${entregueEm ? `${nota === 'n' ? 'n' : 'achadas'}.entregue_em, ` : ''}${nota}.data_entrega ${antigasPrimeiro ? 'asc' : 'desc'}, ${nota}.numero`;
   const { rows } = await db.query(
-    `select r.id, r.numero, c.nome as cliente, coalesce(achadas.endereco_entregue, e.descricao) as endereco, r.data_entrega, r.status, r.total, r.pendencias::int as pendencias
+    `select r.id, r.numero, c.nome as cliente, coalesce(achadas.endereco_entregue, e.descricao) as endereco, r.data_entrega, r.status, r.total, r.saldo, r.situacao_pagamento, r.pendencias::int as pendencias
      from (
        select n.id, n.entregue_em, n.endereco_entregue from notas n
        where ($1::status_nota[] is null or n.status = any($1)) and ($2::date is null or n.data_entrega = $2)
          and ($3::uuid is null or n.cliente_id = $3) and ($4::bigint is null or n.numero = $4)
          and ($6::date is null or n.data_entrega < $6)
          and ($7::date is null or (n.entregue_em >= $7::date::timestamp at time zone 'America/Sao_Paulo' and n.entregue_em < ($7::date + 1)::timestamp at time zone 'America/Sao_Paulo'))
+         and ($8::text[] is null or (n.status = 'entregue' and (select s.situacao_pagamento from notas_resumo s where s.id = n.id) = any($8)))
        order by ${ordem('n')}
        limit $5
      ) achadas
@@ -136,9 +138,9 @@ async function listar(db, { status = null, data = null, antesDe = null, clienteI
      join clientes c on c.id = r.cliente_id
      join enderecos e on e.id = r.endereco_id
      order by ${ordem('r')}`,
-    [status, data, clienteId, numero, limite, antesDe, entregueEm]
+    [status, data, clienteId, numero, limite, antesDe, entregueEm, pagamento]
   );
-  return rows.map((row) => mapRow(row, { dinheiro: ['total'], inteiro: ['numero'] }));
+  return rows.map((row) => mapRow(row, { dinheiro: ['total', 'saldo'], inteiro: ['numero'] }));
 }
 
 // Os pedidos enviados de todas as notas abertas, com os itens, sem preço. Em uma consulta só: nenhuma nota vem pela metade.
@@ -183,18 +185,27 @@ const HISTORICO = `(
   from nota_historico h join perfis a on a.id = h.feito_por where h.nota_id = r.id
 )`;
 
+// O que entrou na nota `r`, em JSON, também o que foi estornado.
+const PAGAMENTOS = `(
+  select json_agg(json_build_object(
+    'pagamentoId', g.id, 'valor', x.valor_aplicado::text, 'valorDoPagamento', g.valor::text, 'metodo', g.metodo, 'recebidoEm', g.recebido_em, 'recebidoPor', a.nome,
+    'doCredito', x.uso_id is not null, 'em', x.aplicado_em, 'desfeitaEm', x.desfeita_em
+  ) order by x.aplicado_em, x.id)
+  from pagamento_notas x join pagamentos g on g.id = x.pagamento_id join perfis a on a.id = g.recebido_por where x.nota_id = r.id
+)`;
+
 // Uma nota, de qualquer cliente, com os pedidos e o histórico. Em uma consulta só: total e itens são do mesmo instante.
 // O funcionário só lê o próprio perfil: com autores, os pedidos dos outros sumiriam sem erro. Para ele, `comAutores: false`, sem histórico.
 async function buscar(db, id, { comAutores = true } = {}) {
   const { rows } = await db.query(
-    `select r.id, r.numero, c.nome as cliente, coalesce(n.endereco_entregue, e.descricao) as endereco, e.referencia, n.entregue_em, ${FOTOS} as fotos, r.data_entrega, r.status, r.total, r.pago, r.pendencias::int as pendencias, r.motivo_cancelamento,
+    `select r.id, r.numero, c.nome as cliente, coalesce(n.endereco_entregue, e.descricao) as endereco, e.referencia, n.entregue_em, ${FOTOS} as fotos, r.data_entrega, r.status, r.total, r.pago, r.saldo, r.situacao_pagamento, r.pendencias::int as pendencias, r.motivo_cancelamento,
             (
               select json_agg(json_build_object(
                 'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, ${comAutores ? "'criadoPor', a.nome," : ''} 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: comAutores })}
               ) order by p.criado_em, p.id)
               from pedidos p ${comAutores ? 'join perfis a on a.id = p.criado_por' : ''} where p.nota_id = r.id
             ) as pedidos,
-            ${comAutores ? HISTORICO : 'null'} as historico
+            ${comAutores ? HISTORICO : 'null'} as historico, ${comAutores ? PAGAMENTOS : 'null'} as pagamentos
      from notas_resumo r
      join notas n on n.id = r.id
      join clientes c on c.id = r.cliente_id
@@ -202,13 +213,16 @@ async function buscar(db, id, { comAutores = true } = {}) {
      where r.id = $1`,
     [id]
   );
-  const nota = mapRow(rows[0], { dinheiro: ['total', 'pago'], inteiro: ['numero'] });
+  const nota = mapRow(rows[0], { dinheiro: ['total', 'pago', 'saldo'], inteiro: ['numero'] });
   return (
     nota && {
       ...nota,
       fotos: lerFotos(nota.fotos),
       pedidos: (nota.pedidos ?? []).map((pedido) => ({ ...pedido, criadoEm: new Date(pedido.criadoEm), itens: lerItens(pedido.itens) })),
       historico: (nota.historico ?? []).map((passo) => ({ ...passo, em: new Date(passo.em) })),
+      pagamentos: (nota.pagamentos ?? []).map(({ valor, valorDoPagamento, recebidoEm, em, desfeitaEm, ...um }) => ({
+        ...um, valorCentavos: paraCentavos(valor), valorDoPagamentoCentavos: paraCentavos(valorDoPagamento), recebidoEm: paraData(recebidoEm), em: paraData(em), desfeitaEm: paraData(desfeitaEm),
+      })),
     }
   );
 }
