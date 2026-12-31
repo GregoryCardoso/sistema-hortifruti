@@ -150,7 +150,7 @@ describe('funcionário', () => {
     };
     const gilo: ItemDoPedido = { ...tomate, id: 'i2', produtoUnidadeId: null, nome: 'gilo', conteudo: null, quantidade: 2, precoCentavos: null, subtotalCentavos: null, situacao: 'aguardando', nomeDigitado: 'gilo', mudancas: [] };
     const pedido = { id: 'p1', criadoEm: '2026-12-27T18:00:00.000Z', status: 'enviado' as const, observacao: 'cedo', itens: [gilo, tomate] };
-    const nota: NotaDoDia = { ...notaDoDia({ totalCentavos: 37500, pendencias: 1 }), motivoCancelamento: null, semItens: false, pedidos: [pedido, { ...pedido, id: 'p2', status: 'cancelado', observacao: null, itens: [gilo] }] };
+    const nota: NotaDoDia = { ...notaDoDia({ totalCentavos: 37500, pendencias: 1 }), motivoCancelamento: null, entregueEm: null, fotos: [], semItens: false, pedidos: [pedido, { ...pedido, id: 'p2', status: 'cancelado', observacao: null, itens: [gilo] }] };
     api['GET /api/painel/notas/n1'] = () => ok({ nota });
     abrir(<NotaDoFuncionario />, '/equipe/hoje/nota/?id=n1');
     await screen.findByRole('heading', { name: 'Nota 0152' });

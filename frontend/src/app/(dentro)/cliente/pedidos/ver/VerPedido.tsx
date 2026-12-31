@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useId } from 'react';
 import Cartao, { Cartoes } from '@/components/Cartao';
 import Confirmacao from '@/components/Confirmacao';
+import FotoDaEntrega from '@/components/FotoDaEntrega';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
 import { diaDaSemana, diaDaSemanaEHora, diaEHora, diaEMes } from '@/lib/datas';
@@ -107,6 +108,7 @@ function TelaDoPedido({ pedido }: { pedido: Pedido }) {
         <p>{endereco}</p>
         <p>{`${pelaEquipe ? 'Feito por nossa equipe' : 'Enviado'} em ${diaEHora(criadoEm)}`}</p>
       </div>
+      <FotoDaEntrega entrega={pedido} />
       <section aria-labelledby={`${id}-itens`}>
         <h2 id={`${id}-itens`} className={styles.titulo}>
           Itens

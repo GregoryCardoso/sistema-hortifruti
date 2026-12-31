@@ -122,7 +122,7 @@ describe('envio', () => {
     expect(pedido).toEqual({
       id: expect.any(String), criadoEm: '2026-12-27T18:00:00.000Z', dataEntrega: AMANHA, endereco: 'Rua 1', notaNumero: expect.any(Number), situacao: 'aberta', pelaEquipe: false,
       quantosItens: 3, totalCentavos: 16125, itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 1, outrosPedidos: [],
-      podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null, dataMudou: null,
+      podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', motivoCancelamento: null, dataMudou: null, entregueEm: null, fotos: [],
       itens: [
         { id: expect.any(String), produtoUnidadeId: vinculos['Rúcula Molho'], nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidadePedida: 3, quantidade: 3, precoCentavos: null, subtotalCentavos: null, ...DO_CATALOGO },
         { id: expect.any(String), produtoUnidadeId: vinculos['Tomate Caixa'], nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', aceitaFracao: false, quantidadePedida: 2, quantidade: 2, precoCentavos: 7500, subtotalCentavos: 15000, ...DO_CATALOGO },

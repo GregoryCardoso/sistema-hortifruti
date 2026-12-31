@@ -2,15 +2,17 @@
 // Entregas, Sair para a rota e a entrega aberta, dentro da moldura e com uma API falsa.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Area from '@/components/Area';
 import QueryProvider from '@/components/QueryProvider';
 import { enderecoNoMapa } from '@/lib/entregas';
+import { reduzirFoto } from '@/lib/foto';
 import type { Entregas, NotaDaEntrega, NotaDaLista } from '@/types/api';
 import ListaDeEntregas from './ListaDeEntregas';
 import SairParaARota from './sair/SairParaARota';
 import VerEntrega from './ver/VerEntrega';
 
+vi.mock('@/lib/foto', async (original) => ({ ...(await original<object>()), reduzirFoto: vi.fn() }));
 const router = { replace: vi.fn(), push: vi.fn() };
 vi.mock('next/navigation', () => ({
   useRouter: () => router, usePathname: () => window.location.pathname, useSearchParams: () => new URLSearchParams(window.location.search),
@@ -21,7 +23,7 @@ const nota = (id: string, dados: Partial<NotaDaLista> = {}): NotaDaLista => ({
 });
 const VAZIA: Entregas = { hoje: '2026-12-28', amanha: '2026-12-29', emRota: [], paraSair: [], entreguesHoje: [] };
 const PARA_SAIR = [nota('velha', { dataEntrega: '2026-12-26' }), nota('ontem', { dataEntrega: '2026-12-27' }), nota('a'), nota('b', { numero: 160 }), nota('c', { dataEntrega: '2026-12-29' }), nota('d', { dataEntrega: '2026-12-31' })];
-const ABERTA: NotaDaEntrega = { ...nota('a', { endereco: 'Praça São João, 5 & fundos' }), motivoCancelamento: null, semItens: false, pedidos: [], referencia: 'Portão azul', marca: 'm' };
+const ABERTA: NotaDaEntrega = { ...nota('a', { endereco: 'Praça São João, 5 & fundos' }), motivoCancelamento: null, entregueEm: null, fotos: [], semItens: false, pedidos: [], referencia: 'Portão azul', marca: 'm' };
 
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 const ok = (data: unknown) => resposta({ success: true, data });
@@ -173,4 +175,83 @@ test('entrega que não existe ou saiu do alcance leva a Entregas', async () => {
     expect(await screen.findByText('Nota não encontrada.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver entregas' })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/entregas\/?$/));
   }
+});
+
+describe('entrega com foto', () => {
+  const FOTO = new Blob(['x'], { type: 'image/jpeg' });
+  const envios = () => vi.mocked(fetch).mock.calls.filter(([, opcoes]) => opcoes?.method === 'PUT').map(([url, opcoes]) => ({ url: new URL(url as string, 'http://x'), corpo: opcoes!.body }));
+  let respostas: (() => Response)[];
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:foto');
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(reduzirFoto).mockResolvedValue(FOTO);
+    aberta = { ...ABERTA, status: 'em_rota' };
+    respostas = [];
+    const comum = fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, opcoes: RequestInit) => (opcoes.method === 'PUT' ? Promise.resolve().then(() => respostas.shift()!()) : comum(url, opcoes))));
+  });
+  const semRede = () => {
+    throw new TypeError('sem rede');
+  };
+  const entregou = () => ok({ entrega: { notaId: 'a', numero: 152, cliente: 'Loja a', entregueEm: '2026-12-28T13:40:00.000Z' }, repetido: false });
+  async function fotografar() {
+    abrir(<VerEntrega />, '/equipe/entregas/ver/?id=a');
+    await screen.findByRole('link', { name: 'Abrir mapa' });
+    fireEvent.change(screen.getByLabelText('Foto da entrega', { selector: 'input' }), { target: { files: [new File(['x'], 'x.jpg')] } });
+    return screen.findByRole('button', { name: 'Entregar' });
+  }
+
+  test('sem resposta, a foto fica e o reenvio leva o mesmo id; ao entregar, volta para Entregas', async () => {
+    respostas = [semRede, entregou];
+    fireEvent.click(await fotografar());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sua foto continua aqui.');
+    expect(screen.getByAltText('Foto que você tirou')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Entregar' }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/equipe\/entregas\/?$/)));
+    const [um, dois] = envios();
+    expect([um.url.pathname, um.corpo, um.url.searchParams.get('pessoaId'), um.url.searchParams.get('marca')]).toEqual([dois.url.pathname, FOTO, '1', 'm']);
+  });
+
+  test('a nota mudou: mostra o aviso, mantém a foto, e a próxima tentativa vai com a marca nova', async () => {
+    respostas = [
+      () => {
+        aberta = { ...aberta, marca: 'nova', totalCentavos: 100 };
+        return recusa(409, 'NOTA_MUDOU', 'Esta nota mudou depois que você abriu.');
+      },
+      entregou,
+    ];
+    fireEvent.click(await fotografar());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta nota mudou');
+    await waitFor(() => expect(texto()).toContain('R$ 1,00'));
+    fireEvent.click(screen.getByRole('button', { name: 'Entregar' }));
+    await waitFor(() => expect(envios().map(({ url }) => url.searchParams.get('marca'))).toEqual(['m', 'nova']));
+  });
+
+  test('já entregue por outra pessoa: diz o que houve e só resta ver as entregas', async () => {
+    respostas = [() => recusa(409, 'JA_ENTREGUE', 'Esta nota já foi entregue.')];
+    fireEvent.click(await fotografar());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta nota já foi entregue.');
+    expect(screen.getByRole('link', { name: 'Ver entregas' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ntregar|foto/ })).not.toBeInTheDocument();
+  });
+
+  test('esqueceu de marcar a saída: a foto também abre pela nota emitida', async () => {
+    aberta = ABERTA;
+    respostas = [entregou];
+    fireEvent.click(await fotografar());
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Sair para a rota' })).not.toBeInTheDocument();
+  });
+
+  test('entregue: a hora e a foto, que pode falhar e abrir na segunda vez', async () => {
+    aberta = { ...ABERTA, status: 'entregue', entregueEm: '2026-12-28T13:40:00.000Z', fotos: [{ id: 'f1', tiradaEm: '2026-12-28T13:40:00.000Z' }] };
+    abrir(<VerEntrega />, '/equipe/entregas/ver/?id=a');
+    expect(await screen.findByText(/^Entregue em 28\/12/)).toBeInTheDocument();
+    const nome = 'Foto da entrega. Toque para ver grande';
+    expect(screen.getByAltText(nome)).toHaveAttribute('src', '/api/fotos/entregas/f1');
+    fireEvent.error(screen.getByAltText(nome));
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível abrir a foto.');
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(screen.getByAltText(nome)).toBeInTheDocument();
+  });
 });

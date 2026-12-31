@@ -1,0 +1,62 @@
+.bloco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+/* O lugar já existe antes de a foto chegar: nada abaixo se move. */
+.quadro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-3);
+  width: 100%;
+  height: 15rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--raio-campo);
+  overflow: hidden;
+  background: var(--cor-campo-fixo);
+  color: var(--cor-texto);
+}
+
+button.quadro {
+  cursor: pointer;
+}
+
+.quadro img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.falhou {
+  padding: var(--espaco-4);
+  text-align: center;
+}
+
+.grande {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: var(--espaco-4) var(--espaco-4) calc(var(--espaco-4) + env(safe-area-inset-bottom));
+  border: 0;
+  background: var(--cor-fundo);
+}
+
+.grande[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.grande img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}

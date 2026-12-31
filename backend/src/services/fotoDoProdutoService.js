@@ -4,18 +4,10 @@ const { escrever } = require('../config/transacao');
 const { limparJpeg } = require('../lib/jpeg');
 const { ehUuid } = require('../lib/uuid');
 const produtoModel = require('../models/produtoModel');
+const { apagarSeSobrou, apagarSemFalhar } = require('./arquivoDeFoto');
 const produtoService = require('./produtoService');
 
 const LADO_MAXIMO = 1600;
-
-// Arquivo sobrando é aceito. Foto quebrada, não: por isso a falha só vai para o log.
-async function apagarSemFalhar(fotos, caminho) {
-  try {
-    await fotos.apagar(caminho);
-  } catch (err) {
-    console.error(`A foto ${caminho} não foi apagada:`, err);
-  }
-}
 
 // Troca o `foto_path` com o produto travado. Devolve o produto e o caminho que saiu.
 function trocarNoBanco(pool, id, caminho) {
@@ -25,19 +17,6 @@ function trocarNoBanco(pool, id, caminho) {
     await produtoModel.mudarFoto(db, id, caminho);
     return { anterior: atual.fotoPath, produto: produtoService.paraTela(await produtoModel.buscar(db, id)) };
   });
-}
-
-// A conexão pode cair com o `commit` já feito. Só apaga depois de confirmar que o produto não usa a foto.
-// Com a trava, a conferência espera uma gravação que ainda esteja terminando no banco. Na dúvida, o arquivo fica.
-async function apagarSeSobrou({ pool, fotos }, id, caminho) {
-  try {
-    const atual = await escrever(pool, (db) => produtoModel.travar(db, id));
-    if (atual?.fotoPath === caminho) return;
-  } catch (err) {
-    console.error(`Não foi possível conferir a foto ${caminho}, e ela foi mantida:`, err);
-    return;
-  }
-  await apagarSemFalhar(fotos, caminho);
 }
 
 async function gravar({ pool, fotos }, usuarioId, id, bytes) {
@@ -50,7 +29,7 @@ async function gravar({ pool, fotos }, usuarioId, id, bytes) {
   try {
     troca = await trocarNoBanco(pool, id, caminho);
   } catch (err) {
-    await apagarSeSobrou({ pool, fotos }, id, caminho);
+    await apagarSeSobrou({ pool, fotos }, caminho, async (db) => (await produtoModel.travar(db, id))?.fotoPath === caminho);
     throw err;
   }
   if (troca.anterior) await apagarSemFalhar(fotos, troca.anterior);

@@ -1,10 +1,14 @@
 // Entregas e a saída para a rota (seção 4), pela API e com banco de verdade: quem vê o quê, tudo ou nada, repetição e uso simultâneo.
 const { randomUUID } = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const request = require('supertest');
 const { criarBanco, pararRelogioDoRls } = require('../../tests/bancoTemporario');
 const { criarCenario, deveVer } = require('../../tests/cenario');
 const { FUNCIONARIO, ligar } = require('../../tests/loginApoio');
 const { escrever } = require('../config/transacao');
 const { somarDias } = require('../lib/datas');
+const { montarJpeg } = require('../lib/jpegDeTeste');
 const entregaService = require('./entregaService');
 
 // Domingo, 27/12/2026, 15:00 em São Paulo.
@@ -177,7 +181,7 @@ describe('a rota', () => {
       const res = await pessoas[quem].chamar('get', `/entregas/${id}`);
       expect(res.status).toBe(200);
       expect(Object.keys(res.body.data.nota).sort()).toEqual(
-        ['cliente', 'dataEntrega', 'endereco', 'id', 'marca', 'motivoCancelamento', 'numero', 'pedidos', 'pendencias', 'referencia', 'semItens', 'status', 'totalCentavos'].sort()
+        ['cliente', 'dataEntrega', 'endereco', 'entregueEm', 'fotos', 'id', 'marca', 'motivoCancelamento', 'numero', 'pedidos', 'pendencias', 'referencia', 'semItens', 'status', 'totalCentavos'].sort()
       );
       expect(res.body.data.nota.referencia).toBe('Portão azul');
       const texto = JSON.stringify([res.body, await ver(quem)]);
@@ -304,6 +308,136 @@ describe('a rota', () => {
         const pedido = () => pessoas.admin.chamar('post', `/pedir-para/${loja}/pedidos`, { id: randomUUID(), dataEntrega: HOJE, enderecoId: rua, itens: [{ produtoUnidadeId: vinculo, quantidade: 1, precoCentavos: 7500 }] });
         const res = await Promise.all([sair(notas), pedido(), sair([...notas].reverse()), pedido(), sair([notas[1]]), pedido()]);
         expect(res.map(codigo).filter((c) => !['ok', 'NOTA_NAO_SAI'].includes(c))).toEqual([]);
+      }
+    });
+  });
+
+  describe('entrega com foto', () => {
+    const marcaDe = async (id) => (await pessoas.admin.chamar('get', `/notas/${id}`)).body.data.nota.marca;
+    // O corpo é o JPEG, e o resto vai no endereço.
+    async function entregar(id, { quem = 'funcionario', fotoId = randomUUID(), foto = montarJpeg(), marca, haSegundos = 0, pessoaId = ids[quem], ...mais } = {}) {
+      const busca = new URLSearchParams({ pessoaId, haSegundos, marca: marca ?? (await marcaDe(id)), ...mais });
+      return request(sistema.servidor).put(`/api/entregas/${id}/fotos/${fotoId}?${busca}`)
+        .set({ Host: 'localhost', Origin: 'http://localhost', 'Content-Type': 'image/jpeg', Cookie: `sessao=${pessoas[quem].cookies.sessao}` }).send(foto);
+    }
+    const arquivos = () => {
+      const pasta = path.join(sistema.pastaDeFotos, 'entregas');
+      return fs.existsSync(pasta) ? fs.readdirSync(pasta) : [];
+    };
+    const verFoto = (quem, fotoId) => pessoas[quem].chamar('get', `/fotos/entregas/${fotoId}`);
+    beforeEach(() => fs.rmSync(path.join(sistema.pastaDeFotos, 'entregas'), { recursive: true, force: true }));
+    // Nunca há nota entregue sem foto, foto em nota não entregue, nem arquivo sobrando.
+    afterEach(async () => {
+      expect(await sql("select 1 from notas n where (n.status = 'entregue') <> exists (select 1 from nota_fotos f where f.nota_id = n.id)")).toEqual([]);
+      expect(arquivos().map((nome) => `entregas/${nome}`).sort()).toEqual((await sql('select foto_path from nota_fotos')).map((f) => f.foto_path).sort());
+    });
+
+    test('grava foto, autor, hora da foto e o endereço da época; o cliente vê sem nome, e corrigir o endereço não muda', async () => {
+      const { id, numero } = await criarNota({ status: 'em_rota' });
+      const fotoId = randomUUID();
+      const res = await entregar(id, { fotoId, haSegundos: 600 });
+      const entregueEm = new Date(INICIO - 600_000).toISOString();
+      expect([res.status, res.body.data]).toEqual([201, { entrega: { notaId: id, numero, cliente: 'Loja de A', entregueEm }, repetido: false }]);
+      expect(await passos()).toEqual([{ nota_id: id, status_antes: 'em_rota', status_depois: 'entregue', feito_por: ids.funcionario, automatico: false }]);
+      await sql("update enderecos set descricao = 'Rua nova' where id = $1", [rua]);
+      try {
+        const outra = await criarNota({ dia: 1 });
+        const [{ id: pedidoId }] = await sql('select id from pedidos where nota_id = $1', [id]);
+        const { pedido } = (await pessoas.A.chamar('get', `/pedidos/${pedidoId}`)).body.data;
+        expect(pedido).toMatchObject({ situacao: 'entregue', endereco: 'Rua de A', entregueEm, fotos: [{ id: fotoId, tiradaEm: entregueEm }] });
+        expect(JSON.stringify(pedido)).not.toMatch(/Ana|entregas\//);
+        const doDia = await ver('funcionario');
+        expect([doDia.entreguesHoje[0].endereco, doDia.paraSair[0].endereco, doDia.paraSair[0].id]).toEqual(['Rua de A', 'Rua nova', outra.id]);
+        for (const [quem, onde] of [['admin', '/notas/'], ['funcionario', '/entregas/'], ['funcionario', '/painel/notas/']]) {
+          expect((await pessoas[quem].chamar('get', onde + id)).body.data.nota).toMatchObject({ endereco: 'Rua de A', entregueEm, fotos: [{ id: fotoId }] });
+        }
+        // O pedido cancelado dentro da nota não foi entregue.
+        await sql("update pedidos set status = 'cancelado' where id = $1", [pedidoId]);
+        expect((await pessoas.A.chamar('get', `/pedidos/${pedidoId}`)).body.data.pedido).toMatchObject({ situacao: 'cancelado', entregueEm: null, fotos: [] });
+      } finally {
+        await sql("update enderecos set descricao = 'Rua de A' where id = $1", [rua]);
+      }
+    });
+
+    test('esqueceu de marcar a saída: entrega direto, e a saída é gravada sozinha', async () => {
+      const { id } = await criarNota();
+      expect((await entregar(id)).status).toBe(201);
+      expect((await passos()).map((p) => [p.status_antes, p.status_depois, p.automatico])).toEqual([['confirmada', 'em_rota', true], ['em_rota', 'entregue', false]]);
+    });
+
+    test('foto ou dado errado é recusado, e a nota continua em rota', async () => {
+      const { id } = await criarNota({ status: 'em_rota' });
+      const dias = 30 * 24 * 60 * 60;
+      for (const [dados, status, code] of [
+        [{ foto: Buffer.alloc(0) }, 400, 'FOTO_INVALIDA'], [{ foto: Buffer.from('nada') }, 400, 'FOTO_INVALIDA'], [{ foto: montarJpeg().subarray(0, -2) }, 400, 'FOTO_INVALIDA'],
+        [{ foto: montarJpeg({ largura: 1601 }) }, 400, 'FOTO_INVALIDA'], [{ foto: montarJpeg({ depois: Buffer.alloc(3 * 1024 * 1024) }) }, 413, 'CORPO_GRANDE_DEMAIS'],
+        [{ haSegundos: dias + 1 }, 400, 'CAMPO_INVALIDO'], [{ haSegundos: -1 }, 400, 'CAMPO_INVALIDO'], [{ haSegundos: '1.5' }, 400, 'CAMPO_INVALIDO'], [{ marca: '' }, 400, 'CAMPO_OBRIGATORIO'],
+        [{ marca: 'antiga' }, 409, 'NOTA_MUDOU'], [{ pessoaId: ids.admin }, 409, 'OUTRA_PESSOA'], [{ fotoId: 'x' }, 400, 'CAMPO_INVALIDO'], [{ entreguePor: ids.admin }, 400, 'CAMPO_DESCONHECIDO'],
+      ]) {
+        const res = await entregar(id, dados);
+        expect([Object.keys(dados), res.status, codigo(res)]).toEqual([Object.keys(dados), status, code]);
+      }
+      expect(await statusDe(id)).toBe('em_rota');
+      // Entre 1 e 3 MB passa, e a foto pode ser de até 30 dias atrás.
+      expect((await entregar(id, { foto: montarJpeg({ largura: 1600, depois: Buffer.alloc(2 * 1024 * 1024) }), haSegundos: dias })).status).toBe(201);
+    });
+
+    test('status que não deixa entregar, e a janela do funcionário', async () => {
+      const aberta = await criarNota({ status: 'aberta' });
+      const longe = await criarNota({ dia: 3 });
+      expect(codigo(await entregar(aberta.id))).toBe('STATUS_NAO_PERMITE');
+      expect((await entregar(longe.id)).status).toBe(404);
+      const antiga = await criarNota({ dia: -3, status: 'em_rota' });
+      const fotoId = randomUUID();
+      const marca = await marcaDe(antiga.id);
+      expect((await entregar(antiga.id, { fotoId, marca })).status).toBe(201);
+      // Ela some para ele, mas o mesmo envio devolve o resultado, e outro diz o que houve.
+      expect((await pessoas.funcionario.chamar('get', `/entregas/${antiga.id}`)).status).toBe(404);
+      const denovo = await entregar(antiga.id, { fotoId, marca });
+      expect([denovo.status, denovo.body.data.repetido]).toEqual([200, true]);
+      expect(codigo(await entregar(antiga.id, { marca }))).toBe('JA_ENTREGUE');
+      const outra = await criarNota({ status: 'em_rota' });
+      expect(codigo(await entregar(outra.id, { fotoId }))).toBe('ID_JA_USADO');
+      expect(codigo(await entregar(antiga.id, { fotoId, marca, quem: 'admin' }))).toBe('ID_JA_USADO');
+    });
+
+    test('a foto só abre para quem vê a nota, sem ficar guardada no aparelho, e nenhum endereço público a devolve', async () => {
+      const { id } = await criarNota({ dia: -2, status: 'em_rota' });
+      const fotoId = randomUUID();
+      await entregar(id, { fotoId, quem: 'admin' });
+      const B = await sistema.dentro(await sistema.comoCliente('B', '10900000099'));
+      pessoas.B = B;
+      for (const [quem, status] of [['admin', 200], ['A', 200], ['B', 404], ['funcionario', 404], ['ninguem', 401]]) {
+        const res = await verFoto(quem, fotoId);
+        expect([quem, res.status, res.headers['cache-control']]).toEqual([quem, status, 'no-store']);
+      }
+      expect((await verFoto('admin', fotoId)).headers).toMatchObject({ 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff' });
+      const [nome] = arquivos();
+      for (const caminho of [nome, `..%2Fentregas%2F${nome}`, `%2e%2e%2fentregas%2f${nome}`]) expect((await pessoas.ninguem.chamar('get', `/fotos/produtos/${caminho}`)).status).toBe(404);
+    });
+
+    test('o mesmo envio dez vezes ao mesmo tempo, e duas pessoas: uma entrega só', async () => {
+      const { id } = await criarNota({ status: 'em_rota' });
+      const marca = await marcaDe(id);
+      const fotoId = randomUUID();
+      const res = await Promise.all(Array.from({ length: 10 }, () => entregar(id, { fotoId, marca })));
+      expect(res.map(({ status }) => status).sort()).toEqual([...Array(9).fill(200), 201]);
+      const outra = await criarNota({ dia: 1, status: 'em_rota' });
+      const daOutra = await marcaDe(outra.id);
+      const dois = await Promise.all([entregar(outra.id, { marca: daOutra }), entregar(outra.id, { marca: daOutra, quem: 'admin' })]);
+      expect(dois.map(codigo).sort()).toEqual(['JA_ENTREGUE', 'ok']);
+      expect(await passos()).toHaveLength(2);
+    });
+
+    test('ao mesmo tempo que o admin cancela ou edita: nunca passa sem a pessoa ver', async () => {
+      for (const acao of ['cancelar', 'editar']) {
+        await sql('truncate notas cascade');
+        const { id } = await criarNota({ status: 'em_rota' });
+        const nota = (await pessoas.admin.chamar('get', `/notas/${id}`)).body.data.nota;
+        if (acao === 'cancelar') await pessoas.admin.chamar('post', `/notas/${id}/cancelar`, { marca: nota.marca, motivo: 'x' });
+        else await pessoas.admin.chamar('put', `/notas/itens/${nota.pedidos[0].itens[0].id}`, { quantidade: 1, quantidadeVista: 2, precoVistoCentavos: 7500, motivo: 'Faltou' });
+        const res = await entregar(id, { marca: nota.marca });
+        expect([acao, codigo(res)]).toEqual([acao, acao === 'cancelar' ? 'STATUS_NAO_PERMITE' : 'NOTA_MUDOU']);
       }
     });
   });

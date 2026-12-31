@@ -32,7 +32,7 @@ const OPCOES = {
 const DO_CATALOGO = { situacao: 'ok', nomeDigitado: null, observacao: null, motivoDaRecusa: null, editado: false } as const;
 const PEDIDO: Pedido = {
   id: 'p1', criadoEm: '2026-12-26T18:00:00.000Z', dataEntrega: '2026-12-28', endereco: 'Rua 2', notaNumero: 152, situacao: 'aberta', pelaEquipe: false, quantosItens: 2, totalCentavos: 1125,
-  itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 4, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', dataMudou: null, motivoCancelamento: null,
+  itensSemPreco: 1, observacao: 'Sem folha murcha', versao: 4, outrosPedidos: [], podeAlterar: true, alterarAte: '2026-12-27T21:00:00.000Z', dataMudou: null, motivoCancelamento: null, entregueEm: null, fotos: [],
   itens: [
     { id: 'i1', produtoUnidadeId: 'ru', nome: 'Rúcula', unidade: 'Molho', conteudo: null, aceitaFracao: false, quantidadePedida: 3, quantidade: 3, precoCentavos: null, subtotalCentavos: null, mudancas: [], ...DO_CATALOGO },
     { id: 'i2', produtoUnidadeId: 'kg', nome: 'Tomate', unidade: 'Kg', conteudo: null, aceitaFracao: true, quantidadePedida: 2.5, quantidade: 2.5, precoCentavos: 450, subtotalCentavos: 1125, mudancas: [], ...DO_CATALOGO },

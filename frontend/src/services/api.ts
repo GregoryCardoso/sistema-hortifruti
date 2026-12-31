@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -330,6 +330,16 @@ export async function verEntrega(id: string, signal?: AbortSignal): Promise<Nota
 export function sairParaARota(notas: string[]): Promise<{ sairam: number }> {
   return request<{ sairam: number }>('/entregas/sair', { method: 'POST', body: { notas } });
 }
+
+// Foto e conclusão em um envio só. Repetir com o mesmo `id` é seguro. `marca` é a da nota que a pessoa viu.
+type EnvioDaEntrega = { id: string; pessoaId: string; corpo: { notaId: string; marca: string; foto: Blob }; haSegundos: number };
+export function entregarNota({ id, pessoaId, corpo: { notaId, marca, foto }, haSegundos }: EnvioDaEntrega): Promise<{ entrega: NotaEntregue; repetido: boolean }> {
+  const dados = new URLSearchParams({ pessoaId, haSegundos: String(haSegundos), marca });
+  return request(`/entregas/${encodeURIComponent(notaId)}/fotos/${id}?${dados}`, { method: 'PUT', body: foto, prazoMs: PRAZO_DA_FOTO_MS });
+}
+
+// A foto só abre com a sessão de quem pode ver a nota.
+export const enderecoDaFoto = (fotoId: string): string => `${BASE}/fotos/entregas/${fotoId}`;
 
 // Sem data, o servidor usa hoje.
 export function verColeta(data: string, signal?: AbortSignal): Promise<Coleta> {

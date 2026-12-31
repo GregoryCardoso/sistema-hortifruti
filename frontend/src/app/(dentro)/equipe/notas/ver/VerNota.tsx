@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef } from 'react';
 import Confirmacao from '@/components/Confirmacao';
+import FotoDaEntrega from '@/components/FotoDaEntrega';
 import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
 import { diaEHora, diaEMes } from '@/lib/datas';
@@ -93,6 +94,7 @@ function TelaDaNota({ nota }: { nota: NotaDoAdmin }) {
   return (
     <div className={styles.tela}>
       <CabecalhoDaNota nota={nota} titulo={titulo} />
+      <FotoDaEntrega entrega={nota} />
       {pedidos.map((pedido) => {
         const vale = pedido.status === 'enviado' && status !== 'cancelada';
         return (

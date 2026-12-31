@@ -10,7 +10,7 @@ const SUBTOTAL = 'round(i.qtd_entregue * i.preco_unitario, 2)';
 const FALTA_PRECO = "n.status = 'aberta' and p.status = 'enviado' and i.situacao = 'ok' and i.preco_unitario is null and i.qtd_entregue > 0";
 const ITENS_DAS_NOTAS = 'pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id';
 const COLUNAS = `
-  p.id, p.criado_em, p.status, n.data_entrega, n.numero as nota_numero, n.status as nota_status, e.descricao as endereco,
+  p.id, p.criado_em, p.status, n.data_entrega, n.numero as nota_numero, n.status as nota_status, coalesce(n.endereco_entregue, e.descricao) as endereco,
   e_da_equipe(p.criado_por) as pela_equipe, t.quantos_itens, t.total, t.itens_sem_preco`;
 const TOTAIS = `
   cross join lateral (
@@ -18,6 +18,10 @@ const TOTAIS = `
            count(*) filter (where i.situacao = 'aguardando' or (i.qtd_entregue > 0 and i.preco_unitario is null))::int as itens_sem_preco
     from pedido_itens i where i.pedido_id = p.id
   ) t`;
+
+// As fotos da entrega da nota `n`, sem o caminho do arquivo. Para ler com `lerFotos`.
+const FOTOS = "(select json_agg(json_build_object('id', f.id, 'tiradaEm', f.tirada_em) order by f.tirada_em, f.id) from nota_fotos f where f.nota_id = n.id)";
+const lerFotos = (fotos) => (fotos ?? []).map(({ id, tiradaEm }) => ({ id, tiradaEm: new Date(tiradaEm) }));
 
 // Os itens do pedido `p`, em JSON, para ler com `lerItens`. Números em texto: dentro do JSON, numeric viraria número quebrado.
 // Do item recusado, a quantidade é a pedida: a entregue é sempre zero. Quem fez cada mudança só vai com `comAutor`, para o admin.
@@ -81,7 +85,7 @@ async function listar(db, clienteId) {
 // `data_pedida` é o dia da nota antes da primeira mudança feita depois do pedido. Voltou a ser o mesmo: não mudou.
 async function buscar(db, { id, clienteId }) {
   const { rows } = await db.query(
-    `select ${COLUNAS}, p.observacao, p.versao,
+    `select ${COLUNAS}, p.observacao, p.versao, n.entregue_em, ${FOTOS} as fotos,
             case when p.status = 'cancelado' then (select h.motivo from nota_historico h where h.nota_id = n.id and h.pedido_id = p.id) else n.motivo_cancelamento end as motivo_cancelamento,
             ${itensDoPedido()} as itens,
             (select h.data_antes from nota_historico h where h.nota_id = n.id and h.data_antes is not null and h.feito_em >= p.criado_em order by h.feito_em, h.id limit 1) as data_pedida,
@@ -102,6 +106,7 @@ async function buscar(db, { id, clienteId }) {
     ...pedido,
     dataMudou: dataPedida && dataPedida !== pedido.dataEntrega ? { de: dataPedida, para: pedido.dataEntrega } : null,
     itens: lerItens(pedido.itens),
+    fotos: lerFotos(pedido.fotos),
     outrosPedidos: (pedido.outrosPedidos ?? []).map((outro) => ({ ...outro, criadoEm: new Date(outro.criadoEm) })),
   };
 }
@@ -322,6 +327,6 @@ async function temEnviado(db, notaId) {
 }
 
 module.exports = {
-  FALTA_PRECO, aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, buscarOnde, cancelar, contarItensSemPreco, contarSemPreco, criar, criarItens, definirPreco, editarItem, guardarVersao,
-  itensDoPedido, lerItens, ligarItem, listar, listarAguardando, listarAvulsosSemPreco, preencherPrecos, recusarItem, temEnviado, travar, travarNotasSemPreco, trocarItens,
+  FALTA_PRECO, FOTOS, aceitarItem, alterar, buscar, buscarAutor, buscarDoItem, buscarNota, buscarOnde, cancelar, contarItensSemPreco, contarSemPreco, criar, criarItens, definirPreco, editarItem, guardarVersao,
+  itensDoPedido, lerFotos, lerItens, ligarItem, listar, listarAguardando, listarAvulsosSemPreco, preencherPrecos, recusarItem, temEnviado, travar, travarNotasSemPreco, trocarItens,
 };

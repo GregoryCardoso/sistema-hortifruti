@@ -42,7 +42,9 @@ function paraTela({ status, notaStatus, itens, ...pedido }) {
   const situacao = status === 'cancelado' || notaStatus === 'cancelada' ? 'cancelado' : notaStatus;
   // Pedido cancelado não tem entrega para mudar.
   const semEntrega = situacao === 'cancelado' && pedido.dataMudou;
-  return { ...pedido, situacao, ...(semEntrega && { dataMudou: null }), ...(itens && { itens: itens.sort(porNomeEUnidade) }) };
+  // Só ao abrir o pedido. O cancelado não foi entregue, mesmo que a nota tenha sido.
+  const semFoto = situacao === 'cancelado' && pedido.fotos;
+  return { ...pedido, situacao, ...(semEntrega && { dataMudou: null }), ...(semFoto && { entregueEm: null, fotos: [] }), ...(itens && { itens: itens.sort(porNomeEUnidade) }) };
 }
 
 // RN04: enquanto a nota está `aberta` e antes do horário limite do dia dela.

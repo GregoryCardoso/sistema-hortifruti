@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import AcaoDaTela from '@/components/AcaoDaTela';
+import FotoDaEntrega from '@/components/FotoDaEntrega';
 import Consulta, { NaoEncontrado } from '@/components/Consulta';
 import Button from '@/components/ui/Button';
 import { consultaDaEntrega, enderecoNoMapa, MUDA_COM_ENTREGA } from '@/lib/entregas';
@@ -16,6 +17,7 @@ import type { NotaDaEntrega } from '@/types/api';
 import { notaSumiu } from '../../notas/NotaNaoEncontrada';
 import styles from '../../notas/Notas.module.css';
 import daqui from '../Entregas.module.css';
+import Entregar from './Entregar';
 import { CabecalhoDaNota, Pedido, SECUNDARIA, TotalDaNota } from '../../notas/PartesDaNota';
 
 // Também quando ela saiu do que o funcionário pode ver.
@@ -63,6 +65,7 @@ function TelaDaEntrega({ nota }: { nota: NotaDaEntrega }) {
   return (
     <div className={styles.tela}>
       <CabecalhoDaNota nota={nota} />
+      <FotoDaEntrega entrega={nota} />
       {nota.referencia && <p>{nota.referencia}</p>}
       <a href={enderecoNoMapa(nota.endereco)} target="_blank" rel="noopener noreferrer" className={SECUNDARIA}>
         Abrir mapa
@@ -76,7 +79,10 @@ function TelaDaEntrega({ nota }: { nota: NotaDaEntrega }) {
           {falha}
         </p>
       )}
-      {nota.status === 'confirmada' && <Sair nota={nota} aoFalhar={setFalha} />}
+      {/* Quem esqueceu de marcar a saída entrega direto. */}
+      {(nota.status === 'confirmada' || nota.status === 'em_rota') && (
+        <Entregar nota={nota} antes={nota.status === 'confirmada' ? <Sair nota={nota} aoFalhar={setFalha} /> : undefined} />
+      )}
     </div>
   );
 }

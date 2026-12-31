@@ -52,9 +52,9 @@ function marcaDe({ dataEntrega, pedidos }) {
 
 // O que a equipe inteira vê: sem autores, histórico nem `marca`.
 function paraEquipe(nota) {
-  const { id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento } = nota;
+  const { id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, entregueEm, fotos } = nota;
   return {
-    id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento,
+    id, numero, cliente, endereco, dataEntrega, status, totalCentavos, pendencias, motivoCancelamento, entregueEm, fotos,
     semItens: estaSemItens(nota),
     pedidos: nota.pedidos.map((pedido) => ({
       id: pedido.id, criadoEm: pedido.criadoEm, status: pedido.status, observacao: pedido.observacao, itens: [...pedido.itens].sort(porNomeEUnidade),

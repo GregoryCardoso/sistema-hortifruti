@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import FotoDaEntrega from '@/components/FotoDaEntrega';
 import Consulta, { NaoEncontrado } from '@/components/Consulta';
 import { consultaDaNotaDoDia } from '@/lib/notas';
 import { HOJE, telaDaEntrega } from '@/lib/telas';
@@ -22,6 +23,7 @@ function Aberta({ id }: { id: string }) {
       {(nota) => (
         <div className={styles.tela}>
           <CabecalhoDaNota nota={nota} />
+      <FotoDaEntrega entrega={nota} />
           {['confirmada', 'em_rota'].includes(nota.status) && (
             <Link href={telaDaEntrega(nota.id)} prefetch={false} className={SECUNDARIA}>
               Abrir em Entregas

@@ -13,4 +13,11 @@ async function sair(req, res) {
   res.json({ success: true, data: await entregaService.sair(req.app.locals, req.usuario, req.body) });
 }
 
-module.exports = { buscar, sair, ver };
+// O corpo é a foto. Quem entrega vem da sessão, e a hora sai de `haSegundos`.
+async function concluir(req, res) {
+  const { id, fotoId } = req.params;
+  const feita = await entregaService.concluir(req.app.locals, req.usuario, id, fotoId, req.query, req.body);
+  res.status(feita.repetido ? 200 : 201).json({ success: true, data: feita });
+}
+
+module.exports = { buscar, concluir, sair, ver };

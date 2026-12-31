@@ -1,3 +1,4 @@
+const entregaService = require('../services/entregaService');
 const fotoDoProdutoService = require('../services/fotoDoProdutoService');
 
 // O nome do arquivo nunca se repete: trocar a foto troca o endereço.
@@ -6,6 +7,13 @@ const PARA_SEMPRE = 'public, max-age=31536000, immutable';
 async function verDoProduto(req, res) {
   const bytes = await fotoDoProdutoService.ler(req.app.locals, req.params.arquivo);
   res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': PARA_SEMPRE });
+  res.send(bytes);
+}
+
+// Privada: `/api` já responde `no-store`, e nada fica no aparelho para a próxima pessoa.
+async function verDaEntrega(req, res) {
+  const bytes = await entregaService.lerFoto(req.app.locals, req.usuario, req.params.fotoId);
+  res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff' });
   res.send(bytes);
 }
 
@@ -19,4 +27,4 @@ async function tirarDoProduto(req, res) {
   res.json({ success: true, data: { produto } });
 }
 
-module.exports = { gravarDoProduto, tirarDoProduto, verDoProduto };
+module.exports = { gravarDoProduto, tirarDoProduto, verDaEntrega, verDoProduto };

@@ -1,5 +1,5 @@
 const { mapRow, paraNumeric } = require('./modelHelpers');
-const { FALTA_PRECO, itensDoPedido, lerItens } = require('./pedidoModel');
+const { FALTA_PRECO, FOTOS, itensDoPedido, lerFotos, lerItens } = require('./pedidoModel');
 
 // O registro novo fica sempre depois dos anteriores, mesmo no mesmo milissegundo ou com o relógio do servidor atrasado.
 const DEPOIS_DO_ULTIMO = "+ interval '1 microsecond'";
@@ -122,9 +122,9 @@ async function listarProximas(db, clienteId) {
 async function listar(db, { status = null, data = null, antesDe = null, clienteId = null, numero = null, entregueEm = null, antigasPrimeiro, limite = null }) {
   const ordem = (nota) => `${entregueEm ? `${nota === 'n' ? 'n' : 'achadas'}.entregue_em, ` : ''}${nota}.data_entrega ${antigasPrimeiro ? 'asc' : 'desc'}, ${nota}.numero`;
   const { rows } = await db.query(
-    `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, r.data_entrega, r.status, r.total, r.pendencias::int as pendencias
+    `select r.id, r.numero, c.nome as cliente, coalesce(achadas.endereco_entregue, e.descricao) as endereco, r.data_entrega, r.status, r.total, r.pendencias::int as pendencias
      from (
-       select n.id, n.entregue_em from notas n
+       select n.id, n.entregue_em, n.endereco_entregue from notas n
        where ($1::status_nota[] is null or n.status = any($1)) and ($2::date is null or n.data_entrega = $2)
          and ($3::uuid is null or n.cliente_id = $3) and ($4::bigint is null or n.numero = $4)
          and ($6::date is null or n.data_entrega < $6)
@@ -187,7 +187,7 @@ const HISTORICO = `(
 // O funcionário só lê o próprio perfil: com autores, os pedidos dos outros sumiriam sem erro. Para ele, `comAutores: false`, sem histórico.
 async function buscar(db, id, { comAutores = true } = {}) {
   const { rows } = await db.query(
-    `select r.id, r.numero, c.nome as cliente, e.descricao as endereco, e.referencia, r.data_entrega, r.status, r.total, r.pago, r.pendencias::int as pendencias, r.motivo_cancelamento,
+    `select r.id, r.numero, c.nome as cliente, coalesce(n.endereco_entregue, e.descricao) as endereco, e.referencia, n.entregue_em, ${FOTOS} as fotos, r.data_entrega, r.status, r.total, r.pago, r.pendencias::int as pendencias, r.motivo_cancelamento,
             (
               select json_agg(json_build_object(
                 'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, ${comAutores ? "'criadoPor', a.nome," : ''} 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: comAutores })}
@@ -196,6 +196,7 @@ async function buscar(db, id, { comAutores = true } = {}) {
             ) as pedidos,
             ${comAutores ? HISTORICO : 'null'} as historico
      from notas_resumo r
+     join notas n on n.id = r.id
      join clientes c on c.id = r.cliente_id
      join enderecos e on e.id = r.endereco_id
      where r.id = $1`,
@@ -205,6 +206,7 @@ async function buscar(db, id, { comAutores = true } = {}) {
   return (
     nota && {
       ...nota,
+      fotos: lerFotos(nota.fotos),
       pedidos: (nota.pedidos ?? []).map((pedido) => ({ ...pedido, criadoEm: new Date(pedido.criadoEm), itens: lerItens(pedido.itens) })),
       historico: (nota.historico ?? []).map((passo) => ({ ...passo, em: new Date(passo.em) })),
     }

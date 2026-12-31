@@ -3,6 +3,7 @@ const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
 const { voltarParaFrente } = require('./contas');
 const { principal, alerta, conferir, abrirLoja } = require('./loja');
+const { SEGREDO, comoDoCelular, desenhar, olhar } = require('./fotos');
 const { estaNaTela } = require('./telas');
 
 const ENTREGAS = ['Entregas', '/equipe/entregas/'];
@@ -162,4 +163,47 @@ test('uma nota que muda de seção no meio do toque abre a certa ou nada', async
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   await page.waitForTimeout(900);
   await estaNaTela(page, 'funcionario', ENTREGAS);
+});
+
+test('2.1b: entrega com foto de celular, resposta perdida no meio; o cliente vê a foto em pé e sem localização', async ({ browser }) => {
+  const id = await nota('Ana', { status: 'em_rota' });
+  const { page } = await celular(browser, rui);
+  await page.goto(`${servidor.url}/equipe/entregas/ver/?id=${id}`);
+  const original = comoDoCelular(await desenhar(page, { largura: 2400, altura: 1200 }));
+  const abriu = page.waitForEvent('filechooser');
+  await botao(page, 'Tirar foto e entregar').tap();
+  await (await abriu).setFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: original });
+  await expect(page.getByAltText('Foto que você tirou')).toBeInViewport();
+  await conferir(page);
+  // Trocar de tela e voltar não perde a foto.
+  await page.getByRole('link', { name: 'Hoje', exact: true }).tap();
+  await expect(page.getByAltText('Foto que você tirou')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByAltText('Foto que você tirou')).toBeVisible();
+  await page.route('**/api/entregas/*/fotos/**', async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await botao(page, 'Entregar').tap();
+  await expect(alerta(page)).toContainText('Sua foto continua aqui');
+  await botao(page, 'Entregar').tap();
+  await estaNaTela(page, 'funcionario', ENTREGAS);
+  await expect(page.getByText(/^Nota \d{4} entregue\.$/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Entregues hoje (1)' })).toBeVisible();
+  expect(await situacoes(id)).toEqual(['entregue']);
+  expect(await sql('select 1 from nota_fotos')).toHaveLength(1);
+
+  const cliente = await celular(browser, lojas.get('Ana'));
+  const [{ id: pedido }] = await sql('select id from pedidos where nota_id = $1', [id]);
+  await cliente.page.goto(`${servidor.url}/cliente/pedidos/ver/?id=${pedido}`);
+  const foto = cliente.page.getByRole('button', { name: /^Foto da entrega/ });
+  await expect(foto).toBeVisible();
+  const url = await foto.locator('img').evaluate((img) => img.src);
+  // Orientação 6: a foto deitada foi girada para ficar em pé.
+  expect(await olhar(cliente.page, url)).toMatchObject({ tamanho: [800, 1600] });
+  expect((await (await cliente.context.request.get(url)).body()).includes(SEGREDO)).toBe(false);
+  await conferir(cliente.page);
+  await foto.tap();
+  await expect(cliente.page.getByRole('dialog', { name: 'Foto da entrega' })).toBeVisible();
+  await botao(cliente.page, 'Fechar').tap();
 });

@@ -103,6 +103,10 @@ export type ItemDoPedido = {
   editado: boolean;
   mudancas: Mudanca[];
 };
+export type FotoTirada = { id: string; tiradaEm: string };
+// Vazios enquanto a nota não foi entregue.
+export type Entregue = { entregueEm: string | null; fotos: FotoTirada[] };
+export type NotaEntregue = { notaId: string; numero: number; cliente: string; entregueEm: string };
 export type Pedido = PedidoDaLista & {
   observacao: string | null;
   versao: number;
@@ -116,7 +120,7 @@ export type Pedido = PedidoDaLista & {
   dataMudou: { de: string; para: string } | null;
   // Só quando o admin cancelou o pedido, ou a nota com ele dentro.
   motivoCancelamento: string | null;
-};
+} & Entregue;
 // `versao` é a que estava na tela. Item que não vem é tirado do pedido.
 export type AlteracaoDoPedido = { versao: number; observacao: string; itens: { id: string; quantidade: number }[] };
 export type StatusDaNota = 'aberta' | 'confirmada' | 'em_rota' | 'entregue' | 'cancelada';
@@ -149,7 +153,7 @@ export type PassoDaNota = {
 };
 export type PedidoDoDia = { id: string; criadoEm: string; status: 'enviado' | 'cancelado'; observacao: string | null; itens: ItemDoPedido[] };
 // A nota para o funcionário: sem quem pediu ou mudou, e sem histórico. `semItens`: nada para entregar.
-export type NotaDoDia = NotaDaLista & { motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDoDia[] };
+export type NotaDoDia = NotaDaLista & Entregue & { motivoCancelamento: string | null; semItens: boolean; pedidos: PedidoDoDia[] };
 // Hoje, do funcionário. As datas são do servidor. `atrasadas` só vem com o painel de hoje.
 export type Painel = { hoje: string; amanha: string; data: string; notas: NotaDaLista[]; atrasadas: NotaDaLista[] };
 // As datas são do servidor. As listas vêm da entrega mais antiga para a mais nova; `entreguesHoje`, pela hora em que foi entregue.

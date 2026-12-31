@@ -166,7 +166,7 @@ describe('o que vem na resposta', () => {
     expect(res.status).toBe(200);
     const { nota } = res.body.data;
     expect(Object.keys(nota).sort()).toEqual(
-      ['cliente', 'dataEntrega', 'endereco', 'id', 'motivoCancelamento', 'numero', 'pedidos', 'pendencias', 'semItens', 'status', 'totalCentavos'].sort()
+      ['cliente', 'dataEntrega', 'endereco', 'entregueEm', 'fotos', 'id', 'motivoCancelamento', 'numero', 'pedidos', 'pendencias', 'semItens', 'status', 'totalCentavos'].sort()
     );
     expect(nota.pedidos.map((p) => [p.id, p.status])).toEqual([[um.id, 'enviado'], [dois.id, 'enviado'], [daEquipe.id, 'enviado'], [saiu.id, 'cancelado']]);
     expect(Object.keys(nota.pedidos[0]).sort()).toEqual(['criadoEm', 'id', 'itens', 'observacao', 'status']);
