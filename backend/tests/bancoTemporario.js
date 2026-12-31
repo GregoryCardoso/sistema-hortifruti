@@ -3,6 +3,8 @@ const env = require('../src/config/env');
 const { createClient, createPool } = require('../src/config/database');
 const { migrarBanco } = require('../src/config/migrar');
 const v003 = require('../src/config/migrations/v003_seguranca');
+const v004 = require('../src/config/migrations/v004_cliente_desativado');
+const v009 = require('../src/config/migrations/v009_pedido_da_equipe');
 
 const NOME = /^pedidos_teste_tmp_(\d+)_[0-9a-f]+$/;
 const UMA_HORA_MS = 60 * 60 * 1000;
@@ -53,7 +55,14 @@ async function pararRelogioDoRls(pool, instante, tabela = 'notas') {
 // Para os testes das migrações anteriores, que voltam o banco à mão. Cada um desfaz também as migrações de depois dele.
 // O lançamento feito depois da v012 não cabe na tabela de antes e sai.
 const [RESUMO_DA_V003] = /create function resumo_financeiro[\s\S]*?\$\$[\s\S]*?\$\$;/.exec(v003.sql);
-const DESFAZER_V021 = `alter table lancamentos drop column pago_por; drop function resumo_financeiro(date, date); ${RESUMO_DA_V003}
+// O valor `fornecedor` do tipo `papel` fica: o PostgreSQL não remove valor de tipo. Apagar a coluna leva junto a regra dela.
+const [PAPEL_DA_V004] = /create or replace function meu_papel[\s\S]*?\$\$[\s\S]*?\$\$;/.exec(v004.sql);
+const [EQUIPE_DA_V009] = /create function e_da_equipe[\s\S]*?\$\$[\s\S]*?\$\$;/.exec(v009.sql);
+const DESFAZER_V023 = `${PAPEL_DA_V004} ${EQUIPE_DA_V009.replace('create', 'create or replace')}
+  ${['unidades', 'produtos', 'produto_unidades', 'configuracoes'].map((t) => `alter policy ler on ${t} using ((select meu_papel()) is not null);`).join(' ')}
+  alter table convites drop column fornecedor_id; alter table perfis drop column fornecedor_id;`;
+const DESFAZER_V022 = DESFAZER_V023;
+const DESFAZER_V021 = `${DESFAZER_V022} alter table lancamentos drop column pago_por; drop function resumo_financeiro(date, date); ${RESUMO_DA_V003}
   revoke execute on function resumo_financeiro(date, date) from public; grant execute on function resumo_financeiro(date, date) to app_leitura;`;
 const DESFAZER_V020 = `${DESFAZER_V021} drop table contagens;`;
 const DESFAZER_V019 = `${DESFAZER_V020}
@@ -99,4 +108,4 @@ async function apagarEsquecidos() {
   });
 }
 
-module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, DESFAZER_V014, DESFAZER_V015, DESFAZER_V016, DESFAZER_V017, DESFAZER_V018, DESFAZER_V019, DESFAZER_V020, DESFAZER_V021, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };
+module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, DESFAZER_V014, DESFAZER_V015, DESFAZER_V016, DESFAZER_V017, DESFAZER_V018, DESFAZER_V019, DESFAZER_V020, DESFAZER_V021, DESFAZER_V022, DESFAZER_V023, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };

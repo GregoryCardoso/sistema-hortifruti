@@ -30,7 +30,7 @@ test('sobre a v008 com os dados de exemplo: cria a função e não muda mais nad
     await client.end();
   }
   const [perfis, notas, ...outras] = antes;
-  expect(await ler()).toEqual([perfis, notas.map((nota) => ({ ...nota, repetida_no_dia: false, endereco_entregue: nota.status === 'entregue' ? expect.any(String) : null })), ...outras]);
+  expect(await ler()).toEqual([perfis.map((perfil) => ({ ...perfil, fornecedor_id: null })), notas.map((nota) => ({ ...nota, repetida_no_dia: false, endereco_entregue: nota.status === 'entregue' ? expect.any(String) : null })), ...outras]);
   expect((await criarExemplo(config)).notasCriadas).toBe(0);
 });
 

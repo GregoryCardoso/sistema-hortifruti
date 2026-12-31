@@ -1,15 +1,16 @@
 const { mapRow } = require('./modelHelpers');
 
-// Quem pode entrar, em um só lugar: pessoa ativa e, se for de um cliente, cliente ativo (RN52).
+// Quem pode entrar, em um só lugar: pessoa ativa e, se for de um cliente ou de um fornecedor, cadastro ativo (RN52 e RN65).
 // Se mudar, mudar também `meu_papel()` e `meu_cliente()`, por migração.
-const PODE_ENTRAR = '(p.ativo and not exists (select 1 from clientes c where c.id = p.cliente_id and not c.ativo))';
+const PODE_ENTRAR = `(p.ativo and not exists (select 1 from clientes c where c.id = p.cliente_id and not c.ativo)
+  and not exists (select 1 from fornecedores f where f.id = p.fornecedor_id and not f.ativo))`;
 
 // Quaisquer números servem, desde que nunca mudem.
 const CLASSE_DA_TRAVA = 20261228;
 const TRAVA_DO_ADMIN = 20261229;
 
 const ACESSO = `
-  select p.id, p.nome, p.telefone, p.papel, p.cliente_id, ${PODE_ENTRAR} as pode_entrar, c.senha_hash
+  select p.id, p.nome, p.telefone, p.papel, p.cliente_id, p.fornecedor_id, ${PODE_ENTRAR} as pode_entrar, c.senha_hash
   from perfis p
   left join credenciais c on c.perfil_id = p.id`;
 const PESSOA = 'select id, nome, telefone, papel, cliente_id, ativo, versao from perfis';
@@ -37,7 +38,7 @@ async function buscarAcessoPorId(db, id) {
 
 // Sem senha nem hash: é o que a tela pode ver.
 async function listarEquipe(db) {
-  const { rows } = await db.query(`${PESSOA} where cliente_id is null`);
+  const { rows } = await db.query(`${PESSOA} where papel in ('admin', 'funcionario')`);
   return rows.map((row) => mapRow(row));
 }
 
@@ -67,8 +68,8 @@ async function buscarSituacoes(db, { ids, agora }) {
 // De quem é o telefone, para o aviso de telefone repetido. Vale também para pessoa desativada.
 async function buscarDono(db, telefone) {
   const { rows } = await db.query(
-    `select p.id, p.nome, p.ativo, c.nome as cliente_nome
-     from perfis p left join clientes c on c.id = p.cliente_id
+    `select p.id, p.nome, p.ativo, c.nome as cliente_nome, f.nome as fornecedor_nome
+     from perfis p left join clientes c on c.id = p.cliente_id left join fornecedores f on f.id = p.fornecedor_id
      where p.telefone = $1`,
     [telefone]
   );
@@ -88,10 +89,11 @@ async function existeAdmin(db) {
   return rows[0].existe;
 }
 
-async function criar(db, { nome, telefone, papel, clienteId }) {
+async function criar(db, { nome, telefone, papel, clienteId, fornecedorId = null }) {
   const { rows } = await db.query(
-    'insert into perfis (nome, telefone, papel, cliente_id) values ($1, $2, $3, $4) returning id, nome, telefone, papel, cliente_id',
-    [nome, telefone, papel, clienteId]
+    `insert into perfis (nome, telefone, papel, cliente_id, fornecedor_id) values ($1, $2, $3, $4, $5)
+     returning id, nome, telefone, papel, cliente_id, fornecedor_id`,
+    [nome, telefone, papel, clienteId, fornecedorId]
   );
   return mapRow(rows[0]);
 }

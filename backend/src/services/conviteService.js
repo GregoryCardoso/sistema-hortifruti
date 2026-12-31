@@ -14,6 +14,8 @@ const sessaoModel = require('../models/sessaoModel');
 const { MAXIMO_DO_NOME, naoEncontrado, proprioAcesso, recusarTelefoneRepetido, travarComoAdmin } = require('./perfilService');
 const { abrirSessao, paraTela } = require('./sessaoService');
 
+// A pessoa do fornecedor ainda não é cadastrada por aqui: isso chega com as telas dela.
+const PAPEIS_DO_CONVITE = PAPEIS.filter((papel) => papel !== 'fornecedor');
 const VALIDADE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const conviteUsado = () => new AppError(410, 'CONVITE_USADO', 'Este link já foi usado. Entre com seu telefone e senha.');
@@ -22,11 +24,11 @@ const campoInvalido = (field) => new ValidationError('CAMPO_INVALIDO', 'Os dados
 const campoObrigatorio = (field) => new ValidationError('CAMPO_OBRIGATORIO', 'Preencha este campo.', { field });
 
 // Com o telefone já travado. Expira os links abertos do mesmo telefone: só o último vale.
-async function criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, agora }) {
+async function criarConvite(db, { nome, telefone, papel, clienteId, fornecedorId, criadoPor, agora }) {
   const token = gerarToken();
   const expiraEm = new Date(agora.getTime() + VALIDADE_MS);
   await conviteModel.expirarAbertos(db, { telefone, agora });
-  await conviteModel.criar(db, { tokenHash: hashDoToken(token), nome, telefone, papel, clienteId, criadoPor, expiraEm });
+  await conviteModel.criar(db, { tokenHash: hashDoToken(token), nome, telefone, papel, clienteId, fornecedorId, criadoPor, expiraEm });
   // Depois do #, o navegador não manda o token para o servidor: ele não aparece em log nem em Referer.
   return { nome, telefone, papel, expiraEm, caminho: `/convite/#${token}` };
 }
@@ -35,7 +37,7 @@ async function criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, a
 async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascara, papel, clienteId = null }, criadoPor) {
   const nome = limparTexto(digitado, { field: 'nome', maximo: MAXIMO_DO_NOME, comLetra: true });
   const telefone = normalizarTelefone(comMascara);
-  if (!PAPEIS.includes(papel)) throw campoInvalido('papel');
+  if (!PAPEIS_DO_CONVITE.includes(papel)) throw campoInvalido('papel');
   if (papel === 'cliente' && !clienteId) throw campoObrigatorio('clienteId');
   if (papel !== 'cliente' && clienteId !== null) throw campoInvalido('clienteId');
   if (clienteId !== null && !ehUuid(clienteId)) throw campoInvalido('clienteId');
@@ -63,12 +65,12 @@ async function criarLinkDoPerfil(db, { perfilId, criadoPor, now }) {
   const encontrado = await perfilModel.buscarAcessoPorId(db, perfilId);
   if (!encontrado) throw naoEncontrado();
   await perfilModel.travarTelefone(db, encontrado.telefone);
-  // Lê de novo: o cliente dela pode ter sido desativado enquanto esperava a trava.
-  const { nome, telefone, papel, clienteId, podeEntrar } = await perfilModel.buscarAcessoPorId(db, perfilId);
+  // Lê de novo: o cadastro dela pode ter sido desativado enquanto esperava a trava.
+  const { nome, telefone, papel, clienteId, fornecedorId, podeEntrar } = await perfilModel.buscarAcessoPorId(db, perfilId);
   if (!podeEntrar) throw new ConflictError('PERFIL_INATIVO', 'Esta pessoa está desativada.');
   const agora = now();
   await sessaoModel.revogar(db, { perfilId, agora });
-  return criarConvite(db, { nome, telefone, papel, clienteId, criadoPor, agora });
+  return criarConvite(db, { nome, telefone, papel, clienteId, fornecedorId, criadoPor, agora });
 }
 
 async function gerarNovoLink({ pool, now }, perfilId, criadoPor) {
@@ -103,14 +105,19 @@ async function gerarLinkDoAdmin({ pool, now }, { telefone: digitado, nome }) {
 
 // O convite só serve para quem já está cadastrado, no mesmo papel, e ativo. Usar o link nunca cria perfil.
 function serveParaPerfil(convite, acesso) {
-  return Boolean(acesso?.podeEntrar) && acesso.papel === convite.papel && acesso.clienteId === convite.clienteId;
+  return (
+    Boolean(acesso?.podeEntrar) &&
+    acesso.papel === convite.papel &&
+    acesso.clienteId === convite.clienteId &&
+    acesso.fornecedorId === convite.fornecedorId
+  );
 }
 
 async function buscarAberto(db, tokenHash, agora) {
   const convite = await conviteModel.buscarPorToken(db, tokenHash);
   if (convite?.usadoEm) throw conviteUsado();
-  // Com o cliente desativado o convite não é gasto: volta a valer se o cadastro for reativado no prazo.
-  if (!convite || convite.expiraEm <= agora || !convite.clienteAtivo) throw conviteInvalido();
+  // Com o cliente ou o fornecedor desativado o convite não é gasto: volta a valer se o cadastro for reativado no prazo.
+  if (!convite || convite.expiraEm <= agora || !convite.cadastroAtivo) throw conviteInvalido();
   const acesso = await perfilModel.buscarAcessoPorTelefone(db, convite.telefone);
   if (!serveParaPerfil(convite, acesso)) throw conviteInvalido();
   return { convite, acesso };

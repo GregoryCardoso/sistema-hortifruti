@@ -5,7 +5,7 @@ const sessaoService = require('../services/sessaoService');
 
 // Toda rota começa por `exigirPapel` ou `publica`. A propriedade `acesso` é lida pelo rotas.test.js, que falha se faltar.
 
-// Confere sessão e papel. Rota de todos os perfis escreve os três.
+// Confere sessão e papel. Rota de vários papéis escreve cada um, nunca `...PAPEIS`: o papel novo entraria junto.
 // Consulta o banco em toda chamada: quem foi desativado perde o acesso na hora. Só lê, nunca renova.
 function exigirPapel(...papeis) {
   if (papeis.length === 0 || papeis.some((papel) => !PAPEIS.includes(papel))) {

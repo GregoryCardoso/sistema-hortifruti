@@ -1,19 +1,20 @@
 const { mapRow } = require('./modelHelpers');
 
-const COLUNAS = 'id, nome, telefone, papel, cliente_id, expira_em, usado_em';
+const COLUNAS = 'id, nome, telefone, papel, cliente_id, fornecedor_id, expira_em, usado_em';
 
-async function criar(db, { tokenHash, nome, telefone, papel, clienteId, criadoPor, expiraEm }) {
+async function criar(db, { tokenHash, nome, telefone, papel, clienteId, fornecedorId = null, criadoPor, expiraEm }) {
   await db.query(
-    `insert into convites (token_hash, nome, telefone, papel, cliente_id, criado_por, expira_em)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    [tokenHash, nome, telefone, papel, clienteId, criadoPor, expiraEm]
+    `insert into convites (token_hash, nome, telefone, papel, cliente_id, fornecedor_id, criado_por, expira_em)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [tokenHash, nome, telefone, papel, clienteId, fornecedorId, criadoPor, expiraEm]
   );
 }
 
-// `clienteAtivo` é verdadeiro também para convite da equipe, que não tem cliente.
+// `cadastroAtivo` é do cliente ou do fornecedor da pessoa. É verdadeiro também para convite da equipe, que não tem nenhum dos dois.
 async function buscarPorToken(db, tokenHash) {
   const { rows } = await db.query(
-    `select ${COLUNAS}, not exists (select 1 from clientes c where c.id = convites.cliente_id and not c.ativo) as cliente_ativo
+    `select ${COLUNAS}, not exists (select 1 from clientes c where c.id = convites.cliente_id and not c.ativo)
+            and not exists (select 1 from fornecedores f where f.id = convites.fornecedor_id and not f.ativo) as cadastro_ativo
      from convites where token_hash = $1`,
     [tokenHash]
   );

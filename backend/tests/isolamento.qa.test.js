@@ -3,6 +3,7 @@ const { criarBanco } = require('./bancoTemporario');
 const { REGRAS, PROIBIDAS, DIAS, STATUS, chaveDe, criarCenario, deveVer } = require('./cenario');
 const { escrever, lerComo } = require('../src/config/transacao');
 const v003 = require('../src/config/migrations/v003_seguranca');
+const v004 = require('../src/config/migrations/v004_cliente_desativado');
 
 let banco;
 let pool;
@@ -97,6 +98,12 @@ async function conferirEstrutura(db) {
     select c.relname as nome from pg_class c
     where c.relnamespace = 'public'::regnamespace
       and case when c.relkind = 'S' then has_sequence_privilege('app_leitura', c.oid, 'usage, update') else false end`);
+  // "Está logado" e "não é cliente" abririam a tabela ao próximo papel: a política nomeia quem lê. A de perfis vem junto do próprio id.
+  const { rows: politicas } = await db.query(`
+    select tablename as nome from pg_policies
+    where schemaname = 'public' and tablename <> 'perfis' and qual ~* 'meu_papel\\(\\)[^)]*\\)*\\s*(is not null|<>|is distinct)' order by 1`);
+  for (const { nome } of politicas) erros.push(`${nome} não nomeia os papéis que leem`);
+
   for (const { nome } of sequencias) erros.push(`app_leitura usa a sequência ${nome}`);
 
   const { rows: funcoes } = await db.query(`
@@ -125,7 +132,7 @@ test('o cenário tem dados em todas as tabelas, também nas proibidas', async ()
 });
 
 test('14 a 20: cada pessoa lê exatamente as linhas que pode, em todas as tabelas', async () => {
-  expect(cenario.viewers).toHaveLength(14);
+  expect(cenario.viewers).toHaveLength(19);
   expect(await conferirLeituras(ler)).toEqual([]);
 });
 
@@ -155,6 +162,56 @@ test('15: funcionário vê cada status só nos dias certos', async () => {
     entregue: [0, 1],
     cancelada: [0, 1],
   });
+});
+
+test('1.13a, 4: a pessoa do fornecedor lê só o próprio perfil, e a do cadastro desativado e a desativada, nada', async () => {
+  const lidas = {};
+  for (const viewer of cenario.viewers.filter(({ papel }) => papel === 'fornecedor')) {
+    lidas[viewer.nome] = (await ler(viewer, (db) => db.query(LER_TUDO))).rows.map(({ tabela, chave }) => [tabela, chave === viewer.id]);
+  }
+  expect(lidas).toEqual({
+    fornecedorA: [['perfis', true]], fornecedorB: [['perfis', true]], 'fornecedorA-segunda-pessoa': [['perfis', true]], 'fornecedor-desativado': [], 'fornecedor-inativo': [],
+  });
+});
+
+test('1.13a: as funções não entregam nada ao fornecedor, e ele não conta como equipe', async () => {
+  const FUNCOES = ['fornecedores_da_coleta()', 'encomendas_a_buscar()', 'saldos_a_receber()', "resumo_financeiro('2000-01-01', '2100-01-01')"];
+  const { rows: existentes } = await pool.query("select proname from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('app_leitura', p.oid, 'execute') order by 1");
+  // Função nova precisa entrar aqui.
+  expect(existentes.map(({ proname }) => proname)).toEqual([
+    'e_da_equipe', 'encomendas_a_buscar', 'fornecedores_da_coleta', 'meu_cliente', 'meu_papel', 'resumo_financeiro', 'saldos_a_receber', 'usuario_atual',
+  ]);
+  const linhas = (viewer) => Promise.all(FUNCOES.map(async (funcao) => (await ler(viewer, (db) => db.query(`select 1 from ${funcao}`))).rowCount));
+  for (const n of await linhas(cenario.viewer.admin)) expect(n).toBeGreaterThan(0);
+  const doFornecedor = cenario.viewers.filter(({ papel }) => papel === 'fornecedor');
+  for (const viewer of doFornecedor) {
+    expect([viewer.nome, await linhas(viewer)]).toEqual([viewer.nome, [0, 0, 0, 0]]);
+    const { rows } = await ler(viewer, (db) => db.query('select meu_papel()::text as papel, meu_cliente() as cliente'));
+    const entra = viewer.ativo && viewer.fornecedor !== 'C';
+    expect([viewer.nome, rows]).toEqual([viewer.nome, [{ papel: entra ? 'fornecedor' : null, cliente: null }]]);
+  }
+  const { rows } = await pool.query('select papel::text, bool_and(e_da_equipe(id)) as todos, bool_or(e_da_equipe(id)) as algum from perfis group by papel order by papel::text');
+  expect(rows).toEqual([
+    { papel: 'admin', todos: true, algum: true }, { papel: 'cliente', todos: false, algum: false },
+    { papel: 'fornecedor', todos: false, algum: false }, { papel: 'funcionario', todos: true, algum: true },
+  ]);
+});
+
+test('RN65: desativar o fornecedor corta só as pessoas dele na consulta seguinte, e reativar devolve', async () => {
+  const quantas = () => Promise.all(['fornecedorA', 'fornecedorA-segunda-pessoa', 'fornecedorB', 'fornecedor-desativado', 'clienteA', 'funcionario1'].map(async (quem) =>
+    (await ler(cenario.viewer[quem], (db) => db.query(LER_TUDO))).rowCount));
+  const antes = await quantas();
+  expect(antes.slice(0, 4)).toEqual([1, 1, 1, 0]);
+  const ligar = (nome, ativo) => pool.query('update fornecedores set ativo = $2 where nome = $1', [`Fornecedor ${nome}`, ativo]);
+  try {
+    await ligar('A', false);
+    await ligar('C', true);
+    expect(await quantas()).toEqual([0, 0, 1, 1, ...antes.slice(4)]);
+  } finally {
+    await ligar('A', true);
+    await ligar('C', false);
+  }
+  expect(await quantas()).toEqual(antes);
 });
 
 test('16: todos que veem a nota veem o mesmo total, pago e saldo, e o funcionário não lê o pagamento do outro', async () => {
@@ -292,9 +349,37 @@ describe('as conferências falham quando a proteção é estragada', () => {
     ]],
     ['a política de perfis', () => trocar('perfis', "(id = (select usuario_atual()) and ativo) or (select meu_papel()) = 'admin'"), ['perfis']],
   ])('sem a v004 em %s, o cliente desativado lê', async (_nome, sql, esperadas) => {
-    const erros = await estragando(sql(), (db) => conferirLeituras(lerNaTransacao(db)));
+    const erros = await estragando(sql(), (db) => conferirLeituras(lerNaTransacao(db), cenario.viewers.filter(({ papel }) => papel !== 'fornecedor')));
     const tabelas = new Set(erros.map((erro) => /^cliente-desativado LEU (\w+) /.exec(erro)?.[1] ?? erro));
     expect([...tabelas].sort()).toEqual(esperadas);
+  });
+
+  test('sem a v023 em meu_papel(), a pessoa do fornecedor desativado volta a ler o próprio perfil', async () => {
+    const [antiga] = /create or replace function meu_papel[\s\S]*?\$\$[\s\S]*?\$\$;/.exec(v004.sql);
+    const erros = await estragando(antiga, (db) => conferirLeituras(lerNaTransacao(db)));
+    expect(erros).toEqual([expect.stringMatching(/^fornecedor-desativado LEU perfis /)]);
+  });
+
+  test.each(['unidades', 'produtos', 'produto_unidades', 'configuracoes'])('%s de volta a "qualquer um logado"', async (tabela) => {
+    await estragando(trocar(tabela, `${papel} is not null`), async (db) => {
+      expect(await conferirEstrutura(db)).toEqual([`${tabela} não nomeia os papéis que leem`]);
+      expect(await conferirLeituras(lerNaTransacao(db), [cenario.viewer.fornecedorA])).toContainEqual(expect.stringMatching(`^fornecedorA LEU ${tabela} `));
+    });
+  });
+
+  test.each([`${papel} <> 'cliente'`, `${papel} not in ('cliente', 'funcionario')`, `${papel} is distinct from 'cliente'`])('política pela negativa: %s', async (using) => {
+    expect(await estragando(trocar('coletas', using), conferirEstrutura)).toEqual(['coletas não nomeia os papéis que leem']);
+  });
+
+  // Uma por tabela: abrir qualquer uma ao fornecedor precisa acusar, também as que chegarem depois.
+  test.each(TABELAS.filter((t) => !VISOES.includes(t)))('fornecedor lê %s', async (tabela) => {
+    const erros = await estragando(`create policy outra on ${tabela} for select using (${papel} = 'fornecedor')`, (db) => conferirLeituras(lerNaTransacao(db), [cenario.viewer.fornecedorA]));
+    expect(erros).toContainEqual(expect.stringMatching(`^fornecedorA LEU ${tabela} `));
+  });
+
+  test.each(VISOES)('fornecedor lê %s com a permissão do dono', async (visao) => {
+    const erros = await estragando(`alter view ${visao} set (security_invoker = false)`, (db) => conferirLeituras(lerNaTransacao(db), [cenario.viewer.fornecedorA]));
+    expect(erros).toContainEqual(expect.stringMatching(`^fornecedorA LEU ${visao} `));
   });
 
   test.each([

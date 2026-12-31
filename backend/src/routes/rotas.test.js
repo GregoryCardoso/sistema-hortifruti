@@ -4,6 +4,7 @@ const request = require('supertest');
 const { createApp } = require('../app');
 const { PAPEIS } = require('../lib/papeis');
 const { exigirPapel, publica } = require('../middlewares/sessao');
+const { criarBanco } = require('../../tests/bancoTemporario');
 const rotas = require('.');
 
 const PUBLICAS = [
@@ -15,6 +16,9 @@ const PUBLICAS = [
   'POST /convites/usar',
   'GET /fotos/produtos/:arquivo',
 ];
+
+// As únicas que aceitam o papel fornecedor. Rota nova que o inclua por engano falha, e `exigirPapel(...PAPEIS)` também.
+const DO_FORNECEDOR = [];
 
 const temParam = (router) => Object.keys(router.params).length > 0;
 
@@ -43,11 +47,14 @@ function listar(tabela) {
   return { lista, problemas };
 }
 
-function conferir(tabela, publicas) {
+function conferir(tabela, publicas, doFornecedor = []) {
   const { lista, problemas } = listar(tabela);
   const abertas = lista.filter(({ acesso }) => acesso === 'publica').map(({ nome }) => nome);
   for (const nome of abertas) if (!publicas.includes(nome)) problemas.push(`${nome}: pública fora da lista`);
   for (const nome of publicas) if (!abertas.includes(nome)) problemas.push(`${nome}: está na lista, mas não é pública`);
+  const dele = lista.filter(({ acesso }) => Array.isArray(acesso) && acesso.includes('fornecedor')).map(({ nome }) => nome);
+  for (const nome of dele) if (!doFornecedor.includes(nome)) problemas.push(`${nome}: aberta ao fornecedor fora da lista`);
+  for (const nome of doFornecedor) if (!dele.includes(nome)) problemas.push(`${nome}: está na lista, mas não aceita o fornecedor`);
   return problemas;
 }
 
@@ -81,7 +88,7 @@ function conferirApp({ router }) {
 }
 
 test('toda rota declara quem pode usá-la, e as públicas são só estas', () => {
-  expect(conferir(rotas.ROTAS, PUBLICAS)).toEqual([]);
+  expect(conferir(rotas.ROTAS, PUBLICAS, DO_FORNECEDOR)).toEqual([]);
   expect(conferirPrincipal(rotas, rotas.ROTAS)).toEqual([]);
   expect(conferirApp(createApp({}))).toEqual([]);
   expect(rotas.stack).toHaveLength(rotas.ROTAS.length);
@@ -101,6 +108,11 @@ test('a conferência aponta cada tipo de erro', () => {
   expect(conferir(com((r) => r.all('/', nada)), [])).toEqual(['ALL /x: não declara quem pode usar']);
   expect(conferir(com((r) => r.get('/a', publica, nada)), [])).toEqual(['GET /x/a: pública fora da lista']);
   expect(conferir(com((r) => r.get('/a', admin, nada)), ['GET /x/a'])).toEqual(['GET /x/a: está na lista, mas não é pública']);
+  const doFornecedor = com((r) => r.get('/a', exigirPapel('fornecedor'), nada));
+  expect(conferir(doFornecedor, [])).toEqual(['GET /x/a: aberta ao fornecedor fora da lista']);
+  expect(conferir(doFornecedor, [], ['GET /x/a'])).toEqual([]);
+  expect(conferir(com((r) => r.get('/a', exigirPapel(...PAPEIS), nada)), [])).toEqual(['GET /x/a: aberta ao fornecedor fora da lista']);
+  expect(conferir(com((r) => r.get('/a', admin, nada)), [], ['GET /x/a'])).toEqual(['GET /x/a: está na lista, mas não aceita o fornecedor']);
   expect(conferir(com((r) => r.use('/a', Router())), [])).toEqual(['/x: router.use esconde rotas da conferência']);
   expect(conferir(com((r) => r.route('/a').get(admin, nada).post(nada)), [])).toEqual(['POST /x/a: não declara quem pode usar']);
 
@@ -126,6 +138,16 @@ test('a conferência aponta cada tipo de erro', () => {
   expect(conferirApp(app)).toEqual(['app.js: rota direta em /api/solta']);
   app.use('/api/escondida', Router());
   expect(conferirApp(app)).toEqual(['app.js: rota direta em /api/solta', expect.stringMatching(/camadas diferentes.*errorHandler, router$/)]);
+});
+
+test('os papéis do código são os do banco', async () => {
+  const banco = await criarBanco();
+  try {
+    const { rows } = await banco.pool.query('select unnest(enum_range(null::papel))::text as papel');
+    expect(rows.map(({ papel }) => papel).sort()).toEqual([...PAPEIS].sort());
+  } finally {
+    await banco.apagar();
+  }
 });
 
 test('exigirPapel sem papel ou com papel que não existe falha ao carregar', () => {

@@ -1,5 +1,5 @@
-// Cenário completo para os testes de isolamento: dados em todas as tabelas, de três clientes e três perfis.
-// O cliente C está desativado, e a pessoa dele, ativa (RN52).
+// Cenário completo para os testes de isolamento: dados em todas as tabelas, de três clientes, três fornecedores e quatro papéis.
+// O cliente C e o fornecedor C estão desativados, e a pessoa de cada um, ativa (RN52 e RN65).
 // Cada linha guarda de quem é, e `deveVer` diz quem pode lê-la. A regra é escrita aqui de novo, sem copiar o SQL.
 const { randomUUID } = require('crypto');
 
@@ -23,25 +23,30 @@ const chaveDe = (tabela) => CHAVES[tabela] ?? 'id';
 const PROIBIDAS = ['credenciais', 'sessoes', 'convites', 'migracoes'];
 
 const funcionarioVeNota = (nota) => FUNCIONARIO_VE[nota.status].includes(nota.dia);
+// O fornecedor não lê nada, menos o próprio perfil. Toda tabela diz isso: sem a linha dele, o teste quebra.
+const nunca = () => false;
 const daNota = {
   cliente: (l, v) => l.dono === v.cliente,
   funcionario: (l) => funcionarioVeNota(l.nota),
+  fornecedor: nunca,
 };
-const soAdmin = { cliente: () => false, funcionario: () => false };
-const todos = { cliente: () => true, funcionario: () => true };
-const doCliente = { cliente: (l, v) => l.dono === v.cliente, funcionario: () => true };
-const vendaDoDia = { cliente: () => false, funcionario: (l, v) => l.vendidoPor === v.id && l.dia === 0 };
+const soAdmin = { cliente: nunca, funcionario: nunca, fornecedor: nunca };
+const menosFornecedor = { cliente: () => true, funcionario: () => true, fornecedor: nunca };
+const doCliente = { cliente: (l, v) => l.dono === v.cliente, funcionario: () => true, fornecedor: nunca };
+const vendaDoDia = { cliente: nunca, funcionario: (l, v) => l.vendidoPor === v.id && l.dia === 0, fornecedor: nunca };
+const doPagamento = { cliente: (l, v) => l.dono === v.cliente, funcionario: (l, v) => l.recebidoPor === v.id, fornecedor: nunca };
+const oProprio = (l, v) => l.chave === v.id;
 
 // O admin vê tudo.
 const REGRAS = {
   clientes: doCliente,
-  perfis: { cliente: (l, v) => l.chave === v.id, funcionario: (l, v) => l.chave === v.id },
+  perfis: { cliente: oProprio, funcionario: oProprio, fornecedor: oProprio },
   enderecos: doCliente,
-  unidades: todos,
-  produtos: todos,
-  produto_unidades: todos,
-  configuracoes: todos,
-  precos: { cliente: (l, v) => l.dono === null || l.dono === v.cliente, funcionario: () => true },
+  unidades: menosFornecedor,
+  produtos: menosFornecedor,
+  produto_unidades: menosFornecedor,
+  configuracoes: menosFornecedor,
+  precos: { cliente: (l, v) => l.dono === null || l.dono === v.cliente, funcionario: () => true, fornecedor: nunca },
   notas: daNota,
   notas_resumo: daNota,
   pedidos: daNota,
@@ -50,13 +55,14 @@ const REGRAS = {
   nota_edicoes: daNota,
   nota_historico: daNota,
   nota_fotos: daNota,
-  pagamentos: { cliente: (l, v) => l.dono === v.cliente, funcionario: (l, v) => l.recebidoPor === v.id },
-  pagamentos_resumo: { cliente: (l, v) => l.dono === v.cliente, funcionario: (l, v) => l.recebidoPor === v.id },
+  pagamentos: doPagamento,
+  pagamentos_resumo: doPagamento,
   pagamento_notas: {
     cliente: (l, v) => l.dono === v.cliente,
     funcionario: (l, v) => funcionarioVeNota(l.nota) || l.recebidoPor === v.id,
+    fornecedor: nunca,
   },
-  coletas: { cliente: () => false, funcionario: () => true },
+  coletas: { cliente: nunca, funcionario: () => true, fornecedor: nunca },
   coleta_precos: soAdmin,
   fornecedores: soAdmin,
   fornecedores_resumo: soAdmin,
@@ -73,7 +79,7 @@ const REGRAS = {
 };
 
 function deveVer(viewer, tabela, linha) {
-  if (!viewer.ativo || viewer.cliente === 'C') return false;
+  if (!viewer.ativo || viewer.cliente === 'C' || viewer.fornecedor === 'C') return false;
   return viewer.papel === 'admin' || REGRAS[tabela][viewer.papel](linha, viewer);
 }
 
@@ -98,10 +104,20 @@ function montar(hoje) {
   const clientes = {};
   for (const dono of DONOS) clientes[dono] = criar('clientes', { nome: dono, telefone: dono, ativo: dono !== 'C', criado_em: agora }, { dono });
 
+  // Antes das pessoas e das coletas, que apontam para eles.
+  const fornecedores = {};
+  for (const dono of DONOS) {
+    fornecedores[dono] = criar('fornecedores', { nome: `Fornecedor ${dono}`, telefone: '1', documento: '1', ativo: dono !== 'C', versao: 1, criado_em: agora }, { fornecedor: dono });
+  }
+
   const viewers = {};
-  function pessoa(nome, papel, cliente = null, ativo = true) {
-    const id = criar('perfis', { nome, telefone: nome, papel, cliente_id: clientes[cliente] ?? null, ativo }, { pessoa: nome });
-    viewers[nome] = { nome, id, papel, cliente, ativo };
+  function pessoa(nome, papel, cliente = null, ativo = true, fornecedor = null) {
+    const id = criar(
+      'perfis',
+      { nome, telefone: nome, papel, cliente_id: clientes[cliente] ?? null, fornecedor_id: fornecedores[fornecedor] ?? null, ativo },
+      { pessoa: nome }
+    );
+    viewers[nome] = { nome, id, papel, cliente, fornecedor, ativo };
     return id;
   }
   const admin = pessoa('admin', 'admin');
@@ -113,16 +129,24 @@ function montar(hoje) {
   pessoa('admin-inativo', 'admin', null, false);
   const fInativo = pessoa('funcionario-inativo', 'funcionario', null, false);
   pessoa('cliente-inativo', 'cliente', 'A', false);
+  const entregadores = [
+    pessoa('fornecedorA', 'fornecedor', null, true, 'A'),
+    pessoa('fornecedorB', 'fornecedor', null, true, 'B'),
+    pessoa('fornecedor-desativado', 'fornecedor', null, true, 'C'),
+  ];
+  pessoa('fornecedorA-segunda-pessoa', 'fornecedor', null, true, 'A');
+  pessoa('fornecedor-inativo', 'fornecedor', null, false, 'A');
   viewers.inexistente = { nome: 'inexistente', id: randomUUID(), ativo: false };
   viewers['nao-definido'] = { nome: 'nao-definido', id: null, ativo: false };
   viewers.vazio = { nome: 'vazio', id: '', ativo: false };
 
-  for (const perfil of [admin, ...Object.values(usuarios)]) {
+  for (const perfil of [admin, ...Object.values(usuarios), ...entregadores]) {
     criar('credenciais', { perfil_id: perfil, senha_hash: 'x', atualizada_em: agora });
     criar('sessoes', { perfil_id: perfil, token_hash: randomUUID(), criada_em: agora, expira_em: futuro });
   }
   for (const dono of DONOS) {
     criar('convites', { token_hash: randomUUID(), nome: dono, telefone: dono, papel: 'cliente', cliente_id: clientes[dono], criado_por: admin, expira_em: futuro });
+    criar('convites', { token_hash: randomUUID(), nome: dono, telefone: `f${dono}`, papel: 'fornecedor', fornecedor_id: fornecedores[dono], criado_por: admin, expira_em: futuro });
   }
 
   const unidade = criar('unidades', { nome: 'Unidade do cenário', ativo: true });
@@ -133,9 +157,6 @@ function montar(hoje) {
   }
 
   const coletado = { nome: 'Tomate', unidade: 'Unidade do cenário', quantidade: 1, lancado_em: agora, recebido_em: agora };
-
-  // Antes das coletas, que apontam para eles.
-  const fornecedores = [true, false].map((ativo) => [ativo, criar('fornecedores', { nome: `Fornecedor ${ativo}`, telefone: '1', documento: '1', ativo, versao: 1, criado_em: agora }, { ativo })]);
 
   // Quem recebeu e, junto, quanto: 20 + 30 valendo, e 7 já desfeitos. A nota soma 100, então o saldo é 50.
   const recebimentos = [[f1, '20.00'], [f2, '30.00'], [admin, '7.00', true]];
@@ -199,33 +220,35 @@ function montar(hoje) {
     criar('coletas', { ...coletado, data_entrega: data(dia), produto_unidade_id: produtoUnidade, lancado_por: f2 }, { dia });
   }
 
-  for (const [ativo, fornecedor] of fornecedores) {
+  for (const [dele, fornecedor] of Object.entries(fornecedores)) {
     for (const lancadoPor of [f1, f2, admin]) {
       for (const produtoLancado of [{ produto_unidade_id: produtoUnidade }, { unidade_digitada_id: unidade }]) {
-        criar('coletas', { ...coletado, ...produtoLancado, fornecedor_id: fornecedor, lancado_por: lancadoPor }, { ativo, lancadoPor });
+        criar('coletas', { ...coletado, ...produtoLancado, fornecedor_id: fornecedor, lancado_por: lancadoPor }, { fornecedor: dele, lancadoPor });
       }
       criar(
         'coletas',
         { ...coletado, produto_unidade_id: produtoUnidade, fornecedor_id: fornecedor, lancado_por: lancadoPor, anulado_por: admin, anulado_em: agora, motivo_anulacao: 'erro' },
-        { ativo, lancadoPor, anulado: true }
+        { fornecedor: dele, lancadoPor, anulado: true }
       );
     }
   }
 
-  // Uma em nome do funcionário e abatida pelo lançamento dele: nem assim ele lê. Aberta, completa e cancelada.
-  const [doFuncionario] = tabelas.coletas.filter((k) => k.fornecedor_id && k.lancado_por === f1);
-  for (const [situacao, quantidade] of [['aberta', 5], ['completa', 1], ['cancelada', 5]]) {
+  // Em nome do funcionário e abatida pelo lançamento dele: nem assim ele lê. De cada fornecedor, uma aberta, uma completa e uma cancelada.
+  const SITUACOES = [['aberta', 5], ['completa', 1], ['cancelada', 5]];
+  for (const [dele, fornecedor, situacao, quantidade] of Object.entries(fornecedores).flatMap((f) => SITUACOES.map((s) => [...f, ...s]))) {
+    const doFuncionario = tabelas.coletas.find((k) => k.fornecedor_id === fornecedor && k.lancado_por === f1);
+    const info = { fornecedor: dele, situacao };
     const encomenda = criar(
       'encomendas',
       {
-        fornecedor_id: fornecedores[0][1], produto_unidade_id: produtoUnidade, nome: 'Tomate', unidade: 'Unidade do cenário', quantidade, encomendado_por: f1, encomendado_em: agora,
+        fornecedor_id: fornecedor, produto_unidade_id: produtoUnidade, nome: 'Tomate', unidade: 'Unidade do cenário', quantidade, encomendado_por: f1, encomendado_em: agora,
         ...(situacao === 'cancelada' && { cancelado_por: admin, cancelado_em: agora, motivo_cancelamento: 'Não vai chegar' }),
       },
-      { situacao }
+      info
     );
-    if (situacao === 'completa') criar('encomenda_coletas', { encomenda_id: encomenda, coleta_id: doFuncionario.id, quantidade: 1 }, { situacao });
-    criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '38.00', definido_por: admin, definido_em: agora, trocado_em: agora }, { situacao, trocado: true });
-    criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '40.00', definido_por: admin, definido_em: agora }, { situacao });
+    if (situacao === 'completa') criar('encomenda_coletas', { encomenda_id: encomenda, coleta_id: doFuncionario.id, quantidade: 1 }, info);
+    criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '38.00', definido_por: admin, definido_em: agora, trocado_em: agora }, { ...info, trocado: true });
+    criar('encomenda_precos', { encomenda_id: encomenda, preco_unitario: '40.00', definido_por: admin, definido_em: agora }, info);
   }
 
   // Preço de compra em lançamento de cada pessoa, com o anterior guardado: nem quem lançou lê.
@@ -236,7 +259,7 @@ function montar(hoje) {
   }
 
   // Pagamento ao fornecedor, também em nome do funcionário: nem assim ele lê. Um valendo e um estornado.
-  for (const [ativo, fornecedor] of fornecedores) {
+  for (const [dele, fornecedor] of Object.entries(fornecedores)) {
     for (const [lancadoPor, metodo, estornado] of [[admin, 'cheque', false], [f1, 'pix', true]]) {
       criar(
         'pagamentos_fornecedor',
@@ -244,7 +267,7 @@ function montar(hoje) {
           fornecedor_id: fornecedor, valor: '37.77', metodo, pago_em: hoje, lancado_por: lancadoPor, lancado_em: agora,
           ...(estornado && { estornado_por: admin, estornado_em: agora, motivo_estorno: 'erro' }),
         },
-        { ativo, lancadoPor, estornado }
+        { fornecedor: dele, lancadoPor, estornado }
       );
     }
   }

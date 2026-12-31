@@ -17,13 +17,17 @@ const PAPEIS_DA_EQUIPE = ['admin', 'funcionario'];
 const naoEncontrado = () => new NotFoundError('PERFIL_NAO_ENCONTRADO', 'Pessoa não encontrada.');
 const proprioAcesso = (acao) => new ConflictError('PROPRIO_ACESSO', `Você não pode ${acao}. Peça a outro administrador.`);
 
+function deOnde({ clienteNome, fornecedorNome }) {
+  if (clienteNome !== null) return `do cliente ${clienteNome}`;
+  return fornecedorNome === null ? 'da equipe' : `do fornecedor ${fornecedorNome}`;
+}
+
 // Com o telefone travado. `menosId` é a pessoa que está sendo editada.
 async function recusarTelefoneRepetido(db, telefone, menosId) {
   const dono = await perfilModel.buscarDono(db, telefone);
   if (!dono || dono.id === menosId) return;
-  const deOnde = dono.clienteNome === null ? 'da equipe' : `do cliente ${dono.clienteNome}`;
   const situacao = dono.ativo ? '' : ' A pessoa está desativada.';
-  throw new ConflictError('TELEFONE_JA_CADASTRADO', `Este telefone já é de ${dono.nome}, ${deOnde}.${situacao}`, { field: 'telefone' });
+  throw new ConflictError('TELEFONE_JA_CADASTRADO', `Este telefone já é de ${dono.nome}, ${deOnde(dono)}.${situacao}`, { field: 'telefone' });
 }
 
 // Junta às pessoas se têm senha e até quando vale o link aberto. `db` é do papel dono: o RLS esconde isso de todos.
@@ -91,7 +95,7 @@ async function mexer({ pool, now }, { usuarioId, sessaoId, id, telefoneNovo }, m
 
 function conferirPapel(pessoa, papel, usuarioId) {
   if (papel === undefined) return pessoa.papel;
-  if (pessoa.clienteId !== null || !PAPEIS_DA_EQUIPE.includes(papel)) {
+  if (!PAPEIS_DA_EQUIPE.includes(pessoa.papel) || !PAPEIS_DA_EQUIPE.includes(papel)) {
     throw new ValidationError('CAMPO_INVALIDO', 'Os dados enviados estão com erro.', { field: 'papel' });
   }
   if (pessoa.id === usuarioId && papel !== pessoa.papel) throw proprioAcesso('mudar o próprio papel');
