@@ -1,6 +1,6 @@
 import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco,
-  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
+  FiltrosDasNotas, Fornecedor, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, NotaDoAdmin, NotaDoDia, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, ProximaEntrega, Resolucao, Sessao, SituacaoDasEncomendas, Unidade,
   UnidadeParaPedir, Usuario,
 } from '@/types/api';
 
@@ -437,6 +437,18 @@ export function pagarFornecedor(id: string, pagamento: NovoPagamentoAoFornecedor
 export async function estornarPagamentoAoFornecedor(id: string, pagamentoId: string, motivo: string): Promise<PagamentoAoFornecedor> {
   const { pagamento } = await request<{ pagamento: PagamentoAoFornecedor }>(`${doFornecedor(id)}/pagamentos/${encodeURIComponent(pagamentoId)}/estornar`, { method: 'POST', body: { motivo } });
   return pagamento;
+}
+
+export function listarPerdas(signal?: AbortSignal): Promise<Perdas> {
+  return request<Perdas>('/perdas', { signal });
+}
+
+export function lancarPerda(dados: NovaPerda): Promise<{ perda: Perda; repetido: boolean }> {
+  return request<{ perda: Perda; repetido: boolean }>('/perdas', { method: 'POST', body: dados });
+}
+
+export async function anularPerda(id: string, motivo: string): Promise<Perda> {
+  return (await request<{ perda: Perda }>(`/perdas/${encodeURIComponent(id)}/anular`, { method: 'POST', body: { motivo } })).perda;
 }
 
 export async function listarEquipe(signal?: AbortSignal): Promise<Pessoa[]> {

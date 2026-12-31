@@ -51,6 +51,9 @@ export const PRECOS = '/equipe/mais/precos/';
 const PRECO_DO_ITEM = `${PRECOS}item/`;
 export const CLIENTES = '/equipe/mais/clientes/';
 export const FORNECEDORES = '/equipe/mais/fornecedores/';
+export const PERDAS = '/equipe/mais/perdas/';
+export const LANCAR_PERDA = `${PERDAS}lancar/`;
+const ANULAR_PERDA = `${PERDAS}anular/`;
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
 const CLIENTE_ABERTO = `${CLIENTES}ver/`;
 const FORNECEDOR_ABERTO = `${FORNECEDORES}ver/`;
@@ -134,6 +137,9 @@ export const TELAS: Tela[] = [
   { caminho: EDITAR_FORNECEDOR, titulo: 'Editar fornecedor', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
   { caminho: PAGAR_FORNECEDOR, titulo: 'Lançar pagamento', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
   { caminho: ESTORNAR_PAGAMENTO, titulo: 'Estornar pagamento', papeis: ADMIN, dentroDe: FORNECEDOR_ABERTO, voltarCom: 'fornecedor' },
+  { caminho: PERDAS, titulo: 'Perdas', papeis: ADMIN, dentroDe: MAIS },
+  { caminho: LANCAR_PERDA, titulo: 'Lançar perda', papeis: ADMIN, dentroDe: PERDAS },
+  { caminho: ANULAR_PERDA, titulo: 'Anular perda', papeis: ADMIN, dentroDe: PERDAS },
   { caminho: PESSOAS_DA_EQUIPE, titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${PESSOAS_DA_EQUIPE}nova/`, titulo: 'Nova pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
   { caminho: `${PESSOAS_DA_EQUIPE}editar/`, titulo: 'Editar pessoa da equipe', papeis: ADMIN, dentroDe: PESSOAS_DA_EQUIPE },
@@ -170,6 +176,7 @@ export const telaDePagar = (fornecedor: string): string => `${PAGAR_FORNECEDOR}?
 // `mes` é o da lista em que o pagamento foi visto: a conta traz os pagamentos de um mês por vez.
 export const telaDeEstornar = (fornecedor: string, pagamento: string, mes: string): string =>
   `${ESTORNAR_PAGAMENTO}?fornecedor=${encodeURIComponent(fornecedor)}&pagamento=${encodeURIComponent(pagamento)}&mes=${mes}`;
+export const telaDeAnularPerda = (id: string): string => `${ANULAR_PERDA}?id=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;
 
 // Aceita o endereço com ou sem a barra do fim.

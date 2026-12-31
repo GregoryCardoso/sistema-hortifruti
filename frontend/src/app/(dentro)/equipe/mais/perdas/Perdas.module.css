@@ -1,0 +1,55 @@
+.tela,
+.secao,
+.dados,
+.linhas,
+.linha {
+  display: flex;
+  flex-direction: column;
+}
+
+.tela {
+  gap: var(--espaco-5);
+  overflow-wrap: anywhere;
+}
+
+.secao,
+.linhas {
+  gap: var(--espaco-3);
+}
+
+.dados,
+.linha {
+  gap: var(--espaco-1);
+}
+
+.titulo {
+  font-size: var(--letra-grande);
+  font-weight: var(--peso-forte);
+  line-height: 1.35;
+}
+
+.linhas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linha {
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-botao);
+}
+
+.nome {
+  font-weight: var(--peso-forte);
+}
+
+.suave {
+  color: var(--cor-texto-suave);
+}
+
+.anular {
+  align-self: flex-end;
+  width: auto;
+  min-height: var(--toque);
+}

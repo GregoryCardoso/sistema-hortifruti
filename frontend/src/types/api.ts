@@ -354,6 +354,20 @@ export type ContaDoFornecedor = {
   lancamentos: LancamentoDaConta[];
   pagamentos: PagamentoAoFornecedor[];
 };
+// O que estragou, caiu ou sumiu (RN63), só do admin. O `id` é criado no aparelho.
+export type NovaPerda = { id: string; quantidade: number; motivo?: string } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
+export type Perda = {
+  id: string;
+  nome: string;
+  unidade: string;
+  conteudo: string | null;
+  quantidade: number;
+  motivo: string | null;
+  lancadoEm: string;
+  lancadoPor: string;
+  anulacao: Desfeito | null;
+};
+export type Perdas = { hoje: string; perdas: Perda[]; temMais: boolean };
 export type DadosDoEndereco = { descricao: string; referencia: string };
 export type Pessoa = {
   id: string;

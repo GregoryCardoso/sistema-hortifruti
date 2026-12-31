@@ -60,6 +60,7 @@ const REGRAS = {
   fornecedores: soAdmin,
   fornecedores_resumo: soAdmin,
   pagamentos_fornecedor: soAdmin,
+  perdas: soAdmin,
   encomendas: soAdmin,
   encomenda_coletas: soAdmin,
   encomenda_precos: soAdmin,
@@ -243,6 +244,22 @@ function montar(hoje) {
         },
         { ativo, lancadoPor, estornado }
       );
+    }
+  }
+
+  // Também em nome do funcionário: nem assim ele lê. Do catálogo e escrita à mão, valendo e anulada.
+  for (const lancadoPor of [admin, f1]) {
+    for (const produtoPerdido of [{ produto_unidade_id: produtoUnidade }, { unidade_digitada_id: unidade }]) {
+      for (const anulada of [false, true]) {
+        criar(
+          'perdas',
+          {
+            ...produtoPerdido, nome: 'Tomate', unidade: 'Unidade do cenário', quantidade: 1, motivo: 'Estragou', lancado_por: lancadoPor, lancado_em: agora,
+            ...(anulada && { anulado_por: admin, anulado_em: agora, motivo_anulacao: 'erro' }),
+          },
+          { lancadoPor, anulada }
+        );
+      }
     }
   }
 

@@ -33,7 +33,7 @@ test.afterAll(() => tudo?.fechar());
 const botao = (page, name) => page.getByRole('button', { name, exact: true });
 const link = (page, name) => page.getByRole('link', { name, exact: true });
 const textoDe = async (alvo) => (await alvo.innerText()).replace(/\s+/g, ' ').trim();
-const foto = (page, nome) => page.screenshot({ path: test.info().outputPath(`${nome}.png`), fullPage: true });
+const foto = (page, nome, fullPage = true) => page.screenshot({ path: test.info().outputPath(`${nome}.png`), fullPage });
 const letra = (page, tamanho) => page.evaluate((t) => (document.documentElement.style.fontSize = t), tamanho);
 const abertas = () =>
   sql(`select e.nome, f.nome as de, e.quantidade::float as qtd, (select p.preco_unitario::float from encomenda_precos p where p.encomenda_id = e.id and p.trocado_em is null) as preco
@@ -303,7 +303,8 @@ for (const tamanho of ['', '200%']) {
     expect(await assentada(page)).toEqual(antes);
     await rolar();
     antes = await assentada(page);
-    if (!tamanho) await foto(page, 'aviso');
+    // Só a parte à vista: a foto da página inteira muda o tamanho da tela por um instante, e o lugar guardado do aviso crescia com ela.
+    if (!tamanho) await foto(page, 'aviso', false);
 
     // O lançamento foi anulado e um fornecedor novo entrou.
     await sql("update coletas set anulado_em = now(), anulado_por = lancado_por, motivo_anulacao = 'x'");

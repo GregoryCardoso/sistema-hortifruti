@@ -8,7 +8,7 @@ const MENUS = {
 };
 const DENTRO_DE_MAIS = [
   ['Financeiro', '/equipe/mais/financeiro/'], ['Produtos', '/equipe/mais/produtos/'], ['Unidades', '/equipe/mais/unidades/'],
-  ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Fornecedores', '/equipe/mais/fornecedores/'],
+  ['Preços do dia', '/equipe/mais/precos/'], ['Clientes', '/equipe/mais/clientes/'], ['Fornecedores', '/equipe/mais/fornecedores/'], ['Perdas', '/equipe/mais/perdas/'],
   ['Equipe', '/equipe/mais/equipe/'],
   ['Configurações', '/equipe/mais/configuracoes/'],
 ];
@@ -23,6 +23,7 @@ const CADASTROS = [
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
   ['Novo fornecedor', '/equipe/mais/fornecedores/novo/'], ['Editar fornecedor', '/equipe/mais/fornecedores/editar/'],
   ...DO_FORNECEDOR,
+  ['Lançar perda', '/equipe/mais/perdas/lancar/'], ['Anular perda', '/equipe/mais/perdas/anular/'],
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
 // Abertas a partir de Pedidos, só pelo admin.

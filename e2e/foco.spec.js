@@ -129,6 +129,7 @@ test('admin: Pedidos, Itens aguardando, Somar por produto, Notas, Nota, Editar i
     ['Novo produto', '/equipe/mais/produtos/novo/', page.getByLabel('Nome'), 5],
     ['Novo cliente', '/equipe/mais/clientes/novo/', page.getByLabel('Nome'), 3],
     ['Novo fornecedor', '/equipe/mais/fornecedores/novo/', page.getByLabel('Nome'), 3],
+    ['Lançar perda', '/equipe/mais/perdas/lancar/', page.getByLabel('Buscar produto'), 5],
     ['Cliente', `/equipe/mais/clientes/ver/?id=${bia.clienteId}`, principal(page).getByRole('link').first(), 3],
   ]) {
     await page.goto(servidor.url + caminho);
