@@ -33,6 +33,22 @@ async function listarNotasAReceber(db) {
   return rows.map((row) => mapRow(row, { dinheiro: ['saldo'], inteiro: ['numero'] }));
 }
 
+// A soma dos saldos de `listarNotasAReceber`, sem refazer a conta nota por nota: só o Resumo usa.
+async function somarAReceber(db) {
+  const { rows } = await db.query(
+    `with t as (
+       select p.nota_id, sum(round(i.qtd_entregue * i.preco_unitario, 2)) as total
+       from pedidos p join pedido_itens i on i.pedido_id = p.id where p.status = 'enviado' group by p.nota_id
+     ), g as (
+       select nota_id, sum(valor_aplicado) as pago from pagamento_notas where desfeita_em is null group by nota_id
+     )
+     select coalesce(sum(t.total - coalesce(g.pago, 0)), 0) as total
+     from notas n join t on t.nota_id = n.id left join g on g.nota_id = n.id
+     where n.status = 'entregue' and t.total > coalesce(g.pago, 0)`
+  );
+  return mapRow(rows[0], { dinheiro: ['total'] }).totalCentavos;
+}
+
 // O que cada pessoa recebeu das notas e da pedra, e o que foi estornado do que ela recebeu, em cada forma. Uma linha por pessoa e fonte.
 // Vale o pagamento inteiro, também a sobra, e usar crédito não é receber. O estorno conta no dia dele (RN38).
 async function somarRecebidoPorPessoa(db, { inicio, fim }) {
@@ -97,4 +113,4 @@ async function somarSoComTotal(db, { inicio, fim }) {
   return mapRow(rows[0], { dinheiro: ['total'] }).totalCentavos;
 }
 
-module.exports = { contarComprasSemPreco, listarNotasAReceber, resumir, somarRecebidoPorPessoa, somarSoComTotal, somarVendidos };
+module.exports = { contarComprasSemPreco, listarNotasAReceber, resumir, somarAReceber, somarRecebidoPorPessoa, somarSoComTotal, somarVendidos };

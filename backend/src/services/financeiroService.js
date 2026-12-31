@@ -54,7 +54,7 @@ async function lerAPagar(db) {
   return { totalCentavos: somar(despesas, 'valorCentavos') + somar(fornecedores, 'faltaPagarCentavos'), despesas, fornecedores };
 }
 
-// A receber e a pagar são de hoje, de todos os meses, e saem das mesmas contas das duas listas.
+// A receber e a pagar são de hoje, de todos os meses, e batem com as duas listas.
 async function verResumo({ pool, now }, usuarioId, pedido) {
   const hoje = diaEmSaoPaulo(now());
   const { anterior, ...atual } = lerPeriodo(pedido, hoje);
@@ -65,7 +65,7 @@ async function verResumo({ pool, now }, usuarioId, pedido) {
     semDespesa: !(await lancamentoModel.temDespesa(db, atual)),
     comprasSemPreco: await financeiroModel.contarComprasSemPreco(db, atual),
     retiradas: (await lancamentoModel.somarRetiradas(db, atual)).sort(porNome),
-    aReceberCentavos: somar(await financeiroModel.listarNotasAReceber(db), 'saldoCentavos'),
+    aReceberCentavos: await financeiroModel.somarAReceber(db),
     aPagarCentavos: (await lerAPagar(db)).totalCentavos,
   }));
 }

@@ -478,9 +478,10 @@ test('v013 que falha no meio não deixa nada para trás; depois ela entra, as co
   try {
     await client.connect();
     const la = async (texto, valores) => (await client.query(texto, valores)).rows;
-    await la(`${DESFAZER_V013} delete from migracoes where versao >= 13`);
+    // Antes de voltar o banco: o login de hoje precisa das colunas de hoje.
     outro = await ligar(antigo, relogio);
     const admin = await outro.admin();
+    await la(`${DESFAZER_V013} delete from migracoes where versao >= 13`);
     await la(`
       insert into fornecedores (nome) values ('João'), ('Maria');
       insert into produtos (nome) values ('Tomate');
@@ -503,6 +504,8 @@ test('v013 que falha no meio não deixa nada para trás; depois ela entra, as co
     await la('drop table encomenda_precos');
     expect((await migrar(client, MIGRATIONS.slice(0, 13))).aplicadas).toEqual([13]);
     expect(await coletas()).toEqual(antes);
+    // As rotas são as de hoje.
+    await migrar(client);
 
     const [{ v }] = await la("select v.id as v from produto_unidades v join unidades u on u.id = v.unidade_id where u.nome = 'Caixa'");
     const [{ f }] = await la("select id as f from fornecedores where nome = 'João'");
