@@ -37,11 +37,9 @@ async function ver({ pool, now }, { id: usuarioId, papel }) {
       const emRota = await listar({ status: ['em_rota'] });
       const paraSair = await listar({ status: ['confirmada'] });
       const entreguesHoje = await listar({ status: ['entregue'], entregueEm: dias.hoje });
-      const notas = [];
-      for (const { id } of [...emRota, ...paraSair.filter(({ dataEntrega }) => dataEntrega <= dias.amanha)].slice(0, MAXIMO_DE_INTEIRAS)) {
-        notas.push(paraEntregar(await lerNota(db, id)));
-      }
-      return { ...dias, emRota, paraSair, entreguesHoje, notas };
+      const inteiras = [...emRota, ...paraSair.filter(({ dataEntrega }) => dataEntrega <= dias.amanha)].slice(0, MAXIMO_DE_INTEIRAS).map(({ id }) => id);
+      const notas = await notaModel.buscarVarias(db, inteiras, { comAutores: false });
+      return { ...dias, emRota, paraSair, entreguesHoje, notas: notas.map(paraEntregar) };
     },
     // Uma nota que muda de seção no meio não pode vir nas duas nem sumir.
     { mesmoInstante: true }

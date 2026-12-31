@@ -218,7 +218,7 @@ async function listarEntreguesDoCliente(db, { clienteId, situacao = null, depois
      from (
        select n.id, n.numero, n.data_entrega, n.endereco_entregue, n.endereco_id from notas n
        where n.cliente_id = $1 and n.status = 'entregue'
-         and ($2::text is null or (select ${SITUACAO_DA_ENTREGUE} from notas_resumo s where s.id = n.id) = $2)
+         and ($2::text is null or n.id in (select s.id from notas_resumo s where s.cliente_id = $1 and s.status = 'entregue' and ${SITUACAO_DA_ENTREGUE} = $2))
          and ($3::date is null or n.data_entrega < $3 or (n.data_entrega = $3 and n.numero > $4::bigint))
        order by n.data_entrega desc, n.numero
        limit $5
@@ -240,7 +240,12 @@ async function buscarLugarNaLista(db, { id, clienteId }) {
 // Uma nota, de qualquer cliente, com os pedidos e o histórico. Em uma consulta só: total e itens são do mesmo instante.
 // O funcionário só lê o próprio perfil: com autores, os pedidos dos outros sumiriam sem erro. Para ele, `comAutores: false`, sem histórico.
 // Com `clienteId`, só se for dele, com o que o cliente pode ver a mais: sempre junto de `comAutores: false`.
-async function buscar(db, id, { comAutores = true, ...opcoes } = {}) {
+async function buscar(db, id, opcoes) {
+  return (await buscarVarias(db, [id], opcoes))[0] ?? null;
+}
+
+// As mesmas, na ordem de `ids`. Várias em uma consulta só: o RLS relê todas as notas a cada consulta, e uma por uma demoraria segundos.
+async function buscarVarias(db, ids, { comAutores = true, ...opcoes } = {}) {
   const doCliente = Object.hasOwn(opcoes, 'clienteId');
   if (doCliente && comAutores) throw new TypeError('A nota do cliente nunca vai com autores.');
   const { rows } = await db.query(
@@ -256,12 +261,13 @@ async function buscar(db, id, { comAutores = true, ...opcoes } = {}) {
      join notas n on n.id = r.id
      join clientes c on c.id = r.cliente_id
      join enderecos e on e.id = r.endereco_id
-     where r.id = $1 ${doCliente ? 'and r.cliente_id = $2' : ''}`,
-    doCliente ? [id, opcoes.clienteId] : [id]
+     where r.id = any($1::uuid[]) ${doCliente ? 'and r.cliente_id = $2' : ''}
+     order by array_position($1::uuid[], r.id)`,
+    doCliente ? [ids, opcoes.clienteId] : [ids]
   );
-  const nota = mapRow(rows[0], { dinheiro: ['total', 'pago', 'saldo'], inteiro: ['numero'] });
-  return (
-    nota && {
+  return rows.map((row) => {
+    const nota = mapRow(row, { dinheiro: ['total', 'pago', 'saldo'], inteiro: ['numero'] });
+    return {
       ...nota,
       fotos: lerFotos(nota.fotos),
       pedidos: (nota.pedidos ?? []).map((pedido) => ({ ...pedido, criadoEm: new Date(pedido.criadoEm), itens: lerItens(pedido.itens) })),
@@ -270,8 +276,8 @@ async function buscar(db, id, { comAutores = true, ...opcoes } = {}) {
         ...um, valorCentavos: paraCentavos(valor), recebidoEm: paraData(recebidoEm), desfeitaEm: paraData(desfeitaEm),
         ...(!doCliente && { valorDoPagamentoCentavos: paraCentavos(valorDoPagamento), em: paraData(em) }),
       })),
-    }
-  );
+    };
+  });
 }
 
-module.exports = { buscar, buscarLugar, buscarLugarNaLista, cancelar, confirmar, criar, iniciarRota, listar, listarEntreguesDoCliente, listarOutras, listarPendentes, listarProximas, listarSituacao, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia, travarParaSair };
+module.exports = { buscar, buscarVarias, buscarLugar, buscarLugarNaLista, cancelar, confirmar, criar, iniciarRota, listar, listarEntreguesDoCliente, listarOutras, listarPendentes, listarProximas, listarSituacao, reabrir, registrarEdicao, registrarStatus, travar, travarDoDia, travarParaSair };
