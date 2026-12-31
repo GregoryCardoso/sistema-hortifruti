@@ -71,7 +71,8 @@ type Gravar<T> = {
       // Outra tela no lugar da `lista`, conforme o que foi gravado.
       irPara?: (resultado: T) => string;
       // Para quem saiu antes da resposta, no lugar de "A unidade Caixa foi salva."
-      avisoDeFora?: (resultado: T) => string | undefined;
+      // `null` quando já há outro aviso.
+      avisoDeFora?: (resultado: T) => string | null | undefined;
     }
   | {
       // Em vez de trocar de tela, entrega o resultado a quem chamou. Ele não é guardado em lugar nenhum daqui.
@@ -126,7 +127,8 @@ export function useGravacao({ lista, muda }: { lista: string; muda: QueryKey[] }
         if (texto) avisar({ texto, tela: destino.split('?')[0] });
         router.replace(destino);
       } else {
-        foiFeito(fim.avisoDeFora?.(resultado));
+        const texto = fim.avisoDeFora?.(resultado);
+        if (texto !== null) foiFeito(texto);
       }
     });
 

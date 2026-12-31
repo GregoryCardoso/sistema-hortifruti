@@ -40,4 +40,9 @@ export function dividir(valorCentavos: number, notas: NotaEmAberto[]): { partes:
 export const somar = (notas: { saldoCentavos: number }[]): number => notas.reduce((soma, { saldoCentavos }) => soma + saldoCentavos, 0);
 // "Nota 0152: R$ 300,00. Nota 0160: R$ 150,00."
 export const divisaoEmTexto = (notas: NotaPaga[]): string => notas.map(({ numero, valorCentavos }) => `${numeroDaNota(numero)}: ${reais(valorCentavos)}.`).join(' ');
+// Se o envio que chegou primeiro pagou as mesmas notas, com os mesmos valores. A ordem não importa.
+export function mesmaDivisao(a: NotaPaga[], b: NotaPaga[]): boolean {
+  const chave = (notas: NotaPaga[]) => notas.map(({ numero, valorCentavos }) => `${numero}:${valorCentavos}`).sort().join();
+  return chave(a) === chave(b);
+}
 export const quantasEmAberto = (quantas: number): string => (quantas === 1 ? '1 nota em aberto' : `${quantas} notas em aberto`);

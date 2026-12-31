@@ -100,7 +100,7 @@ test('receber: nada vem escolhido, a prévia divide, e o envio leva o saldo vist
   api['POST /api/pagamentos'] = semRede;
   fireEvent.click(within(pergunta()).getByRole('button', { name: 'Lançar' }));
   expect(await within(pergunta()).findByRole('alert')).toHaveTextContent('Sem resposta do sistema. Tente de novo: não vai lançar duas vezes.');
-  api['POST /api/pagamentos'] = () => ok({ pagamento: { valorCentavos: 45000, metodo: 'pix' }, repetido: true });
+  api['POST /api/pagamentos'] = () => ok({ pagamento: { valorCentavos: 45000, metodo: 'pix', notas: [{ numero: 160, valorCentavos: 15000 }, { numero: 152, valorCentavos: 30000 }] }, repetido: true });
   fireEvent.click(within(pergunta()).getByRole('button', { name: 'Lançar' }));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/receber/'));
   const [um, dois] = enviados();
@@ -119,6 +119,10 @@ test('o saldo mudou: "Ver como ficou" busca de novo, guarda valor, forma e marca
     fireEvent.click(within(pergunta()).getByRole('button', { name: 'Lançar' }));
     await within(pergunta()).findByRole('alert');
     fireEvent.click(within(pergunta()).getByRole('button', { name: 'Voltar' }));
+    // Tentar com o saldo velho não reabre a pergunta: leva a "Ver como ficou".
+    fireEvent.click(botao('Lançar pagamento'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toContainElement(botao('Ver como ficou'));
     clientes = [{ ...JOAO, notas: [JOAO.notas[0], { ...JOAO.notas[1], saldoCentavos: 9000 - vez }] }];
     fireEvent.click(botao('Ver como ficou'));
     await waitFor(() => expect(texto()).toContain(vez === 0 ? 'Nota 0160, R$ 90,00' : 'Nota 0160, R$ 89,99'));
@@ -148,4 +152,49 @@ test('estornar: mostra tudo o que volta a dever e manda as aplicações vistas',
   fireEvent.click(botao('Estornar pagamento'));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/equipe/receber/pagamento/?id=p1'));
   expect(enviados()).toEqual([{ motivo: 'Valor errado', aplicacoesVistas: ['x1', 'x2'] }]);
+});
+
+test('o primeiro envio tinha chegado com outra nota: a tela diz onde o dinheiro ficou, no pagamento e no crédito', async () => {
+  const chegou = [{ numero: 152, valorCentavos: 5000 }];
+  api['POST /api/pagamentos'] = () => ok({ pagamento: { valorCentavos: 5000, metodo: 'pix', notas: chegou }, repetido: true });
+  api['POST /api/pagamentos/credito'] = () => ok({ uso: { notas: chegou }, repetido: true });
+  abrir(<ReceberDoCliente />, '/equipe/receber/cliente/?nota=c');
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: /0171/ })).toBeChecked());
+  fireEvent.change(screen.getByLabelText('Valor recebido, em R$'), { target: { value: '50' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Pix' }));
+  fireEvent.click(botao('Lançar pagamento'));
+  fireEvent.click(within(pergunta()).getByRole('button', { name: 'Lançar' }));
+  await waitFor(() => expect(limpo(document.body)).toContain('O primeiro envio já tinha chegado. Ficou R$ 50,00 em Pix, de Mercado do João. Nota 0152: R$ 50,00.'));
+  expect(limpo(document.body)).not.toContain('Recebido R$');
+  cleanup();
+
+  abrir(<UsarCredito />, '/equipe/receber/credito/?cliente=c1');
+  await screen.findByRole('button', { name: 'Marcar todas' });
+  fireEvent.click(botao('Usar crédito'));
+  expect(screen.getByRole('group', { name: 'Notas' })).toHaveFocus();
+  marcar(/0171/);
+  fireEvent.click(botao(/^Usar R\$\s50,00 de crédito/));
+  fireEvent.click(within(pergunta()).getByRole('button', { name: 'Usar crédito' }));
+  await waitFor(() => expect(limpo(document.body)).toContain('O crédito de Mercado do João ficou assim: Nota 0152: R$ 50,00.'));
+  expect(limpo(document.body)).not.toContain('Crédito usado em');
+});
+
+test('saiu antes da resposta, e o que chegou foi outro valor: só um aviso, o certo', async () => {
+  let responder: (res: Response) => void = () => {};
+  api['POST /api/pagamentos'] = () => new Promise((resolve) => (responder = resolve));
+  const { rerender } = abrir(<ReceberDoCliente />, '/equipe/receber/cliente/?nota=b');
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: /0160/ })).toBeChecked());
+  fireEvent.click(botao(/^Usar R\$\s190,00/));
+  fireEvent.click(screen.getByRole('radio', { name: 'Pix' }));
+  fireEvent.click(botao('Lançar pagamento'));
+  fireEvent.click(within(pergunta()).getByRole('button', { name: 'Lançar' }));
+  await waitFor(() => expect(enviados()).toHaveLength(1));
+  window.history.replaceState(null, '', '/equipe/receber/');
+  rerender(<Area><ListaAReceber /></Area>);
+  responder(ok({ pagamento: { valorCentavos: 10000, metodo: 'pix', notas: [{ numero: 160, valorCentavos: 10000 }] }, repetido: true }));
+  await waitFor(() => expect(limpo(document.body)).toContain('Ficou R$ 100,00 em Pix'));
+  fireEvent.click(botao('Entendi'));
+  await waitFor(() => expect(limpo(document.body)).not.toContain('Ficou R$ 100,00'));
+  expect(limpo(document.body)).not.toContain('Recebido R$');
+  expect(limpo(document.body)).not.toContain('foi lançado');
 });

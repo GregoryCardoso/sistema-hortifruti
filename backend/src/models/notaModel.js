@@ -117,20 +117,24 @@ async function listarProximas(db, clienteId) {
   return rows.map((row) => mapRow(row, { dinheiro: ['total'] }));
 }
 
+// `notas_resumo` deixa vazia a situação da nota sem nenhum item valendo. Entregue, com total zero, ela é paga.
+const SITUACAO_DA_ENTREGUE = "coalesce(s.situacao_pagamento, 'pago')";
+const SITUACAO = "case when r.status = 'entregue' then coalesce(r.situacao_pagamento, 'pago') else r.situacao_pagamento end as situacao_pagamento";
+
 // `pagamento` é uma lista de situações, só de nota entregue.
 // `entregueEm` é o dia, em São Paulo, em que foi entregue: aí a ordem é a da hora da entrega.
 // Para a equipe. Filtro vazio não filtra; `status` é uma lista, e sem `limite` vêm todas. Corta antes de juntar os totais, que custam por nota.
 async function listar(db, { status = null, data = null, antesDe = null, clienteId = null, numero = null, entregueEm = null, pagamento = null, antigasPrimeiro, limite = null }) {
   const ordem = (nota) => `${entregueEm ? `${nota === 'n' ? 'n' : 'achadas'}.entregue_em, ` : ''}${nota}.data_entrega ${antigasPrimeiro ? 'asc' : 'desc'}, ${nota}.numero`;
   const { rows } = await db.query(
-    `select r.id, r.numero, c.nome as cliente, coalesce(achadas.endereco_entregue, e.descricao) as endereco, r.data_entrega, r.status, r.total, r.saldo, r.situacao_pagamento, r.pendencias::int as pendencias
+    `select r.id, r.numero, c.nome as cliente, coalesce(achadas.endereco_entregue, e.descricao) as endereco, r.data_entrega, r.status, r.total, r.saldo, ${SITUACAO}, r.pendencias::int as pendencias
      from (
        select n.id, n.entregue_em, n.endereco_entregue from notas n
        where ($1::status_nota[] is null or n.status = any($1)) and ($2::date is null or n.data_entrega = $2)
          and ($3::uuid is null or n.cliente_id = $3) and ($4::bigint is null or n.numero = $4)
          and ($6::date is null or n.data_entrega < $6)
          and ($7::date is null or (n.entregue_em >= $7::date::timestamp at time zone 'America/Sao_Paulo' and n.entregue_em < ($7::date + 1)::timestamp at time zone 'America/Sao_Paulo'))
-         and ($8::text[] is null or (n.status = 'entregue' and (select s.situacao_pagamento from notas_resumo s where s.id = n.id) = any($8)))
+         and ($8::text[] is null or (n.status = 'entregue' and (select ${SITUACAO_DA_ENTREGUE} from notas_resumo s where s.id = n.id) = any($8)))
        order by ${ordem('n')}
        limit $5
      ) achadas
@@ -206,9 +210,6 @@ const PAGAMENTOS_DO_CLIENTE = `(
 const DO_CLIENTE = `'pelaEquipe', e_da_equipe(p.criado_por),
                 'motivoCancelamento', case when p.status = 'cancelado' then (select h.motivo from nota_historico h where h.nota_id = r.id and h.pedido_id = p.id) end,`;
 
-// `notas_resumo` deixa vazia a situação da nota sem nenhum item valendo. Entregue, com total zero, ela é paga.
-const SITUACAO_DA_ENTREGUE = "coalesce(s.situacao_pagamento, 'pago')";
-
 // Só as entregues, da entrega mais nova para a mais antiga e, no mesmo dia, pelo número. `depoisDe` é a última já mostrada: { dataEntrega, numero }.
 // Filtra pelo cliente mesmo com o RLS.
 async function listarEntreguesDoCliente(db, { clienteId, situacao = null, depoisDe = null, limite }) {
@@ -243,7 +244,7 @@ async function buscar(db, id, { comAutores = true, ...opcoes } = {}) {
   const doCliente = Object.hasOwn(opcoes, 'clienteId');
   if (doCliente && comAutores) throw new TypeError('A nota do cliente nunca vai com autores.');
   const { rows } = await db.query(
-    `select r.id, r.numero, c.nome as cliente, coalesce(n.endereco_entregue, e.descricao) as endereco, e.referencia, n.entregue_em, ${FOTOS} as fotos, r.data_entrega, r.status, r.total, r.pago, r.saldo, r.situacao_pagamento, r.pendencias::int as pendencias, r.motivo_cancelamento,
+    `select r.id, r.numero, c.nome as cliente, coalesce(n.endereco_entregue, e.descricao) as endereco, e.referencia, n.entregue_em, ${FOTOS} as fotos, r.data_entrega, r.status, r.total, r.pago, r.saldo, ${SITUACAO}, r.pendencias::int as pendencias, r.motivo_cancelamento,
             (
               select json_agg(json_build_object(
                 'id', p.id, 'versao', p.versao, 'criadoEm', p.criado_em, ${comAutores ? "'criadoPor', a.nome," : ''} ${doCliente ? DO_CLIENTE : ''} 'status', p.status, 'observacao', p.observacao, 'itens', ${itensDoPedido({ comAutor: comAutores })}

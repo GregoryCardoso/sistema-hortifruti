@@ -150,7 +150,7 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
     void gravar({
       acao: () => lancar(produto, quantidade, fornecedor, lido && lido.centavos),
       aviso: (lancado) => lancado && `Lançado: ${lancado}.`,
-      avisoDeFora: (lancado) => (lancado ? `Lançado: ${lancado}.` : undefined),
+      avisoDeFora: (lancado) => (lancado ? `Lançado: ${lancado}.` : null),
       sujeito: `O lançamento de ${nomeDoProduto(produto)}`,
       feito: 'gravado',
     });

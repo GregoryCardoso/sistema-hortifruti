@@ -103,7 +103,7 @@ function FormularioDeEncomendar({ usuario, opcoes, inicial }: Props) {
     void gravar({
       acao: () => enviar(produto, quantidade, fornecedor, lido && lido.centavos),
       aviso: (texto) => texto && `Encomenda lançada: ${texto}.`,
-      avisoDeFora: (texto) => (texto ? `Encomenda lançada: ${texto}.` : undefined),
+      avisoDeFora: (texto) => (texto ? `Encomenda lançada: ${texto}.` : null),
       sujeito: `A encomenda de ${produto.nome}, de ${fornecedor.nome},`,
       feito: 'lançada',
     });

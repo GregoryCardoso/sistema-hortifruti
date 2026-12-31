@@ -64,7 +64,7 @@ function FormularioDePerda({ opcoes }: { opcoes: OpcoesDaColeta }) {
     void gravar({
       acao: () => enviar(produto, quantidade, porque),
       aviso: (texto) => texto && `Perda lançada: ${texto}.`,
-      avisoDeFora: (texto) => (texto ? `Perda lançada: ${texto}.` : undefined),
+      avisoDeFora: (texto) => (texto ? `Perda lançada: ${texto}.` : null),
       sujeito: `A perda de ${produto.nome}`,
       feito: 'lançada',
     });

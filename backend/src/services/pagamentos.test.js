@@ -221,6 +221,15 @@ describe('dinheiro do cliente', () => {
     expect(codigo(await pessoas.admin.chamar('get', `/pagamentos/${randomUUID()}`))).toBe('PAGAMENTO_NAO_ENCONTRADO');
   });
 
+  test('entregue e com todos os itens corrigidos para zero: paga, para o admin e para o cliente', async () => {
+    const n = await nota(1000);
+    expect((await corrigir(n, 0)).status).toBe(200);
+    expect((await pessoas.admin.chamar('get', `/notas/${n.id}`)).body.data.nota.situacaoPagamento).toBe('pago');
+    expect((await pessoas.A.chamar('get', `/minhas-notas/${n.id}`)).body.data.nota.situacaoPagamento).toBe('pago');
+    expect((await pessoas.admin.chamar('get', '/notas?pagamento=pago')).body.data.notas).toMatchObject([{ id: n.id, situacaoPagamento: 'pago' }]);
+    expect((await pessoas.admin.chamar('get', '/notas?pagamento=aberto')).body.data.notas).toEqual([]);
+  });
+
   test('o filtro de pagamento em Notas', async () => {
     const [pendente, parcial, paga] = [await nota(1000), await nota(1000, { dia: -2 }), await nota(1000, { dia: -3 })];
     await nota(1000, { status: 'confirmada', dia: 1 });

@@ -12,8 +12,11 @@ const fornecedorService = require('../src/services/fornecedorService');
 const minhasNotasService = require('../src/services/minhasNotasService');
 const notaService = require('../src/services/notaService');
 const pagamentoFornecedorService = require('../src/services/pagamentoFornecedorService');
+const estoqueService = require('../src/services/estoqueService');
+const pagamentoService = require('../src/services/pagamentoService');
 const painelService = require('../src/services/painelService');
 const precoService = require('../src/services/precoService');
+const vendaPedraService = require('../src/services/vendaPedraService');
 const { criarBanco } = require('./bancoTemporario');
 
 const LIMITE_MS = 2000;
@@ -96,6 +99,18 @@ const DADOS = `
   insert into pagamentos (id, cliente_id, valor, metodo, recebido_por, recebido_em)
     select n.id, n.cliente_id, 100, 'pix', n.entregue_por, n.data_entrega from notas n where n.status = 'entregue';
   insert into pagamento_notas (pagamento_id, nota_id, valor_aplicado, aplicado_por) select id, id, 100, recebido_por from pagamentos;
+  -- a primeira contagem de cada produto há um ano, a saída de cada nota, uma perda por produto a cada dez dias, 50 vendas na pedra por dia e 500 hoje
+  insert into contagens (id, produto_unidade_id, nome, unidade, quantidade, contado_por, contado_em)
+    select gen_random_uuid(), v.id, v.nome, v.unidade, 1000, a.id, now() - interval '320 days' from vinculo v cross join (select id from perfis where papel = 'admin') a;
+  insert into nota_historico (nota_id, status_antes, status_depois, feito_por, feito_em)
+    select n.id, x.antes::status_nota, x.depois::status_nota, a.id, n.data_entrega + x.hora from notas n cross join (select id from perfis where papel = 'admin') a
+    cross join (values ('confirmada', 'em_rota', interval '8 hours'), ('em_rota', 'entregue', interval '9 hours')) x(antes, depois, hora) where n.status = 'entregue' or (n.status = 'em_rota' and x.depois = 'em_rota');
+  insert into perdas (id, produto_unidade_id, nome, unidade, quantidade, lancado_por, lancado_em)
+    select gen_random_uuid(), v.id, v.nome, v.unidade, 1, a.id, now() - d * interval '1 day' from vinculo v cross join generate_series(1, 298, 10) d cross join (select id from perfis where papel = 'admin') a;
+  insert into vendas_pedra (id, data, valor_pix, vendido_por, vendida_em)
+    select gen_random_uuid(), ${HOJE} - d, 30, f.id, now() - d * interval '1 day' from generate_series(0, 298) d cross join generate_series(1, 500) g cross join (select id from perfis where papel = 'funcionario') f where d = 0 or g <= 50;
+  insert into venda_pedra_itens (venda_id, produto_unidade_id, nome, unidade, quantidade, preco_unitario)
+    select s.id, v.id, v.nome, v.unidade, 1, 10 from (select id, row_number() over (order by id) as n from vendas_pedra) s cross join generate_series(0, 2) g join vinculo v on v.n = (s.n * 3 + g) % 400;
 `;
 
 async function main() {
@@ -186,6 +201,21 @@ async function main() {
       `select ${['pago', 'parcial', 'pendente'].map((s) => `least(50, count(*) filter (where situacao_pagamento = '${s}'))::int as ${s}`).join()} from notas_resumo where cliente_id = $1 and status = 'entregue'`,
       [cliente]
     );
+    // A primeira nota de amanhã, ainda aberta. O estoque de um produto, contra uma conta à parte sobre as linhas cruas.
+    const { rows: [{ id: aberta }] } = await db.query("select id from notas where status = 'aberta' order by numero limit 1");
+    const { rows: [{ id: umProduto }] } = await db.query('select id from vinculo where n = 5');
+    const { rows: [{ noGalpao }] } = await db.query(
+      `select (1000 + (select sum(quantidade) from coletas where produto_unidade_id = $1 and anulado_em is null) - (select sum(quantidade) from perdas where produto_unidade_id = $1)
+               - (select sum(quantidade) from venda_pedra_itens where produto_unidade_id = $1)
+               - (select sum(i.qtd_entregue) from pedido_itens i join pedidos p on p.id = i.pedido_id join notas n on n.id = p.nota_id where i.produto_unidade_id = $1 and n.status in ('em_rota', 'entregue')))::float as "noGalpao"`,
+      [umProduto]
+    );
+    const { rows: [{ emAberto }] } = await db.query("select (sum(saldo) * 100)::float as \"emAberto\" from notas_resumo where status = 'entregue'");
+    const receber = (id, papel) => async () => ({ length: (await pagamentoService.listarAReceber(contexto, { id, papel })).clientes.reduce((soma, c) => soma + c.saldoCentavos, 0) });
+    const vendas = (id, papel) => async () => (await vendaPedraService.listar(contexto, { id, papel }, {})).vendas;
+    // `recebido_em` é a meia-noite de Londres do dia da entrega: em São Paulo, ainda é a véspera.
+    const anteontem = await dia(-2);
+    const { rows: [{ recebidos }] } = await db.query("select count(*)::int as recebidos from pagamentos where (recebido_em at time zone 'America/Sao_Paulo')::date = $1", [anteontem]);
     const LISTA = `select * from notas_resumo where data_entrega = ${HOJE}`;
     // O último de cada linha é quantas são esperadas. A consulta é um texto ou a função do model que a tela usa.
     const consultas = [
@@ -229,6 +259,13 @@ async function main() {
       ['conta de um fornecedor, admin (centavos)', admin, async () => ({ length: (await contaDele()).faltaPagarCentavos }), await faltaPagar(umFornecedor)],
       ['conta de outro mês, admin (linhas)', admin, async () => { const { lancamentos, pagamentos } = await contaDele((await dia(-40)).slice(0, 7)); return [...lancamentos, ...pagamentos]; }, noMes],
       ['opções da coleta, funcionário', funcionario, async () => (await coletaService.opcoes(contexto, { id: funcionario })).produtos, 200],
+      ['a receber, admin (centavos)', admin, receber(admin, 'admin'), emAberto],
+      ['a receber, funcionário (centavos)', funcionario, receber(funcionario, 'funcionario'), emAberto],
+      ['recebidos de anteontem, admin', admin, async () => (await pagamentoService.listar(contexto, { id: admin, papel: 'admin' }, { data: anteontem })).pagamentos, recebidos],
+      ['500 vendas na pedra de hoje, admin', admin, vendas(admin, 'admin'), 500],
+      ['500 vendas na pedra de hoje, funcionário', funcionario, vendas(funcionario, 'funcionario'), 500],
+      ['estoque, admin (um produto)', admin, async () => ({ length: (await estoqueService.ver(contexto, admin)).linhas.find(({ id }) => id === umProduto).galpao }), noGalpao],
+      ['falta na nota, admin', admin, async () => [await estoqueService.verFaltaNaNota(contexto, admin, aberta)], 1],
       ['uma nota, admin', admin, async () => [await notaService.buscar(contexto, admin, nota)], 1],
     ];
     const informativas = [

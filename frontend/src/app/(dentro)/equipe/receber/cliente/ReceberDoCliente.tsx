@@ -12,14 +12,14 @@ import Marcar from '@/components/ui/Marcar';
 import { ERROS_DO_PRECO, lerPreco, mostrarPreco, reais } from '@/lib/dinheiro';
 import { useGravacao } from '@/lib/envio';
 import { useFalhas } from '@/lib/memoria';
-import { dividir, divisaoEmTexto, METODOS, MUDA_COM_PAGAMENTO, somar, valorEm } from '@/lib/recebimentos';
+import { dividir, divisaoEmTexto, mesmaDivisao, METODOS, MUDA_COM_PAGAMENTO, somar, valorEm } from '@/lib/recebimentos';
 import { RECEBER, telaDoCredito } from '@/lib/telas';
 import { useUmaVez } from '@/lib/umaVez';
 import { lancarPagamento } from '@/services/api';
 import type { AReceber, Metodo, PagamentoFeito } from '@/types/api';
 import styles from '../../mais/fornecedores/Fornecedor.module.css';
 import { SECUNDARIA } from '../../notas/PartesDaNota';
-import { AbrirCliente, EscolherNotas, SeMudou, useNotasMarcadas } from '../EscolherNotas';
+import { AbrirCliente, erroDasMarcas, EscolherNotas, saldoMudou, SeMudou, useNotasMarcadas } from '../EscolherNotas';
 
 const VALOR_MAXIMO = 99_999_999;
 const FORA_DO_LIMITE = 'Use um valor de R$ 0,01 a R$ 999.999,99.';
@@ -33,7 +33,6 @@ function lerValor(texto: string) {
 const textoDaSobra = (sobra: number, falta: number) =>
   sobra > 0 ? `Vai sobrar ${reais(sobra)}, que fica de crédito.` : falta > 0 ? `Ainda vai faltar ${reais(falta)} destas notas.` : 'Paga as notas marcadas.';
 
-type Falta = 'notas' | 'metodo' | null;
 type Props = { cliente: AReceber; deOnde: string | null; buscarDeNovo: () => Promise<void> };
 
 function FormularioDeReceber({ cliente: { id: clienteId, nome, notas, saldoCentavos, creditoCentavos }, deOnde, buscarDeNovo }: Props) {
@@ -44,7 +43,10 @@ function FormularioDeReceber({ cliente: { id: clienteId, nome, notas, saldoCenta
   const [valor, setValor] = useState('');
   const [reclamar, setReclamar] = useState(false);
   const [metodo, setMetodo] = useState<Metodo | null>(null);
-  const [falta, setFalta] = useState<Falta>(null);
+  const [erroNasNotas, setErroNasNotas] = useState('');
+  const [faltaMetodo, setFaltaMetodo] = useState(false);
+  const mudanca = useRef<HTMLDivElement>(null);
+  const grupoDasNotas = useRef<HTMLFieldSetElement>(null);
   const campoValor = useRef<HTMLInputElement>(null);
   const grupo = useRef<HTMLFieldSetElement>(null);
   const idDoGrupo = useId();
@@ -53,24 +55,34 @@ function FormularioDeReceber({ cliente: { id: clienteId, nome, notas, saldoCenta
   const centavos = 'centavos' in lido ? lido.centavos : 0;
   const totalDasMarcadas = somar(marcadas);
   const { partes, sobraCentavos } = dividir(centavos, marcadas);
+  const divisao = marcadas.flatMap(({ id, numero }) => (partes.has(id) ? [{ numero, valorCentavos: partes.get(id)! }] : []));
 
   function mudou() {
-    setFalta(null);
+    setErroNasNotas('');
+    setFaltaMetodo(false);
     limparErro();
   }
 
   function abrirPergunta() {
-    limparErro();
-    const oQueFalta = marcadas.length === 0 ? 'notas' : null;
-    setFalta(oQueFalta);
-    if (oQueFalta) return false;
+    // Com o saldo antigo, a API recusaria de novo: primeiro, ver como ficou.
+    if (saldoMudou(erro)) {
+      mudanca.current?.focus();
+      return false;
+    }
+    mudou();
+    const nasNotas = erroDasMarcas(marcadas);
+    if (nasNotas) {
+      setErroNasNotas(nasNotas);
+      grupoDasNotas.current?.focus();
+      return false;
+    }
     if ('erro' in lido) {
       setReclamar(true);
       campoValor.current?.focus();
       return false;
     }
     if (!metodo) {
-      setFalta('metodo');
+      setFaltaMetodo(true);
       grupo.current?.focus();
       return false;
     }
@@ -88,8 +100,8 @@ function FormularioDeReceber({ cliente: { id: clienteId, nome, notas, saldoCenta
       }
     );
     // Um envio anterior tinha chegado sem a resposta, e a pessoa mudou algo antes de reenviar: vale o que chegou.
-    if (!repetido || (pagamento.valorCentavos === centavos && pagamento.metodo === como)) return pagamento;
-    avisarFalha(`O primeiro envio já tinha chegado. Ficou ${valorEm(pagamento.valorCentavos, pagamento.metodo)}, de ${nome}.`);
+    if (!repetido || (pagamento.valorCentavos === centavos && pagamento.metodo === como && mesmaDivisao(pagamento.notas, divisao))) return pagamento;
+    avisarFalha(`O primeiro envio já tinha chegado. Ficou ${valorEm(pagamento.valorCentavos, pagamento.metodo)}, de ${nome}. ${divisaoEmTexto(pagamento.notas)}`);
     return null;
   }
 
@@ -98,13 +110,12 @@ function FormularioDeReceber({ cliente: { id: clienteId, nome, notas, saldoCenta
     void gravar({
       acao: () => enviar(metodo),
       aviso: (pagamento) => pagamento && `Recebido ${reais(pagamento.valorCentavos)} de ${nome}.`,
-      avisoDeFora: () => `Recebido ${reais(centavos)} de ${nome}.`,
+      avisoDeFora: (pagamento) => pagamento && `Recebido ${reais(pagamento.valorCentavos)} de ${nome}.`,
       sujeito: `O pagamento de ${reais(centavos)} de ${nome}`,
       feito: 'lançado',
     });
 
-  const divisao = divisaoEmTexto(marcadas.flatMap(({ id, numero }) => (partes.has(id) ? [{ numero, valorCentavos: partes.get(id)! }] : [])));
-  const explicacao = [divisao, sobraCentavos > 0 && `Sobram ${reais(sobraCentavos)} de crédito.`, sobraCentavos > 0 && marcadas.length < notas.length && 'Ele ainda tem outra nota em aberto.'];
+  const explicacao = [divisaoEmTexto(divisao), sobraCentavos > 0 && `Sobram ${reais(sobraCentavos)} de crédito.`, sobraCentavos > 0 && marcadas.length < notas.length && 'Ele ainda tem outra nota em aberto.'];
   return (
     <>
       <div className={styles.tela}>
@@ -118,9 +129,8 @@ function FormularioDeReceber({ cliente: { id: clienteId, nome, notas, saldoCenta
             Usar crédito
           </Link>
         )}
-        <SeMudou erro={erro} buscar={async () => { await buscarDeNovo(); limparErro(); }} />
-        <EscolherNotas notas={notas} marcadas={marcadas} partes={partes} marcar={(ids) => { marcar(ids); mudou(); }} />
-        {falta === 'notas' && <div role="alert"><ErroDoCampo>Marque ao menos uma nota.</ErroDoCampo></div>}
+        <SeMudou ref={mudanca} erro={erro} buscar={async () => { await buscarDeNovo(); limparErro(); }} />
+        <EscolherNotas ref={grupoDasNotas} erro={erroNasNotas} notas={notas} marcadas={marcadas} partes={partes} marcar={(ids) => { marcar(ids); mudou(); }} />
         <CampoDeDinheiro
           ref={campoValor}
           rotulo="Valor recebido, em R$"
@@ -151,14 +161,14 @@ function FormularioDeReceber({ cliente: { id: clienteId, nome, notas, saldoCenta
         >
           {`Usar ${reais(totalDasMarcadas)}`}
         </Button>
-        <fieldset ref={grupo} tabIndex={-1} className={styles.metodos} aria-describedby={falta === 'metodo' ? idDoGrupo : undefined}>
+        <fieldset ref={grupo} tabIndex={-1} className={styles.metodos} aria-describedby={faltaMetodo ? idDoGrupo : undefined}>
           <legend>Como pagou</legend>
           <div className={styles.opcoes}>
             {(Object.keys(METODOS) as Metodo[]).map((qual) => (
               <Marcar key={qual} type="radio" name="metodo" rotulo={METODOS[qual]} checked={metodo === qual} onChange={() => { setMetodo(qual); mudou(); }} />
             ))}
           </div>
-          {falta === 'metodo' && <ErroDoCampo id={idDoGrupo}>Escolha como pagou.</ErroDoCampo>}
+          {faltaMetodo && <ErroDoCampo id={idDoGrupo}>Escolha como pagou.</ErroDoCampo>}
         </fieldset>
       </div>
       <AcaoDaTela>

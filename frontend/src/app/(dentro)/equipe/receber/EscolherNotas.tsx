@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode, type Ref } from 'react';
 import AvisoReservado from '@/components/AvisoReservado';
 import Consulta, { NaoEncontrado } from '@/components/Consulta';
 import VerComoFicou from '@/components/VerComoFicou';
 import Button from '@/components/ui/Button';
+import { ErroDoCampo } from '@/components/ui/CampoBase';
 import Marcar from '@/components/ui/Marcar';
 import { reais } from '@/lib/dinheiro';
 import { useEnvio } from '@/lib/envio';
@@ -16,6 +17,14 @@ import type { AReceber, NotaEmAberto } from '@/types/api';
 import styles from '../mais/fornecedores/Fornecedor.module.css';
 
 const MUDOU = ['SALDO_MUDOU', 'CREDITO_MUDOU', 'SEM_CREDITO', 'NOTA_NAO_ENTREGUE', 'NOTA_NAO_ENCONTRADA'];
+
+// O limite da API em um envio.
+const MAXIMO = 100;
+
+export const saldoMudou = (erro: ApiRequestError | null): boolean => erro !== null && MUDOU.includes(erro.code);
+// O que falta nas marcas. Vazio quando está certo.
+export const erroDasMarcas = (marcadas: NotaEmAberto[]): string =>
+  marcadas.length === 0 ? 'Marque ao menos uma nota.' : marcadas.length > MAXIMO ? `Marque até ${MAXIMO} notas de cada vez.` : '';
 
 // O que acontece com a nota se `parte` entrar nela.
 function depois(saldo: number, parte: number): string {
@@ -29,17 +38,19 @@ export function useNotasMarcadas(notas: NotaEmAberto[], deOnde: string | null) {
   return { marcadas: notas.filter(({ id }) => escolhidas.has(id)), marcar: (ids: string[]) => setEscolhidas(new Set(ids)) };
 }
 
-type Props = { notas: NotaEmAberto[]; marcadas: NotaEmAberto[]; partes: Map<string, number>; marcar: (ids: string[]) => void };
+type Props = { notas: NotaEmAberto[]; marcadas: NotaEmAberto[]; partes: Map<string, number>; marcar: (ids: string[]) => void; erro: string; ref: Ref<HTMLFieldSetElement> };
 
 // As notas em aberto, da mais antiga para a mais nova, com a prévia de quanto vai em cada uma.
-export function EscolherNotas({ notas, marcadas, partes, marcar }: Props) {
+export function EscolherNotas({ notas, marcadas, partes, marcar, erro, ref }: Props) {
+  const idDoErro = useId();
   const ids = marcadas.map(({ id }) => id);
   return (
-    <fieldset className={styles.metodos}>
+    <fieldset ref={ref} tabIndex={-1} className={styles.metodos} aria-describedby={erro ? idDoErro : undefined}>
       <legend>Notas</legend>
+      {erro && <ErroDoCampo id={idDoErro}>{erro}</ErroDoCampo>}
       {notas.length > 1 && (
-        <Button variant="secundaria" onClick={() => marcar(notas.map(({ id }) => id))}>
-          Marcar todas
+        <Button variant="secundaria" onClick={() => marcar(notas.slice(0, MAXIMO).map(({ id }) => id))}>
+          {notas.length > MAXIMO ? `Marcar as ${MAXIMO} mais antigas` : 'Marcar todas'}
         </Button>
       )}
       {notas.map(({ id, numero, saldoCentavos }) => (
@@ -57,11 +68,11 @@ export function EscolherNotas({ notas, marcadas, partes, marcar }: Props) {
 }
 
 // Outra pessoa mexeu no dinheiro deste cliente: o texto e a saída, com o que já foi preenchido no lugar.
-export function SeMudou({ erro, buscar }: { erro: ApiRequestError | null; buscar: () => Promise<void> }) {
+export function SeMudou({ erro, buscar, ref }: { erro: ApiRequestError | null; buscar: () => Promise<void>; ref: Ref<HTMLDivElement> }) {
   const recarga = useEnvio();
-  if (!erro || !MUDOU.includes(erro.code)) return null;
+  if (!erro || !saldoMudou(erro)) return null;
   return (
-    <div className={styles.secao}>
+    <div ref={ref} tabIndex={-1} className={styles.secao}>
       <p role="alert">{erro.message}</p>
       <VerComoFicou recarga={{ ...recarga, enviar: async (acao) => { await recarga.enviar(acao); recarga.liberar(); } }} buscar={buscar} />
     </div>

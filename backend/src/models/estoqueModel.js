@@ -4,13 +4,15 @@ const { mapRow, paraData } = require('./modelHelpers');
 
 // Toda fonte usa a mesma `chave`: o produto e unidade do catálogo ou, no escrito à mão, a unidade e o nome.
 const CHAVE = `coalesce(produto_unidade_id::text, unidade_digitada_id::text || ' ' || ${CHAVE_DO_NOME})`;
-const PRODUTO = `${CHAVE} as chave, produto_unidade_id, unidade_digitada_id, nome`;
+// O item escrito à mão e depois ligado ao catálogo guarda as duas: vale a do catálogo, para somar na mesma linha.
+const PRODUTO = `${CHAVE} as chave, produto_unidade_id, case when produto_unidade_id is null then unidade_digitada_id end as unidade_digitada_id, nome`;
 
 // O que vale na nota: pedido enviado e item aceito, com a quantidade de agora.
 const itensDa = (nota) => `pedidos p join pedido_itens i on i.pedido_id = p.id where p.nota_id = ${nota} and p.status = 'enviado' and i.situacao = 'ok' and i.qtd_entregue > 0`;
 
 // `no_galpao`: a última contagem de cada produto e o que entrou e saiu depois dela. Sem contagem, vale o que veio depois da primeira de todas.
 // A nota move o galpão pelo histórico: sai ao ir para a rota e volta se deixa a rota sem ser entregue. Entregar não muda nada.
+// Os movimentos já saem somados por nome: escolher o mais recente ordena poucas linhas, e não o ano todo.
 // O cancelamento de um pedido (`h.pedido_id`) e a marcação antiga da coleta (`pedido_item_id`) não contam.
 const NO_GALPAO = `
   inicio as (
@@ -34,9 +36,10 @@ const NO_GALPAO = `
   ), no_galpao as (
     select chave, produto_unidade_id, unidade_digitada_id, nome, contado_em as em, quantidade, contado_em from ultimas
     union all
-    select m.chave, m.produto_unidade_id, m.unidade_digitada_id, m.nome, m.em, m.quantidade, null
+    select m.chave, m.produto_unidade_id, m.unidade_digitada_id, m.nome, max(m.em), sum(m.quantidade), null
     from movimentos m left join ultimas u on u.chave = m.chave
     where u.chave is null or m.em > u.contado_em
+    group by m.chave, m.produto_unidade_id, m.unidade_digitada_id, m.nome
   )`;
 
 const A_CHEGAR = `a_chegar as (

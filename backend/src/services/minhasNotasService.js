@@ -16,8 +16,6 @@ const resumo = ({ id, numero, dataEntrega, endereco, totalCentavos, pagoCentavos
 function paraCliente(nota) {
   return {
     ...resumo(nota),
-    // Sem nenhum item valendo, o total é zero: não há o que pagar.
-    situacaoPagamento: nota.situacaoPagamento ?? 'pago',
     entregueEm: nota.entregueEm,
     fotos: nota.fotos,
     pedidos: nota.pedidos.map(({ id, criadoEm, pelaEquipe, status, motivoCancelamento, observacao, itens }) => ({

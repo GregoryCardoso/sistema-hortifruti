@@ -46,7 +46,7 @@ function FormularioDeContar({ opcoes, inicial }: { opcoes: OpcoesDaColeta; inici
     void gravar({
       acao: () => enviar(produto, quantidade),
       aviso: (texto) => texto && `Contado: ${texto}.`,
-      avisoDeFora: (texto) => (texto ? `Contado: ${texto}.` : undefined),
+      avisoDeFora: (texto) => (texto ? `Contado: ${texto}.` : null),
       sujeito: `A contagem de ${produto.nome}`,
       feito: 'gravada',
     });

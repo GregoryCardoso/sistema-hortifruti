@@ -169,6 +169,22 @@ describe('2.7a: o estoque', () => {
     await passo([9, 0, 9, 0, 0]);
   });
 
+  test('o escrito à mão e depois ligado ao catálogo soma na linha do produto, e o aviso de falta conta com ele', async () => {
+    await certo(contar(10));
+    const { notaId } = await pedir([[caixa, 6]], { digitados: [{ nome: 'Tomate bom', unidadeId: unidades.Caixa, quantidade: 6 }] });
+    const [{ id, versao, produto }] = await sql(
+      "select i.id, p.versao, (select id from produtos where nome = 'Tomate') as produto from pedido_itens i join pedidos p on p.id = i.pedido_id where i.situacao = 'aguardando'"
+    );
+    await certo(chamar('admin', 'post', `/itens-aguardando/${id}/ligar`, { versao, produtoId: produto }));
+    const linhas = async () => (await ver()).linhas.map(numeros);
+    expect(await linhas()).toEqual([[10, 0, 10, 12, 2]]);
+    expect((await faltaNa(notaId)).faltas).toMatchObject([{ nestaNota: 12, galpao: 10, falta: 2 }]);
+    await sql("update pedido_itens set preco_unitario = 75");
+    await emitir(notaId);
+    await sair(notaId);
+    expect(await linhas()).toEqual([[-2, 0, -2, 0, 2]]);
+  });
+
   test('a nota entregue direto, sem marcar a saída, sai uma vez só; a foto de antes da contagem não baixa', async () => {
     await certo(contar(10));
     const direta = await pedir([[caixa, 4]]);
