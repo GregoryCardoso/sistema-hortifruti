@@ -35,7 +35,7 @@ const CADASTROS = [
   ['Nova pessoa', '/equipe/mais/clientes/pessoa-nova/'], ['Editar pessoa', '/equipe/mais/clientes/pessoa/'],
   ['Novo fornecedor', '/equipe/mais/fornecedores/novo/'], ['Editar fornecedor', '/equipe/mais/fornecedores/editar/'],
   ...DO_FORNECEDOR, ...DO_ACESSO,
-  ['Lançar perda', '/equipe/mais/perdas/lancar/'], ['Anular perda', '/equipe/mais/perdas/anular/'], ['Contar produto', '/equipe/mais/estoque/contar/'],
+  ['Lançar perda', '/equipe/mais/perdas/lancar/'], ['Anular perda', '/equipe/mais/perdas/anular/'], ['Corrigir perda', '/equipe/mais/perdas/corrigir/'], ['Contar produto', '/equipe/mais/estoque/contar/'],
   ['Nova pessoa da equipe', '/equipe/mais/equipe/nova/'], ['Editar pessoa da equipe', '/equipe/mais/equipe/editar/'],
 ];
 // Abertas a partir de Pedidos, só pelo admin.
@@ -50,7 +50,7 @@ const PEDIR_PARA = [
   ['Revisar pedido', '/equipe/hoje/pedir/revisar/'],
 ];
 // A partir de Coleta, pela equipe.
-const DE_COLETA = [['Lançar coleta', '/equipe/coleta/lancar/'], ['Anular lançamento', '/equipe/coleta/anular/'], ['Envios', '/equipe/envios/']];
+const DE_COLETA = [['Lançar coleta', '/equipe/coleta/lancar/'], ['Anular lançamento', '/equipe/coleta/anular/'], ['Corrigir lançamento', '/equipe/coleta/corrigir/'], ['Envios', '/equipe/envios/']];
 // A partir de Entregas, pela equipe.
 const DE_ENTREGAS = [['Sair para a rota', '/equipe/entregas/sair/'], ['Entrega', '/equipe/entregas/ver/']];
 // A partir de Venda na pedra, pela equipe, e de Vendas do dia, só pelo admin.
@@ -59,6 +59,8 @@ const DE_PEDRA = [['Adicionar produto', '/equipe/pedra/produto/'], ['Vendas do d
 const DE_RECEBER = [['Receber do cliente', '/equipe/receber/cliente/'], ['Recebidos', '/equipe/receber/recebidos/']];
 const DO_RECEBIDO = [['Pagamento', '/equipe/receber/pagamento/'], ['Usar crédito', '/equipe/receber/credito/'], ['Estornar pagamento', '/equipe/receber/estornar/']];
 const ANULAR_VENDA = ['Anular venda', '/equipe/pedra/anular/'];
+// A partir de Vendas do dia, e o produto que entra na correção.
+const CORRIGIR_VENDA = [['Corrigir venda', '/equipe/pedra/corrigir/'], ['Adicionar produto', '/equipe/pedra/corrigir/produto/']];
 // A partir de Coleta, só pelo admin.
 const DA_COMPRA = [['Preços da compra', '/equipe/coleta/precos/']];
 // A partir de Hoje, só pelo funcionário.
@@ -72,7 +74,7 @@ const DO_PEDIDO = [
   ['Pedido', '/cliente/pedidos/ver/'], ['Alterar pedido', '/cliente/pedidos/alterar/'], ['Nota', '/cliente/notas/ver/'],
 ];
 // Todas as telas de cada perfil, menos Conta, que é de todos.
-const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...DO_FINANCEIRO, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS, ...DA_COMPRA, ANULAR_VENDA, ...DO_RECEBIDO] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA, VENDA_NA_PEDRA] : []), ...(papel === 'cliente' ? DO_PEDIDO : []), ...(['admin', 'funcionario'].includes(papel) ? [...PEDIR_PARA, ...DE_COLETA, ...DE_ENTREGAS, ...DE_PEDRA, ...DE_RECEBER] : [])];
+const telasDe = (papel) => [...MENUS[papel], ...(papel === 'admin' ? [...DENTRO_DE_MAIS, ...DO_FINANCEIRO, ...CADASTROS, ...DE_PEDIDOS, ...DE_NOTAS, ...DE_PRECOS, ...DA_COMPRA, ANULAR_VENDA, ...CORRIGIR_VENDA, ...DO_RECEBIDO] : []), ...(papel === 'funcionario' ? [NOTA_DO_DIA, VENDA_NA_PEDRA] : []), ...(papel === 'cliente' ? DO_PEDIDO : []), ...(['admin', 'funcionario'].includes(papel) ? [...PEDIR_PARA, ...DE_COLETA, ...DE_ENTREGAS, ...DE_PEDRA, ...DE_RECEBER] : [])];
 const alheiasA = (papel) => {
   const minhas = new Set(telasDe(papel).map(([, caminho]) => caminho));
   const todas = Object.keys(MENUS).flatMap(telasDe).map(([, caminho]) => caminho);
@@ -111,5 +113,5 @@ async function anotarQuadros(context) {
 }
 
 module.exports = {
-  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_FORNECEDOR, DO_ACESSO, DO_FINANCEIRO, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DE_ENTREGAS, VENDA_NA_PEDRA, DE_PEDRA, ANULAR_VENDA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
+  MENUS, DENTRO_DE_MAIS, CADASTROS, DO_FORNECEDOR, DO_ACESSO, DO_FINANCEIRO, DE_PEDIDOS, NOTA_DO_DIA, DE_PRECOS, DA_COMPRA, PEDIR_PARA, DE_ENTREGAS, VENDA_NA_PEDRA, DE_PEDRA, ANULAR_VENDA, CORRIGIR_VENDA, DO_PEDIDO, telasDe, alheiasA, inicioDe, menu, item, titulo, temMenu, estaNaTela, estaNoInicio, anotarQuadros,
 };

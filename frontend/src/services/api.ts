@@ -2,6 +2,7 @@ import type {
   AlteracaoDoPedido, ApiFailure, ApiSuccess, CatalogoDoCliente, Cliente, ClienteDaLista, ClienteParaPedir, Coleta, Compras, Configuracao, ContaDoFornecedor, ConviteAberto, DadosDaPessoa, DadosDoCliente, DadosDoEndereco, DadosDoFornecedor, DadosDoPedido, DadosDoProduto, EdicaoDoItem, Emissao, EncomendaCompleta, Encomendas, Endereco, Entregas,
   AReceber, FiltrosDasNotas, Fornecedor, Inicio, NotaPaga, NovoPagamento, PagamentoAberto, PagamentoFeito, Recebidos, UsoDoCredito, FornecedorDaLista, ItemAguardando, ItemResolvido, LancamentoGravado, LinkGerado, MinhaNotaAberta, MinhasNotas, NotaDaEntrega, NotaDoAdmin, NotaDoDia, NotaEntregue, NotasAchadas, NovaEncomenda, NovaPerda, NovoLancamento, NovoPagamentoAoFornecedor, OpcoesDaColeta, OpcoesDeEntrega, OpcoesDoPedido, OutraNota, PagamentoAoFornecedor, Painel, Pedido, PedidoDaEquipe, PedidoDaLista, PedidosPendentes, PedidosPorProduto, Perda, Perdas, Pessoa, PrecoDaCompra, PrecoNovo, PrecosDoDia, PrecosLancados, Produto, ProdutoDoCatalogo, Resolucao, Sessao, SituacaoDaMinhaNota, SituacaoDasEncomendas, Unidade,
   Lancamento, LancamentoAberto, LancamentoParaGravar, Exportacao, LancamentosDoMes, Metodo, OpcoesDoFinanceiro,
+  CorrecaoDaVenda, CorrecaoDoLancamento,
   Contagem, Estoque, FaltaNaNota, NovaContagem, NovaVendaNaPedra, UnidadeParaPedir, Usuario, VendaNaPedra, VendasDoDia,
   FinanceiroAPagar, FinanceiroAReceber, ResumoFinanceiro,
   MaisVendidos, MinhasEntregas, OrigemDaVenda, RecebidoPorPessoa,
@@ -397,6 +398,11 @@ export async function anularVendaNaPedra(id: string, motivo: string): Promise<Ve
   return (await request<{ venda: VendaNaPedra }>(`/vendas-pedra/${encodeURIComponent(id)}/anular`, { method: 'POST', body: { motivo } })).venda;
 }
 
+// Anula a errada e grava a certa de uma vez. Repetir com o mesmo `id` é seguro, como ao lançar.
+export function corrigirVendaNaPedra(errada: string, dados: CorrecaoDaVenda): Promise<{ venda: VendaNaPedra; repetido: boolean }> {
+  return request(`/vendas-pedra/${encodeURIComponent(errada)}/corrigir`, { method: 'POST', body: dados });
+}
+
 // Sem data, o servidor usa hoje.
 export function verColeta(data: string, signal?: AbortSignal): Promise<Coleta> {
   return request<Coleta>(data ? `/coleta?${new URLSearchParams({ data })}` : '/coleta', { signal });
@@ -412,6 +418,10 @@ export function lancarColeta(dados: NovoLancamento): Promise<{ lancamento: Lanca
 
 export async function anularLancamento(id: string, dados: { motivo: string; pessoaId: string }): Promise<LancamentoGravado> {
   return (await request<{ lancamento: LancamentoGravado }>(`/coleta/lancamentos/${encodeURIComponent(id)}/anular`, { method: 'POST', body: dados })).lancamento;
+}
+
+export function corrigirLancamento(errado: string, dados: CorrecaoDoLancamento): Promise<{ lancamento: LancamentoGravado; repetido: boolean }> {
+  return request(`/coleta/lancamentos/${encodeURIComponent(errado)}/corrigir`, { method: 'POST', body: dados });
 }
 
 // Sem `data`, os lançamentos sem preço de todos os dias.
@@ -606,6 +616,10 @@ export function lancarPerda(dados: NovaPerda): Promise<{ perda: Perda; repetido:
 
 export async function anularPerda(id: string, motivo: string): Promise<Perda> {
   return (await request<{ perda: Perda }>(`/perdas/${encodeURIComponent(id)}/anular`, { method: 'POST', body: { motivo } })).perda;
+}
+
+export function corrigirPerda(errada: string, dados: NovaPerda): Promise<{ perda: Perda; repetido: boolean }> {
+  return request(`/perdas/${encodeURIComponent(errada)}/corrigir`, { method: 'POST', body: dados });
 }
 
 export function verEstoque(signal?: AbortSignal): Promise<Estoque> {

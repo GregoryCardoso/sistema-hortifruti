@@ -101,7 +101,7 @@ test('a conta: total vazio vale a soma, itens arredondam um a um, e só vai o mo
 
 test('a venda repetida: a única tentada é a mesma até com o produto renomeado; com outra tentativa, valem os valores e, se empatam, o nome', () => {
   const daTela = venda({ modo: 'itens', formas: { ...VENDA_VAZIA.formas, itens: { pix: '4', dinheiro: '', cartao: '' } }, itens: [item(1, 100, 'Tomate'), item(3, 100, 'Alface')] });
-  const itens = [...daTela.itens].reverse().map(({ nome, unidade, conteudo, quantidade, precoCentavos }) => ({ nome, unidade, conteudo, quantidade, precoCentavos, totalCentavos: 0 }));
+  const itens = [...daTela.itens].reverse().map(({ nome, unidade, conteudo, quantidade, precoCentavos }) => ({ produtoUnidadeId: null, unidadeId: 'u2', aceitaFracao: true, nome, unidade, conteudo, quantidade, precoCentavos, totalCentavos: 0 }));
   const renomeados = itens.map((um) => ({ ...um, nome: `${um.nome} novo` }));
   const tentadas = (...outras: VendaAberta[]) => ({ ...daTela, envio: { id: 'x', desde: 0, direto: true, corpos: [...outras, daTela].map((uma) => JSON.stringify(corpoDaVenda(uma))) } });
   expect(mesmaVenda(gravada({ pixCentavos: 400, itens: renomeados }), tentadas())).toBe(true);
@@ -255,13 +255,13 @@ test('trocar a unidade ou o produto limpa o preço e a quantidade', async () => 
 
 test('Vendas do dia: o admin vê quem vendeu e anula; o funcionário, só as dele, sem dia nem "Anular"', async () => {
   vendas = [
-    gravada({ pixCentavos: 15500, dinheiroCentavos: 10000, itens: [{ nome: 'Tomate italiano', unidade: 'Caixa', conteudo: null, quantidade: 3, precoCentavos: 7500, totalCentavos: 22500 }] }),
+    gravada({ pixCentavos: 15500, dinheiroCentavos: 10000, itens: [{ produtoUnidadeId: 'pu1', unidadeId: null, aceitaFracao: false, nome: 'Tomate italiano', unidade: 'Caixa', conteudo: null, quantidade: 3, precoCentavos: 7500, totalCentavos: 22500 }] }),
     gravada({ id: 'v2', totalCentavos: 9000, anulacao: { motivo: 'Valor errado', em: '2026-12-30T12:00:00.000Z', por: 'Tio' } }),
   ];
   abrir(<ListaDeVendas />, '/equipe/pedra/vendas/');
   expect(await screen.findByRole('link', { name: /^Anular venda/ })).toHaveAttribute('href', expect.stringMatching(/^\/equipe\/pedra\/anular\/?\?venda=v1&data=2026-12-30$/));
   expect(texto()).toContain('Total R$ 2.000,00Pix R$ 1.200,00Dinheiro R$ 800,00Cartão R$ 0,00');
-  expect(texto()).toContain('R$ 255,0008:40, RuiPix R$ 155,00Dinheiro R$ 100,003 Caixa de Tomate italiano, a R$ 75,00Anular');
+  expect(texto()).toContain('R$ 255,0008:40, RuiPix R$ 155,00Dinheiro R$ 100,003 Caixa de Tomate italiano, a R$ 75,00CorrigirAnular');
   expect(texto()).toContain('Anulada: Valor errado');
   cleanup();
   papel = 'funcionario';
@@ -270,7 +270,7 @@ test('Vendas do dia: o admin vê quem vendeu e anula; o funcionário, só as del
   await screen.findByText('Só o total');
   expect(texto()).toContain('Suas vendas de hoje');
   expect(screen.queryByLabelText('Dia')).not.toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: /^Anular/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /^(Anular|Corrigir)/ })).not.toBeInTheDocument();
 });
 
 test('Vendas do dia: um dia que ainda não chegou volta para hoje, e não diz que o sistema caiu', async () => {

@@ -162,7 +162,7 @@ for (const papel of PAPEIS) {
         .replace(' Pagamentos Nada em aberto.', '')
         .replace(/Nenhuma entrega marcada\.|Horta de Pessoa fornecedor Nenhuma entrega ainda\.|Nenhum pedido pendente\. As notas emitidas ficam em Notas\.|Notas de \S+, \S+ Nenhuma nota para este dia\./g, 'Carregando...');
     const alheias = alheiasA(papel);
-    expect(alheias).toHaveLength({ cliente: 85, funcionario: 75, admin: 12, fornecedor: 93 }[papel]);
+    expect(alheias).toHaveLength({ cliente: 89, funcionario: 78, admin: 12, fornecedor: 97 }[papel]);
     for (const caminho of [...alheias, ...alheias.slice(0, 2).map((c) => `${c}?id=5`)]) {
       vistos.length = 0;
       await page.goto(servidor.url + caminho);

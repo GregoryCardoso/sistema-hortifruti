@@ -48,8 +48,15 @@
   color: var(--cor-texto-suave);
 }
 
-.anular {
-  align-self: flex-end;
+/* "Corrigir" e "Anular" lado a lado. Com letra ampliada, um por linha. */
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--espaco-2) var(--espaco-3);
+}
+
+.acao {
   width: auto;
   min-height: var(--toque);
 }

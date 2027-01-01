@@ -245,7 +245,7 @@ describe('o que cada um alcança', () => {
       return { campos: [...campos].sort(), texto: respostas.map(({ text }) => text).join() };
     };
     const COMBINADOS = [
-      'aBuscar', 'aceitaFracao', 'code', 'coletado', 'conteudo', 'data', 'error', 'field', 'fornecedor', 'fornecedores', 'hoje', 'id', 'lancadoEm', 'lancamento', 'lancamentos', 'linhas', 'message', 'meu', 'motivoAnulacao', 'nome',
+      'aBuscar', 'aceitaFracao', 'code', 'coletado', 'conteudo', 'data', 'error', 'field', 'fornecedor', 'fornecedorId', 'fornecedores', 'hoje', 'id', 'lancadoEm', 'lancamento', 'lancamentos', 'linhas', 'message', 'meu', 'motivoAnulacao', 'nome',
       'ontem', 'produtoUnidadeId', 'produtos', 'quantidade', 'repetido', 'success', 'tipo', 'unidade', 'unidadeId', 'unidades',
     ];
     const funcionario = await camposDe('ana');

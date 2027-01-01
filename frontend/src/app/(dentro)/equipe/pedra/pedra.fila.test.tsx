@@ -204,7 +204,7 @@ test('Envios: ninguém desfaz venda; a recusada mostra o motivo e os valores e s
   await screen.findByLabelText('Pix, em R$');
   await vender('90');
   await guardou('90,00');
-  for (const [qual, dica] of [['funcionario', 'Se estiver errada, peça ao dono para anular depois que chegar.'], ['admin', 'Se estiver errada, anule em Vendas do dia depois que chegar.']]) {
+  for (const [qual, dica] of [['funcionario', 'Se estiver errada, peça ao dono para corrigir depois que chegar.'], ['admin', 'Se estiver errada, corrija em Vendas do dia depois que chegar.']]) {
     papel = qual;
     ir = abrir('envios');
     expect(await screen.findByText(dica)).toBeInTheDocument();

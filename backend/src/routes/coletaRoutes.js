@@ -17,5 +17,11 @@ router.post(
   controller.lancar
 );
 router.post('/lancamentos/:id/anular', exigirPapel('admin', 'funcionario'), validarCorpo(['motivo'], { opcionais: ['pessoaId'] }), controller.anular);
+router.post(
+  '/lancamentos/:id/corrigir',
+  exigirPapel('admin', 'funcionario'),
+  validarCorpo(['id', 'pessoaId', 'fornecedorId', 'quantidade'], { opcionais: ['produtoUnidadeId', 'nome', 'unidadeId'], tipos: { quantidade: 'quantidade' } }),
+  controller.corrigir
+);
 
 module.exports = router;

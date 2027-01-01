@@ -9,7 +9,7 @@ import { nomeDoProduto } from '@/lib/coleta';
 import { diaDaSemana, diaDoInstante, diaEMes, hora } from '@/lib/datas';
 import { perdaEmTexto, usePerdas } from '@/lib/perdas';
 import { mostrarQuantidade } from '@/lib/quantidade';
-import { LANCAR_PERDA, telaDeAnularPerda } from '@/lib/telas';
+import { LANCAR_PERDA, telaDeAnularPerda, telaDeCorrigirPerda } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import type { Perda, Perdas } from '@/types/api';
 import styles from './Perdas.module.css';
@@ -18,6 +18,8 @@ const comMaiuscula = (texto: string) => `${texto[0].toUpperCase()}${texto.slice(
 
 function Linha({ perda }: { perda: Perda }) {
   const { id, quantidade, motivo, lancadoEm, lancadoPor, anulacao } = perda;
+  const acao = { prefetch: false, className: `${botao.button} ${botao.secundaria} ${styles.acao}` };
+  const qual = `${perdaEmTexto(perda)}, ${hora(lancadoEm)}`;
   const Texto = anulacao ? 's' : 'span';
   return (
     <li className={styles.linha}>
@@ -27,9 +29,14 @@ function Linha({ perda }: { perda: Perda }) {
       {anulacao ? (
         <span className={styles.suave}>{`Anulada: ${anulacao.motivo}`}</span>
       ) : (
-        <Link href={telaDeAnularPerda(id)} prefetch={false} className={`${botao.button} ${botao.secundaria} ${styles.anular}`} aria-label={`Anular ${perdaEmTexto(perda)}, ${hora(lancadoEm)}`}>
-          Anular
-        </Link>
+        <span className={styles.acoes}>
+          <Link {...acao} href={telaDeCorrigirPerda(id)} aria-label={`Corrigir ${qual}`}>
+            Corrigir
+          </Link>
+          <Link {...acao} href={telaDeAnularPerda(id)} aria-label={`Anular ${qual}`}>
+            Anular
+          </Link>
+        </span>
       )}
     </li>
   );

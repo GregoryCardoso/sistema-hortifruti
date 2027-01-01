@@ -35,7 +35,7 @@ async function buscar(db, id) {
     `select ${CAMPOS}, e.encomendado_por as autor_id, autor.nome as autor, quem.nome as cancelado_por, e.motivo_cancelamento,
             (select json_agg(json_build_object(
                'lancamentoId', k.id, 'quantidade', x.quantidade::text, 'lancadoEm', k.lancado_em, 'lancadoPor', q.nome, 'motivoAnulacao', k.motivo_anulacao
-             ) order by k.lancado_em, k.id)
+             ) order by k.lancado_em, k.anulado_em, k.id)
              from encomenda_coletas x join coletas k on k.id = x.coleta_id join perfis q on q.id = k.lancado_por where x.encomenda_id = e.id) as chegadas,
             (select json_agg(json_build_object('preco', y.preco_unitario::text, 'por', q.nome, 'em', y.trocado_em) order by y.definido_em desc, y.trocado_em desc)
              from encomenda_precos y join perfis q on q.id = y.definido_por where y.encomenda_id = e.id and y.trocado_em is not null) as precos_anteriores

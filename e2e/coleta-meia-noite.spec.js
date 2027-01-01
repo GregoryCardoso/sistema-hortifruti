@@ -66,7 +66,7 @@ for (const papel of ['funcionario', 'admin']) {
     // A tela ainda mostra o que mostrava. O toque é nela.
     await page.getByRole('link', { name: /^Tomate italiano/ }).tap();
     await estaNaTela(page, papel, LANCAR);
-    await expect(lancados(page)).toHaveText(/^6 de João, 12:00, (você|Rui)Anular$/);
+    await expect(lancados(page)).toHaveText(/^6 de João, 12:00, (você|Rui)CorrigirAnular$/);
     await expect(principal(page)).toContainText(`O que você lançar agora entra em hoje`);
     await expect(principal(page)).toContainText(diaEMes(AMANHA));
     await conferir(page, 'Lançar depois da meia-noite');

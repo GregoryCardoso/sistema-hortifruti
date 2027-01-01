@@ -11,13 +11,13 @@ async function lerProduto(db, { produtoUnidadeId, nome: digitado, unidadeId }) {
     if (digitado !== undefined || unidadeId !== undefined) throw invalido('produtoUnidadeId');
     const produto = ehUuid(produtoUnidadeId) && (await coletaModel.buscarProduto(db, produtoUnidadeId));
     if (!produto) throw new NotFoundError('ITEM_NAO_ENCONTRADO', 'Este produto não existe mais no cadastro.', { field: 'produtoUnidadeId' });
-    return { produtoUnidadeId, ...produto };
+    return { produtoUnidadeId: produtoUnidadeId.toLowerCase(), ...produto };
   }
   const nome = limparTexto(digitado, { field: 'nome', maximo: 80, comLetra: true });
   if (!unidadeId) throw new ValidationError('CAMPO_OBRIGATORIO', 'Preencha este campo.', { field: 'unidadeId' });
   const [unidade] = ehUuid(unidadeId) ? await unidadeModel.buscarVarias(db, [unidadeId]) : [];
   if (!unidade) throw invalido('unidadeId');
-  return { unidadeDigitadaId: unidadeId, nome, unidade: unidade.nome, aceitaFracao: unidade.aceitaFracao };
+  return { unidadeDigitadaId: unidade.id, nome, unidade: unidade.nome, aceitaFracao: unidade.aceitaFracao };
 }
 
 module.exports = { lerProduto };

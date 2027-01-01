@@ -4,8 +4,9 @@ const { mapRow, paraNumeric } = require('./modelHelpers');
 // Número só desta trava, diferente dos outros `pg_advisory` do sistema.
 const TRAVA_DAS_COMPRAS = 20270101;
 
-// As duas são sempre o primeiro comando da transação. Quem anula segura o próprio lançamento e ainda mexe em outros, que recebem a sobra:
-// sem esta trava, poderia se cruzar com quem põe preço em vários. Uma anulação não espera a outra.
+// As duas vêm sempre logo depois da conferência de quem escreve e antes de qualquer outra trava. Quem anula segura o próprio lançamento e ainda
+// mexe em outros, que recebem a sobra: sem esta trava, poderia se cruzar com quem põe preço em vários. Uma anulação não espera a outra.
+// Corrigir usa a de pôr preços, que é exclusiva: mexe nas encomendas de dois produtos, e duas correções cruzadas se esperariam para sempre.
 async function travarParaPorPrecos(db) {
   await db.query('select pg_advisory_xact_lock($1)', [TRAVA_DAS_COMPRAS]);
 }
@@ -83,6 +84,27 @@ async function trocarPrecos(db, { precos, usuarioId, agora }) {
   );
 }
 
+// Se dois lançamentos são do mesmo fornecedor, produto e unidade. O escrito à mão casa por nome e unidade, como na encomenda.
+async function saoDoMesmoProduto(db, umId, outroId) {
+  const { rowCount } = await db.query(
+    `select 1 from coletas k
+     join coletas n on n.id = $2 and n.fornecedor_id = k.fornecedor_id
+       and (n.produto_unidade_id = k.produto_unidade_id or (n.unidade_digitada_id = k.unidade_digitada_id and chave_do_nome(n.nome) = chave_do_nome(k.nome)))
+     where k.id = $1`,
+    [umId, outroId]
+  );
+  return rowCount > 0;
+}
+
+// A correção fica com o preço do errado (RN68).
+async function copiarPreco(db, { de, para, agora }) {
+  await db.query(
+    `insert into coleta_precos (coleta_id, preco_unitario, da_encomenda, definido_por, definido_em)
+     select $2, preco_unitario, da_encomenda, definido_por, $3 from coleta_precos where coleta_id = $1 and trocado_em is null`,
+    [de, para, agora]
+  );
+}
+
 // Cada encomenda que cada um destes lançamentos abateu, com o preço dela agora. Só dos lançamentos ainda sem preço.
 async function listarAbatidasSemPreco(db, ids) {
   const { rows } = await db.query(
@@ -108,4 +130,4 @@ async function herdarPrecos(db, { precos, agora }) {
   );
 }
 
-module.exports = { buscarPrecos, buscarSemPreco, herdarPrecos, listar, listarAbatidasSemPreco, travarLancamentos, travarParaAnular, travarParaPorPrecos, trocarPrecos };
+module.exports = { buscarPrecos, buscarSemPreco, copiarPreco, herdarPrecos, listar, listarAbatidasSemPreco, saoDoMesmoProduto, travarLancamentos, travarParaAnular, travarParaPorPrecos, trocarPrecos };

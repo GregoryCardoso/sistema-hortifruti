@@ -40,6 +40,7 @@ const REVISAR_PARA = `${PEDIR_PARA}revisar/`;
 export const COLETA = '/equipe/coleta/';
 const LANCAR_COLETA = `${COLETA}lancar/`;
 const ANULAR_LANCAMENTO = `${COLETA}anular/`;
+const CORRIGIR_LANCAMENTO = `${COLETA}corrigir/`;
 export const PRECOS_DA_COMPRA = `${COLETA}precos/`;
 export const ENVIOS = '/equipe/envios/';
 export const ENTREGAS = '/equipe/entregas/';
@@ -60,6 +61,7 @@ export const FORNECEDORES = '/equipe/mais/fornecedores/';
 export const PERDAS = '/equipe/mais/perdas/';
 export const LANCAR_PERDA = `${PERDAS}lancar/`;
 const ANULAR_PERDA = `${PERDAS}anular/`;
+const CORRIGIR_PERDA = `${PERDAS}corrigir/`;
 export const ESTOQUE = '/equipe/mais/estoque/';
 export const CONTAR_PRODUTO = `${ESTOQUE}contar/`;
 export const PESSOAS_DA_EQUIPE = '/equipe/mais/equipe/';
@@ -79,6 +81,8 @@ export const PEDRA = '/equipe/pedra/';
 export const PRODUTO_DA_PEDRA = `${PEDRA}produto/`;
 export const VENDAS_DA_PEDRA = `${PEDRA}vendas/`;
 const ANULAR_VENDA = `${PEDRA}anular/`;
+const CORRIGIR_VENDA = `${PEDRA}corrigir/`;
+const PRODUTO_DA_CORRECAO = `${CORRIGIR_VENDA}produto/`;
 export const FINANCEIRO = '/equipe/mais/financeiro/';
 export const A_RECEBER = `${FINANCEIRO}a-receber/`;
 export const A_PAGAR = `${FINANCEIRO}a-pagar/`;
@@ -139,6 +143,7 @@ export const TELAS: Tela[] = [
   { caminho: COLETA, titulo: 'Coleta', papeis: EQUIPE, Icone: ClipboardList },
   { caminho: LANCAR_COLETA, titulo: 'Lançar coleta', papeis: EQUIPE, dentroDe: COLETA },
   { caminho: ANULAR_LANCAMENTO, titulo: 'Anular lançamento', papeis: EQUIPE, dentroDe: LANCAR_COLETA, voltarCom: 'lancamento' },
+  { caminho: CORRIGIR_LANCAMENTO, titulo: 'Corrigir lançamento', papeis: EQUIPE, dentroDe: LANCAR_COLETA, voltarCom: 'lancamento' },
   { caminho: PRECOS_DA_COMPRA, titulo: 'Preços da compra', papeis: ADMIN, dentroDe: COLETA },
   // O que ainda não saiu do aparelho. Quem leva a ela é a faixa, em qualquer tela.
   { caminho: ENVIOS, titulo: 'Envios', papeis: EQUIPE, dentroDe: COLETA },
@@ -172,6 +177,8 @@ export const TELAS: Tela[] = [
   { caminho: PRODUTO_DA_PEDRA, titulo: 'Adicionar produto', papeis: EQUIPE, dentroDe: PEDRA },
   { caminho: VENDAS_DA_PEDRA, titulo: 'Vendas do dia', papeis: EQUIPE, dentroDe: PEDRA },
   { caminho: ANULAR_VENDA, titulo: 'Anular venda', papeis: ADMIN, dentroDe: VENDAS_DA_PEDRA },
+  { caminho: CORRIGIR_VENDA, titulo: 'Corrigir venda', papeis: ADMIN, dentroDe: VENDAS_DA_PEDRA },
+  { caminho: PRODUTO_DA_CORRECAO, titulo: 'Adicionar produto', papeis: ADMIN, dentroDe: CORRIGIR_VENDA, voltarCom: 'venda' },
   { caminho: PRODUTOS, titulo: 'Produtos', papeis: ADMIN, dentroDe: MAIS },
   { caminho: `${PRODUTOS}novo/`, titulo: 'Novo produto', papeis: ADMIN, dentroDe: PRODUTOS },
   { caminho: `${PRODUTOS}editar/`, titulo: 'Editar produto', papeis: ADMIN, dentroDe: PRODUTOS },
@@ -200,6 +207,7 @@ export const TELAS: Tela[] = [
   { caminho: PERDAS, titulo: 'Perdas', papeis: ADMIN, dentroDe: MAIS },
   { caminho: LANCAR_PERDA, titulo: 'Lançar perda', papeis: ADMIN, dentroDe: PERDAS },
   { caminho: ANULAR_PERDA, titulo: 'Anular perda', papeis: ADMIN, dentroDe: PERDAS },
+  { caminho: CORRIGIR_PERDA, titulo: 'Corrigir perda', papeis: ADMIN, dentroDe: PERDAS },
   { caminho: ESTOQUE, titulo: 'Estoque', papeis: ADMIN, dentroDe: MAIS },
   { caminho: CONTAR_PRODUTO, titulo: 'Contar produto', papeis: ADMIN, dentroDe: ESTOQUE },
   { caminho: PESSOAS_DA_EQUIPE, titulo: 'Equipe', papeis: ADMIN, dentroDe: MAIS },
@@ -228,6 +236,7 @@ export const telaDeCancelarNota = (nota: string): string => `${CANCELAR_NOTA}?no
 // `dia` é o da lista em que o lançamento foi visto: depois da meia-noite, "hoje" já é outra lista.
 export const telaDeLancar = (visto?: { lancamento: string; dia: string }): string => (visto ? `${LANCAR_COLETA}?id=${encodeURIComponent(visto.lancamento)}&data=${visto.dia}` : LANCAR_COLETA);
 export const telaDeAnular = (lancamento: string, dia: string): string => `${ANULAR_LANCAMENTO}?lancamento=${encodeURIComponent(lancamento)}&data=${dia}`;
+export const telaDeCorrigir = (lancamento: string, dia: string): string => `${CORRIGIR_LANCAMENTO}?lancamento=${encodeURIComponent(lancamento)}&data=${dia}`;
 export const verEncomenda = (id: string): string => `${ENCOMENDA_ABERTA}?id=${encodeURIComponent(id)}`;
 export const telaDoPrecoDaEncomenda = (id: string): string => `${PRECO_DA_ENCOMENDA}?encomenda=${encodeURIComponent(id)}`;
 export const telaDeCancelarEncomenda = (id: string): string => `${CANCELAR_ENCOMENDA}?encomenda=${encodeURIComponent(id)}`;
@@ -255,7 +264,10 @@ export const telaDoCredito = (cliente: string): string => `${USAR_CREDITO}?clien
 export const telaDeEstornarRecebido = (pagamento: string): string => `${ESTORNAR_RECEBIDO}?pagamento=${encodeURIComponent(pagamento)}`;
 // `dia` é o da lista em que a venda foi vista.
 export const telaDeAnularVenda = (venda: string, dia: string): string => `${ANULAR_VENDA}?venda=${encodeURIComponent(venda)}&data=${dia}`;
+export const telaDeCorrigirVenda = (venda: string, dia: string): string => `${CORRIGIR_VENDA}?venda=${encodeURIComponent(venda)}&data=${dia}`;
+export const telaDoProdutoDaCorrecao = (venda: string, dia: string): string => `${PRODUTO_DA_CORRECAO}?venda=${encodeURIComponent(venda)}&data=${dia}`;
 export const telaDeAnularPerda = (id: string): string => `${ANULAR_PERDA}?id=${encodeURIComponent(id)}`;
+export const telaDeCorrigirPerda = (id: string): string => `${CORRIGIR_PERDA}?id=${encodeURIComponent(id)}`;
 export const verLancamento = (id: string): string => `${LANCAMENTO_ABERTO}?id=${encodeURIComponent(id)}`;
 export const telaDeAnularNoFinanceiro = (id: string): string => `${ANULAR_NO_FINANCEIRO}?lancamento=${encodeURIComponent(id)}`;
 export const verCliente = (id: string): string => `${CLIENTE_ABERTO}?id=${encodeURIComponent(id)}`;

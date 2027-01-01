@@ -166,7 +166,7 @@ test('admin: Encomendas, Nova encomenda, Encomenda, Preço e Cancelar', async ({
   }
 });
 
-test('funcionário: Coleta, Lançar, Anular e Envios', async ({ browser }) => {
+test('funcionário: Coleta, Lançar, Anular, Corrigir e Envios', async ({ browser }) => {
   test.setTimeout(90_000);
   const rui = await contas.convidar('Rui', 'funcionario');
   await contas.criarPelaApi(servidor.url, rui);
@@ -185,6 +185,7 @@ test('funcionário: Coleta, Lançar, Anular e Envios', async ({ browser }) => {
     ['Lançar, com os produtos', '/equipe/coleta/lancar/', page.getByRole('button', { name: 'Verdura 21, Caixa' }), 14],
     ['Lançar', `/equipe/coleta/lancar/?id=${id}`, page.getByRole('button', { name: 'Lavoura 17' }), 13],
     ['Anular', `/equipe/coleta/anular/?lancamento=${id}`, page.getByRole('group', { name: 'Motivo' }), 2],
+    ['Corrigir', `/equipe/coleta/corrigir/?lancamento=${id}`, page.getByRole('radio', { name: 'Lavoura 10' }), 6],
   ]) {
     await page.goto(servidor.url + caminho);
     await expect(pronto).toBeVisible();
@@ -307,6 +308,30 @@ test('admin: Lançamentos, Lançar, Lançamento e Anular, do financeiro', async 
   await page.goto(`${DELE}/exportar/`);
   await expect(page.getByRole('button', { name: 'Baixar Lançamentos' })).toBeVisible();
   await conferirFoco(page, 'Exportar mês', 6);
+});
+
+test('admin: Corrigir venda, o produto da correção e Corrigir perda', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [{ id: dono }] = await sql('select id from perfis where telefone = $1', [contas.admin.telefone]);
+  const [venda, perda] = [randomUUID(), randomUUID()];
+  await sql("insert into vendas_pedra (id, data, valor_pix, vendido_por) values ($1, (now() at time zone 'America/Sao_Paulo')::date, 50, $2)", [venda, dono]);
+  for (let i = 10; i < 15; i += 1) {
+    await sql("insert into venda_pedra_itens (venda_id, produto_unidade_id, nome, unidade, quantidade, preco_unitario) values ($1, $2, $3, 'Caixa', 2, 5)", [venda, await vinculo(`Verdura ${i}`, 'Caixa'), `Verdura ${i}`]);
+  }
+  await sql("insert into perdas (id, produto_unidade_id, nome, unidade, quantidade, motivo, lancado_por) values ($1, $2, 'Verdura 10', 'Caixa', 2, 'Estragou', $3)", [perda, await vinculo('Verdura 10', 'Caixa'), dono]);
+  const { page } = await celular(browser, contas.admin);
+  await page.goto(`${servidor.url}/equipe/pedra/corrigir/?venda=${venda}`);
+  await expect(page.getByRole('button', { name: /^Tirar / })).toHaveCount(5);
+  // Cinco "Tirar", o modo, adicionar, as três formas com o botão de cada uma, e salvar.
+  await conferirFoco(page, 'Corrigir venda', 13);
+  await page.getByRole('link', { name: 'Adicionar produto' }).tap();
+  await expect(page.getByRole('button', { name: 'Verdura 21, Caixa' })).toBeVisible();
+  await conferirFoco(page, 'Produto da correção, a lista', 14);
+  await escolherProduto(page, 'Verdura 21, Caixa');
+  await conferirFoco(page, 'Produto da correção', 4);
+  await page.goto(`${servidor.url}/equipe/mais/perdas/corrigir/?id=${perda}`);
+  await expect(page.getByRole('radio', { name: 'Estragou' })).toBeChecked();
+  await conferirFoco(page, 'Corrigir perda', 5);
 });
 
 test('admin: Financeiro, A receber e A pagar', async ({ browser }) => {

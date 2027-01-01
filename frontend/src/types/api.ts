@@ -142,6 +142,8 @@ export type NotaDaLista = {
 // Só vale depois de entregue (RN29).
 export type SituacaoDoPagamento = 'a_confirmar' | 'pendente' | 'parcial' | 'pago';
 export type Metodo = 'pix' | 'dinheiro' | 'cartao';
+// O produto de um item da pedra ou de uma perda. `produtoUnidadeId` é nulo no escrito à mão, e `unidadeId`, no do catálogo.
+export type ProdutoGravado = { produtoUnidadeId: string | null; unidadeId: string | null; aceitaFracao: boolean };
 // Venda na pedra (RN42 a RN48). O `id` é criado no aparelho, e `pessoaId` só é comparado com a sessão. Forma ausente é zero. Sem `itens`, é só o total.
 export type NovaVendaNaPedra = { id: string; pessoaId: string; haSegundos: number } & CorpoDaVenda;
 // A parte que não muda entre as tentativas.
@@ -153,11 +155,13 @@ export type TotaisDaPedra = { totalCentavos: number; pixCentavos: number; dinhei
 // `vendidoPor` e `por` só vêm para o admin.
 export type VendaNaPedra = TotaisDaPedra & {
   id: string; data: string; vendidaEm: string;
-  itens: { nome: string; unidade: string; conteudo: string | null; quantidade: number; precoCentavos: number; totalCentavos: number }[];
+  itens: (ProdutoGravado & { nome: string; unidade: string; conteudo: string | null; quantidade: number; precoCentavos: number; totalCentavos: number })[];
   minha: boolean;
   vendidoPor?: string;
   anulacao: { motivo: string; em: string; por?: string } | null;
 };
+// Corrigir (RN68): a nova entra com o dia, a hora e o autor da errada, que o servidor copia. `id` é o da nova, criado no aparelho.
+export type CorrecaoDaVenda = { id: string; pessoaId: string } & CorpoDaVenda;
 // `totais` sem as anuladas. `vendas` da mais nova para a mais antiga.
 export type VendasDoDia = { hoje: string; data: string; totais: TotaisDaPedra; vendas: VendaNaPedra[] };
 export type NotaEmAberto = { id: string; numero: number; saldoCentavos: number };
@@ -248,6 +252,12 @@ export type PedidosPorProduto = { hoje: string; amanha: string; aguardando: numb
 export type LancamentoDaColeta = {
   id: string;
   fornecedor: string | null;
+  // O nome da época, que pode não ser o da linha. Falta na lista guardada no aparelho por uma versão anterior.
+  nome?: string;
+  unidade?: string;
+  conteudo?: string | null;
+  // Só vem na lista do dia, e também falta na guardada.
+  fornecedorId?: string | null;
   quantidade: number;
   lancadoEm: string;
   meu: boolean;
@@ -279,6 +289,8 @@ export type NovoLancamento = { id: string; pessoaId: string; haSegundos: number 
 // A parte que não muda entre as tentativas. É o que fica na fila do aparelho.
 // `precoCentavos` só vai do admin: nenhuma resposta da Coleta o traz de volta.
 export type CorpoDoLancamento = { fornecedorId: string; quantidade: number; precoCentavos?: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
+// Corrigir (RN68). Sem preço: o servidor mantém o que havia, se couber.
+export type CorrecaoDoLancamento = { id: string; pessoaId: string; fornecedorId: string; quantidade: number } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
 export type LancamentoGravado = LancamentoDaColeta & Pick<LinhaDaColeta, 'nome' | 'unidade' | 'conteudo'>;
 // O preço de compra, só do admin. `semPreco` de fora é de todos os dias. `totalCentavos` do fornecedor soma só o que veio aqui e tem preço.
 export type Compras = { hoje: string; data: string | null; semPreco: number; temMais: boolean; fornecedores: ComprasDoFornecedor[] };
@@ -510,7 +522,7 @@ export type ArquivoDoMes = { nome: string; titulo: string; linhas: number; conte
 export type Exportacao = { mes: string; mesAberto: boolean; arquivos: ArquivoDoMes[] };
 // O que estragou, caiu ou sumiu (RN63), só do admin. O `id` é criado no aparelho.
 export type NovaPerda = { id: string; quantidade: number; motivo?: string } & ({ produtoUnidadeId: string } | { nome: string; unidadeId: string });
-export type Perda = {
+export type Perda = ProdutoGravado & {
   id: string;
   nome: string;
   unidade: string;

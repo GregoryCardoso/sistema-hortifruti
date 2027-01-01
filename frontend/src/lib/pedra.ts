@@ -1,8 +1,8 @@
 import { keepPreviousData, queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { buscarAgora } from '@/lib/buscarAgora';
 import { ESTOQUE, FINANCEIRO, LISTA } from '@/lib/catalogo';
-import { lerPreco, reais } from '@/lib/dinheiro';
+import { lerPreco, mostrarPreco, reais } from '@/lib/dinheiro';
 import { useFila, type Envio, type TipoDeEnvio } from '@/lib/fila';
 import { useMemoria } from '@/lib/memoria';
 import { mostrarQuantidade, subtotal } from '@/lib/quantidade';
@@ -115,7 +115,7 @@ export const envioDaPedra: TipoDeEnvio = {
   aoTirar: 'Esta venda não foi gravada. Se ainda vale, salve de novo.',
   dica: ({ situacao }, papel) => {
     if (situacao === 'recusado') return null;
-    return papel === 'admin' ? 'Se estiver errada, anule em Vendas do dia depois que chegar.' : 'Se estiver errada, peça ao dono para anular depois que chegar.';
+    return papel === 'admin' ? 'Se estiver errada, corrija em Vendas do dia depois que chegar.' : 'Se estiver errada, peça ao dono para corrigir depois que chegar.';
   },
   async enviar({ id, pessoaId, corpo, haSegundos }) {
     const enviado = corpo as CorpoDaVenda;
@@ -140,6 +140,58 @@ const vendasFora = (envios: Envio[], lista: VendasDoDia | undefined) =>
   envios.filter(({ id, tipo, situacao }) => tipo === TIPO_PEDRA && situacao !== 'recusado' && !lista?.vendas.some((venda) => venda.id === id));
 export function useVendasEsperando(pessoaId: string, { data, dataUpdatedAt }: Pick<UseQueryResult<VendasDoDia>, 'data' | 'dataUpdatedAt'>): Envio[] {
   return vendasFora(useFilaSemSumir(useFila(pessoaId), dataUpdatedAt, (envios) => vendasFora(envios, data).length, PEDRA), data);
+}
+
+export const comItem = (venda: VendaAberta, item: ItemDaVenda): VendaAberta => ({ ...venda, modo: 'itens', itens: [...venda.itens, item] });
+
+// Uma venda já gravada, no formato do formulário. Os dois modos começam com o que foi recebido: quem troca de modo não digita de novo.
+export function vendaParaCorrigir({ totalCentavos, itens, ...gravada }: VendaNaPedra): VendaAberta {
+  const textos = Object.fromEntries(FORMAS.map((qual) => [qual, gravada[CAMPO_DA_FORMA[qual]] > 0 ? mostrarPreco(gravada[CAMPO_DA_FORMA[qual]]) : ''])) as Textos;
+  return {
+    modo: itens.length > 0 ? 'itens' : 'total',
+    total: mostrarPreco(totalCentavos),
+    formas: { total: textos, itens: textos },
+    itens: itens.map(({ nome, unidade, conteudo, quantidade, precoCentavos, produtoUnidadeId, unidadeId }) => ({
+      chave: crypto.randomUUID(), nome, unidade, conteudo, quantidade, precoCentavos, ...(produtoUnidadeId !== null ? { produtoUnidadeId } : { unidadeId: unidadeId ?? '' }),
+    })),
+    envio: null,
+  };
+}
+
+// A correção aberta, com o que já foi mudado. Fica à parte da venda em andamento, e continua ao ir adicionar um produto e voltar. Uma por vez.
+type Correcao = { de: string; venda: VendaAberta } | null;
+const useCorrecaoGuardada = () => useMemoria<Correcao>('correcao-da-venda', null);
+
+// "Corrigir" em Vendas do dia começa do que está gravado, e não do que ficou de uma correção abandonada.
+export function useRecomecarCorrecao() {
+  const [, guardar] = useCorrecaoGuardada();
+  return useCallback(() => guardar(null), [guardar]);
+}
+
+export function useVendaEmCorrecao(gravada: VendaNaPedra) {
+  const [guardada, guardar] = useCorrecaoGuardada();
+  const de = gravada.id;
+  const [venda, setVenda] = useState(() => (guardada?.de === de ? guardada.venda : vendaParaCorrigir(gravada)));
+  const atual = useRef(venda);
+  // Também sem mudar nada: é aqui que a tela de adicionar põe o produto.
+  useEffect(() => {
+    guardar({ de, venda: atual.current });
+  }, [de, guardar]);
+  return {
+    venda,
+    mudar(parte: Partial<VendaAberta>) {
+      atual.current = { ...atual.current, ...parte };
+      setVenda(atual.current);
+      guardar({ de, venda: atual.current });
+    },
+  };
+}
+
+// Para a tela de adicionar. `null` se a correção não está mais aberta, como depois de recarregar.
+export function useAdicionarNaCorrecao(de: string | null): ((item: ItemDaVenda) => void) | null {
+  const [guardada, guardar] = useCorrecaoGuardada();
+  if (!guardada || guardada.de !== de) return null;
+  return (item) => guardar((atual) => atual && { ...atual, venda: comItem(atual.venda, item) });
 }
 
 // Continua ao trocar de tela, e some ao recarregar ou trocar de conta. Nada disto vai para o aparelho.

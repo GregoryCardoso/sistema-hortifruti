@@ -16,11 +16,12 @@ const emUmaLinha = (texto: string) => texto.trim().replace(/\s+/g, ' ');
 
 // O produto, do catálogo ou escrito à mão, e a quantidade. É o começo de Lançar coleta e de Nova encomenda.
 // `aoTrocar` avisa que mudou o produto ou a unidade: o que valia só para o anterior, como o preço, precisa sair.
-export function useProdutoEscolhido(opcoes: OpcoesDaColeta, inicial: Escolhido | null, limparErro: () => void, aoTrocar?: () => void) {
+// `quantidadeInicial` é a que já estava gravada, ao corrigir.
+export function useProdutoEscolhido(opcoes: OpcoesDaColeta, inicial: Escolhido | null, limparErro: () => void, aoTrocar?: () => void, quantidadeInicial?: number) {
   const [doCatalogo, setDoCatalogo] = useState(inicial);
   // Escrito nesta tela. `null` enquanto não se toca em "Escrever o nome".
   const [aMao, setAMao] = useState<{ nome: string; unidadeId: string } | null>(null);
-  const [quantidade, setQuantidade] = useState<number>();
+  const [quantidade, setQuantidade] = useState(quantidadeInicial);
   const [conferiu, setConferiu] = useState(false);
   const titulo = useRef<HTMLHeadingElement>(null);
   const campoNome = useRef<HTMLInputElement>(null);
@@ -53,7 +54,19 @@ export function useProdutoEscolhido(opcoes: OpcoesDaColeta, inicial: Escolhido |
 
   function mudarUnidade(unidadeId: string) {
     setAMao((atual) => atual && { ...atual, unidadeId });
+    limparErro();
     aoTrocar?.();
+  }
+
+  // O aviso da última tentativa não vale para o que mudou depois.
+  function mudarNome(nome: string) {
+    setAMao((atual) => atual && { ...atual, nome });
+    limparErro();
+  }
+
+  function mudarQuantidade(nova: number | undefined) {
+    setQuantidade(nova);
+    limparErro();
   }
 
   // Ao enviar. Leva ao primeiro campo errado e devolve `false`.
@@ -67,7 +80,7 @@ export function useProdutoEscolhido(opcoes: OpcoesDaColeta, inicial: Escolhido |
     return false;
   }
 
-  return { opcoes, doCatalogo, aMao, setAMao, unidade, nomeCerto, produto, escolhendo, quantidade, setQuantidade, conferiu, conferir, mudarProduto, mudarUnidade, campos: { titulo, campoNome, campoUnidade, campoQuantidade } };
+  return { opcoes, doCatalogo, aMao, unidade, nomeCerto, produto, escolhendo, quantidade, conferiu, conferir, mudarNome, mudarProduto, mudarQuantidade, mudarUnidade, campos: { titulo, campoNome, campoUnidade, campoQuantidade } };
 }
 type Escolha = Omit<ReturnType<typeof useProdutoEscolhido>, 'campos'>;
 type Campos = ReturnType<typeof useProdutoEscolhido>['campos'];
@@ -77,7 +90,7 @@ export const BuscaDoProduto = ({ escolha: { opcoes, mudarProduto } }: { escolha:
 );
 
 type PropsDoProduto = { escolha: Escolha } & Pick<Campos, 'titulo' | 'campoNome' | 'campoUnidade'>;
-export function DadosDoProduto({ escolha: { opcoes, doCatalogo, aMao, setAMao, unidade, nomeCerto, conferiu, mudarProduto, mudarUnidade }, titulo, campoNome, campoUnidade }: PropsDoProduto) {
+export function DadosDoProduto({ escolha: { opcoes, doCatalogo, aMao, unidade, nomeCerto, conferiu, mudarNome, mudarProduto, mudarUnidade }, titulo, campoNome, campoUnidade }: PropsDoProduto) {
   return (
     <>
       {aMao ? (
@@ -89,7 +102,7 @@ export function DadosDoProduto({ escolha: { opcoes, doCatalogo, aMao, setAMao, u
             autoComplete="off"
             maxLength={MAXIMO_DO_NOME}
             value={aMao.nome}
-            onChange={(event) => setAMao({ ...aMao, nome: event.target.value })}
+            onChange={(event) => mudarNome(event.target.value)}
             erro={conferiu && !nomeCerto ? 'Escreva o nome do produto.' : undefined}
           />
           <Selecao
@@ -126,7 +139,7 @@ export function DadosDoProduto({ escolha: { opcoes, doCatalogo, aMao, setAMao, u
 
 type PropsDeQuanto = { escolha: Escolha; campo: RefObject<HTMLDivElement | null>; aceitaZero?: boolean };
 // Começa vazia: sugerir seria dizer quanto coletar, encomendar ou contar.
-export function QuantoDoProduto({ escolha: { aMao, unidade, produto, quantidade, setQuantidade, conferiu }, campo, aceitaZero }: PropsDeQuanto) {
+export function QuantoDoProduto({ escolha: { aMao, unidade, produto, quantidade, mudarQuantidade, conferiu }, campo, aceitaZero }: PropsDeQuanto) {
   const id = useId();
   const semQuantidade = conferiu && quantidade === undefined;
   return (
@@ -141,7 +154,7 @@ export function QuantoDoProduto({ escolha: { aMao, unidade, produto, quantidade,
         aceitaFracao={produto?.aceitaFracao ?? unidade?.aceitaFracao ?? true}
         aceitaZero={aceitaZero}
         valor={quantidade}
-        onMudar={(nova) => setQuantidade(nova ?? undefined)}
+        onMudar={(nova) => mudarQuantidade(nova ?? undefined)}
       />
       {semQuantidade && <ErroDoCampo id={`${id}-sem`}>Diga quanto.</ErroDoCampo>}
     </div>

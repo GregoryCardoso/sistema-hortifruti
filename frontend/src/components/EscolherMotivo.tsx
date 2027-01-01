@@ -8,10 +8,10 @@ import styles from './EscolherMotivo.module.css';
 const OUTRO = 'outro';
 
 // O motivo de anular ou cancelar: um dos prontos ou escrito. `erro` é o do envio; o que é do campo aparece nele, e não no fim do formulário.
-// `opcional`: nada marcado é aceito e vira texto vazio, e tocar no marcado desmarca.
-export function useMotivo(erro: ApiRequestError | null, limparErro: () => void, { opcional = false } = {}) {
-  const [escolhido, setEscolhido] = useState<string | null>(null);
-  const [escrito, setEscrito] = useState('');
+// `opcional`: nada marcado é aceito e vira texto vazio, e tocar no marcado desmarca. `inicial` é o que já estava gravado, ao corrigir: fora dos `prontos`, vai escrito.
+export function useMotivo(erro: ApiRequestError | null, limparErro: () => void, { opcional = false, inicial = null, prontos = [] }: { opcional?: boolean; inicial?: string | null; prontos?: readonly string[] } = {}) {
+  const [escolhido, setEscolhido] = useState(inicial && !prontos.includes(inicial) ? OUTRO : inicial);
+  const [escrito, setEscrito] = useState(escolhido === OUTRO ? (inicial ?? '') : '');
   const [conferiu, setConferiu] = useState(false);
   const grupo = useRef<HTMLFieldSetElement>(null);
   const campo = useRef<HTMLInputElement>(null);

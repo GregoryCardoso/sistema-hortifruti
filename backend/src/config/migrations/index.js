@@ -26,7 +26,8 @@ const v023 = require('./v023_acesso_do_fornecedor');
 const v024 = require('./v024_minhas_entregas');
 const v025 = require('./v025_contas_mais_rapidas');
 const v026 = require('./v026_versao_das_configuracoes');
+const v027 = require('./v027_corrigir');
 
-const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013, v014, v015, v016, v017, v018, v019, v020, v021, v022, v023, v024, v025, v026]);
+const MIGRATIONS = Object.freeze([v001, v002, v003, v004, v005, v006, v007, v008, v009, v010, v011, v012, v013, v014, v015, v016, v017, v018, v019, v020, v021, v022, v023, v024, v025, v026, v027]);
 
 module.exports = { MIGRATIONS };

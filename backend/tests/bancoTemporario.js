@@ -59,7 +59,8 @@ const [RESUMO_DA_V003] = /create function resumo_financeiro[\s\S]*?\$\$[\s\S]*?\
 const [PAPEL_DA_V004] = /create or replace function meu_papel[\s\S]*?\$\$[\s\S]*?\$\$;/.exec(v004.sql);
 const [EQUIPE_DA_V009] = /create function e_da_equipe[\s\S]*?\$\$[\s\S]*?\$\$;/.exec(v009.sql);
 // A v025 só troca o texto de duas contas: não há o que desfazer.
-const DESFAZER_V026 = 'alter table configuracoes drop column versao;';
+const DESFAZER_V027 = ['coletas', 'vendas_pedra', 'perdas'].map((t) => `alter table ${t} drop column corrige_id;`).join(' ');
+const DESFAZER_V026 = `${DESFAZER_V027} alter table configuracoes drop column versao;`;
 const DESFAZER_V024 = `${DESFAZER_V026} drop function minha_conta(), minhas_entregas(), meus_recebimentos(), meu_fornecedor();`;
 const DESFAZER_V023 = `${DESFAZER_V024} ${PAPEL_DA_V004} ${EQUIPE_DA_V009.replace('create', 'create or replace')}
   ${['unidades', 'produtos', 'produto_unidades', 'configuracoes'].map((t) => `alter policy ler on ${t} using ((select meu_papel()) is not null);`).join(' ')}
@@ -111,4 +112,4 @@ async function apagarEsquecidos() {
   });
 }
 
-module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, DESFAZER_V014, DESFAZER_V015, DESFAZER_V016, DESFAZER_V017, DESFAZER_V018, DESFAZER_V019, DESFAZER_V020, DESFAZER_V021, DESFAZER_V022, DESFAZER_V023, DESFAZER_V024, DESFAZER_V026, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };
+module.exports = { DESFAZER_V010, DESFAZER_V011, DESFAZER_V012, DESFAZER_V013, DESFAZER_V014, DESFAZER_V015, DESFAZER_V016, DESFAZER_V017, DESFAZER_V018, DESFAZER_V019, DESFAZER_V020, DESFAZER_V021, DESFAZER_V022, DESFAZER_V023, DESFAZER_V024, DESFAZER_V026, DESFAZER_V027, criarBanco, apagarBanco, apagarEsquecidos, pararRelogioDoRls };

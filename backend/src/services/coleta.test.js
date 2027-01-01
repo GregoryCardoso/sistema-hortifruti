@@ -75,9 +75,10 @@ test('1: 6 de João e 4 de Maria, por pessoas diferentes, dão 10, sem pedido ne
   const segundo = await lancar('admin', { fornecedorId: fornecedores.Maria, quantidade: 4 });
   expect(segundo).toMatchObject({ meu: true, lancadoPor: 'Tio' });
   const linha = { tipo: 'produto', id: vinculos['Tomate Caixa'], nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', unidadeId: unidades.Caixa, aceitaFracao: false, coletado: 10 };
+  const daEpoca = { nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg' };
   const [doJoao, daMaria] = [
-    { id: primeiro.lancamento.id, fornecedor: 'João', quantidade: 6, lancadoEm: '2026-12-27T18:00:00.000Z', motivoAnulacao: null },
-    { id: segundo.id, fornecedor: 'Maria', quantidade: 4, lancadoEm: '2026-12-27T19:00:00.000Z', motivoAnulacao: null },
+    { id: primeiro.lancamento.id, ...daEpoca, fornecedorId: fornecedores.João, fornecedor: 'João', quantidade: 6, lancadoEm: '2026-12-27T18:00:00.000Z', motivoAnulacao: null },
+    { id: segundo.id, ...daEpoca, fornecedorId: fornecedores.Maria, fornecedor: 'Maria', quantidade: 4, lancadoEm: '2026-12-27T19:00:00.000Z', motivoAnulacao: null },
   ];
   expect(await ver('ana')).toEqual({ hoje: HOJE, ontem: ONTEM, data: HOJE, linhas: [{ ...linha, lancamentos: [{ ...doJoao, meu: true }, { ...daMaria, meu: false }] }], aBuscar: [] });
   expect((await ver('admin')).linhas).toEqual([{ ...linha, lancamentos: [{ ...doJoao, meu: false, lancadoPor: 'Ana' }, { ...daMaria, meu: true, lancadoPor: 'Tio' }] }]);
@@ -101,6 +102,7 @@ test('3: produto sem pedido e escrito à mão; "Jiló" e "jilo" na mesma unidade
   expect(await linhas()).toEqual(['jilo Caixa: 5, 2 de João + 3 de Maria', 'jilo Kg: 1.5, 1.5 de João']);
   const [caixa] = (await ver()).linhas;
   expect(caixa).toMatchObject({ tipo: 'escrito', id: caixa.lancamentos[0].id, conteudo: null, unidadeId: unidades.Caixa, aceitaFracao: false });
+  expect(caixa.lancamentos).toMatchObject([{ nome: 'Jiló', unidade: 'Caixa', conteudo: null }, { nome: 'jilo', unidade: 'Caixa', conteudo: null }]);
 });
 
 test('4: opções só com o que está ativo, sem preço nem dado pessoal; id que não existe é recusado, e o desativado depois é aceito', async () => {

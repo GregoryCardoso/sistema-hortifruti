@@ -1,26 +1,19 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
-import Consulta, { NaoEncontrado } from '@/components/Consulta';
 import EscolherMotivo, { useMotivo } from '@/components/EscolherMotivo';
 import Formulario from '@/components/ui/Formulario';
-import { linhaDoLancamento, MUDA_COM_LANCAMENTO, nomeDoProduto } from '@/lib/coleta';
+import { MUDA_COM_LANCAMENTO, nomeDoProduto } from '@/lib/coleta';
 import { useGravacao } from '@/lib/envio';
-import { reverSessao, useQuemEntrou } from '@/lib/sessao';
+import { reverSessao } from '@/lib/sessao';
 import { COLETA, telaDeLancar } from '@/lib/telas';
 import { anularLancamento, ApiRequestError } from '@/services/api';
-import type { Coleta, LancamentoDaColeta, LinhaDaColeta, Usuario } from '@/types/api';
+import type { Usuario } from '@/types/api';
 import styles from '../Coleta.module.css';
+import AbrirLancamento, { type Visto } from '../AbrirLancamento';
 import { textoDoLancamento } from '../Lancados';
-import { useColetaAberta } from '../useColetaAberta';
 
 const PRONTOS = ['Quantidade errada', 'Fornecedor errado', 'Produto errado'];
-
-const Sumiu = () => <NaoEncontrado texto="Lançamento não encontrado." caminho={COLETA} acao="Ver coleta" />;
-
-type Visto = { dia: string; linha: LinhaDaColeta; lancamento: LancamentoDaColeta };
 
 function FormularioDeAnular({ usuario, dia, linha, lancamento }: Visto & { usuario: Usuario }) {
   const client = useQueryClient();
@@ -49,35 +42,16 @@ function FormularioDeAnular({ usuario, dia, linha, lancamento }: Visto & { usuar
         <h2 className={styles.titulo}>{nomeDoProduto(linha)}</h2>
         <p>{textoDoLancamento(lancamento)}</p>
       </div>
-      <p>Ele deixa de contar e continua na lista, como anulado. Depois, lance de novo do jeito certo.</p>
+      <p>{`Ele deixa de contar e continua na lista, como anulado. ${lancamento.fornecedor === null ? 'Depois, lance de novo do jeito certo.' : 'Para só mudar o que está errado, volte e toque em Corrigir.'}`}</p>
       <EscolherMotivo prontos={PRONTOS} {...{ escolha, grupo, campo }} />
     </Formulario>
   );
 }
 
-function Aberto({ id, lista: { data: dia, linhas }, usuario }: { id: string; lista: Coleta; usuario: Usuario }) {
-  const linha = linhaDoLancamento(linhas, id);
-  // O de quando a tela abriu: depois de anular, a lista muda antes de a tela trocar.
-  const [aberto, setAberto] = useState<Visto | null>(null);
-  if (!aberto && linha) setAberto({ dia, linha, lancamento: linha.lancamentos.find((l) => l.id === id)! });
-  if (!aberto) return <Sumiu />;
-  if (aberto.lancamento.motivoAnulacao !== null) return <NaoEncontrado texto="Este lançamento já foi anulado." caminho={COLETA} acao="Ver coleta" />;
-  if (!aberto.lancamento.meu && usuario.papel !== 'admin') return <NaoEncontrado texto="Só quem lançou ou o dono pode anular." caminho={COLETA} acao="Ver coleta" />;
-  return <FormularioDeAnular usuario={usuario} {...aberto} />;
-}
-
-function Tela({ usuario, id }: { usuario: Usuario; id: string }) {
-  const { consulta } = useColetaAberta(usuario.id);
-  return (
-    <Consulta consulta={consulta} avisarAntiga={false}>
-      {(lista) => <Aberto id={id} lista={lista} usuario={usuario} />}
-    </Consulta>
-  );
-}
-
 export default function AnularLancamento() {
-  const { usuario } = useQuemEntrou();
-  const id = useSearchParams().get('lancamento');
-  if (!usuario) return null;
-  return id ? <Tela key={`${usuario.id} ${id}`} usuario={usuario} id={id} /> : <Sumiu />;
+  return (
+    <AbrirLancamento jaAnulado="Este lançamento já foi anulado." semPoder="Só quem lançou ou o dono pode anular.">
+      {(visto, usuario) => <FormularioDeAnular usuario={usuario} {...visto} />}
+    </AbrirLancamento>
+  );
 }

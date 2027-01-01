@@ -372,8 +372,8 @@ test('Lançar pela linha: tudo começa vazio, os lançados do dia aparecem, e s�
   expect(screen.queryByRole('radio')).toBeNull();
   expect(screen.getByText('Não achou? Peça ao dono para cadastrar.')).toBeInTheDocument();
   const lancados = within(screen.getByRole('region', { name: 'Já lançados' }));
-  expect(lancados.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['6 de João, 08:40, vocêAnular', '4 de Maria, 09:05, Outra pessoa']);
-  expect(caminho(lancados.getByRole('link'))).toBe(`/equipe/coleta/anular/?lancamento=a&data=${hoje}`);
+  expect(lancados.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['6 de João, 08:40, vocêCorrigirAnular', '4 de Maria, 09:05, Outra pessoa']);
+  expect(lancados.getAllByRole('link').map(caminho)).toEqual(['corrigir', 'anular'].map((acao) => `/equipe/coleta/${acao}/?lancamento=a&data=${hoje}`));
 
   lancar();
   expect(screen.getByText('Diga quanto.')).toBeInTheDocument();
@@ -431,7 +431,7 @@ test('sem fornecedor cadastrado: o funcionário é avisado, e o admin tem o cami
   expect(caminho(screen.getByRole('link', { name: 'Cadastrar fornecedor' }))).toBe('/equipe/mais/fornecedores/novo/');
   expect(screen.getByRole('main')).not.toHaveTextContent('Peça ao dono');
   // Abre com a lista do aparelho, e a resposta troca o que mudou.
-  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Já lançados' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['6 de João, 08:40, AnaAnular']));
+  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Já lançados' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['6 de João, 08:40, AnaCorrigirAnular']));
 });
 
 test('sem produto escolhido: a busca no catálogo e, sem resultado, o nome escrito à mão, com a unidade', async () => {
@@ -493,7 +493,7 @@ test('aparelho cheio, resposta perdida: reenvia com o mesmo id e a hora do prime
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const [[, primeiro], [, segundo]] = enviados;
     expect(segundo).toEqual({ ...primeiro, quantidade: 7, haSegundos: 90 });
-    expect(await screen.findByText('O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: 6 Caixa de Tomate, de João. Se estiver errado, anule e lance de novo.')).toBeInTheDocument();
+    expect(await screen.findByText('O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: 6 Caixa de Tomate, de João. Se estiver errado, toque em Corrigir.')).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }

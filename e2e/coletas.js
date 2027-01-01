@@ -28,13 +28,13 @@ async function abrirColetas({ now } = {}) {
     await contas.entrarPelaApi(context, servidor.url, pessoa);
     return { context, page: await context.newPage() };
   }
-  // Direto no banco, para outro dia ou muitas linhas. O dia vale ao meio-dia de São Paulo.
+  // Direto no banco, para outro dia ou muitas linhas. O dia vale ao meio-dia de São Paulo. A hora vai até o milissegundo, como a da API.
   async function gravar(pessoa, { quantidade, fornecedor = 'João', produto = 'Tomate italiano', unidade = 'Caixa', dias = 0 }) {
     const id = randomUUID();
     await sql(
       `insert into coletas (id, produto_unidade_id, nome, unidade, conteudo, fornecedor_id, quantidade, lancado_por, lancado_em)
        select $1, v.id, $3, $4, v.conteudo, (select id from fornecedores where nome = $5), $6, $7,
-         case when $8::int = 0 then now() else ((now() at time zone 'America/Sao_Paulo')::date + $8::int + time '12:00') at time zone 'America/Sao_Paulo' end
+         case when $8::int = 0 then date_trunc('milliseconds', now()) else ((now() at time zone 'America/Sao_Paulo')::date + $8::int + time '12:00') at time zone 'America/Sao_Paulo' end
        from produto_unidades v where v.id = $2`,
       [id, await vinculo(produto, unidade), produto, unidade, fornecedor, quantidade, await idDe(pessoa), dias]
     );

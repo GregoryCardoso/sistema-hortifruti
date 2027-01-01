@@ -64,6 +64,14 @@
   min-height: var(--toque);
 }
 
+/* "Corrigir" e "Anular" lado a lado. Com letra ampliada, um por linha. */
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--espaco-2) var(--espaco-3);
+}
+
 /* Os dois modos lado a lado, e o nome da forma com o campo dela. Com letra ampliada, um por linha. */
 .modos,
 .forma {

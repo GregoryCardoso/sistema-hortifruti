@@ -54,7 +54,7 @@
   list-style: none;
 }
 
-/* Com letra ampliada, "Anular" passa para a linha de baixo. */
+/* Com letra ampliada, "Corrigir" e "Anular" passam para a linha de baixo. */
 .lancado {
   display: flex;
   flex-wrap: wrap;
@@ -73,6 +73,12 @@
   flex: 1 1 9rem;
   min-width: 0;
   padding: var(--espaco-2) 0;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--espaco-4);
 }
 
 .motivo {

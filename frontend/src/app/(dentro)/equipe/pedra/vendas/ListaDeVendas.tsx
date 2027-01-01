@@ -7,10 +7,10 @@ import Consulta from '@/components/Consulta';
 import botao from '@/components/ui/Button.module.css';
 import { diaEHora, hora } from '@/lib/datas';
 import { reais } from '@/lib/dinheiro';
-import { CAMPO_DA_FORMA, DIA_DA_PEDRA, FORMAS, useVendasDoDia, useVendasEsperando } from '@/lib/pedra';
+import { CAMPO_DA_FORMA, DIA_DA_PEDRA, FORMAS, useRecomecarCorrecao, useVendasDoDia, useVendasEsperando } from '@/lib/pedra';
 import { METODOS } from '@/lib/recebimentos';
 import { useQuemEntrou } from '@/lib/sessao';
-import { PEDRA, telaDeAnularVenda } from '@/lib/telas';
+import { PEDRA, telaDeAnularVenda, telaDeCorrigirVenda } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
 import { ApiRequestError } from '@/services/api';
 import type { Usuario, VendaNaPedra, VendasDoDia } from '@/types/api';
@@ -20,7 +20,10 @@ import styles from '../Pedra.module.css';
 
 function Linha({ venda, dia, admin }: { venda: VendaNaPedra; dia: string; admin: boolean }) {
   const { id, totalCentavos, vendidaEm, vendidoPor, anulacao } = venda;
+  const recomecarCorrecao = useRecomecarCorrecao();
   const quando = [hora(vendidaEm), vendidoPor].filter(Boolean).join(', ');
+  const acao = { prefetch: false, className: `${botao.button} ${botao.secundaria} ${styles.acao}` };
+  const qual = `venda de ${reais(totalCentavos)}, ${quando}`;
   if (anulacao) {
     return (
       <li className={styles.linha}>
@@ -37,9 +40,14 @@ function Linha({ venda, dia, admin }: { venda: VendaNaPedra; dia: string; admin:
       <span>{quando}</span>
       <DetalhesDaVenda venda={venda} />
       {admin && (
-        <Link href={telaDeAnularVenda(id, dia)} prefetch={false} className={`${botao.button} ${botao.secundaria} ${styles.acao}`} aria-label={`Anular venda de ${reais(totalCentavos)}, ${quando}`}>
-          Anular
-        </Link>
+        <span className={styles.acoes}>
+          <Link {...acao} href={telaDeCorrigirVenda(id, dia)} onClick={recomecarCorrecao} aria-label={`Corrigir ${qual}`}>
+            Corrigir
+          </Link>
+          <Link {...acao} href={telaDeAnularVenda(id, dia)} aria-label={`Anular ${qual}`}>
+            Anular
+          </Link>
+        </span>
       )}
     </li>
   );

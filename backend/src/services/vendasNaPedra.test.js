@@ -98,11 +98,12 @@ test('3: com itens do catálogo, em Kg quebrado e escrito à mão; o mesmo produ
   await sql('update produtos set ativo = false');
   const { venda } = await certo(vender('admin', { pixCentavos: 30625, itens }), 201);
   await sql("update produtos set nome = 'Outro nome'");
+  const deCatalogo = (produtoUnidadeId, aceitaFracao) => ({ produtoUnidadeId, unidadeId: null, aceitaFracao });
   const esperados = [
-    { nome: 'Jiló', unidade: 'Kg', conteudo: null, quantidade: 0.125, precoCentavos: 0, totalCentavos: 0 },
-    { nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', quantidade: 3, precoCentavos: 7500, totalCentavos: 22500 },
-    { nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', quantidade: 1, precoCentavos: 7000, totalCentavos: 7000 },
-    { nome: 'Tomate', unidade: 'Kg', conteudo: null, quantidade: 2.5, precoCentavos: 450, totalCentavos: 1125 },
+    { produtoUnidadeId: null, unidadeId: unidadeKg, aceitaFracao: true, nome: 'Jiló', unidade: 'Kg', conteudo: null, quantidade: 0.125, precoCentavos: 0, totalCentavos: 0 },
+    { ...deCatalogo(caixa, false), nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', quantidade: 3, precoCentavos: 7500, totalCentavos: 22500 },
+    { ...deCatalogo(caixa, false), nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', quantidade: 1, precoCentavos: 7000, totalCentavos: 7000 },
+    { ...deCatalogo(kg, true), nome: 'Tomate', unidade: 'Kg', conteudo: null, quantidade: 2.5, precoCentavos: 450, totalCentavos: 1125 },
   ];
   const { vendas } = await listar('admin');
   expect(vendas).toEqual([venda]);

@@ -120,7 +120,7 @@ function FormularioDeLancar({ usuario, opcoes, hoje, deHoje, dia, doDia, semRede
         return null;
       }
       if (!repetido || igual) return emTexto(lancamento);
-      avisarFalha(`O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: ${emTexto(lancamento)}. Se estiver errado, anule e lance de novo.`);
+      avisarFalha(`O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: ${emTexto(lancamento)}. Se estiver errado, toque em Corrigir.`);
       return null;
     } catch (err) {
       if (!(err instanceof ApiRequestError)) throw err;
@@ -232,11 +232,11 @@ function Tela({ usuario, id }: { usuario: Usuario; id: string | null }) {
   const { falha } = useQuemEntrou();
   const semRede = doDia.semRede || deHoje.semRede || (falha !== null && semResposta(falha));
 
-  // O produto da linha tocada. Só espera a lista se ela não estiver na memória nem no aparelho. Depois de aberta, a tela não volta a esperar.
+  // O produto da linha tocada. Só espera a lista se ela não estiver na memória nem no aparelho: a do que acabou de ser corrigido vem na próxima. Depois de aberta, a tela não volta a esperar.
   const [inicial, setInicial] = useState<{ produto: Escolhido | null } | null>(null);
   if (!inicial) {
     const achada = id === null ? undefined : [consulta.data, coletaDoAparelho(usuario.id)?.valor].flatMap((lista) => linhaDoLancamento(lista?.linhas ?? [], id) ?? [])[0];
-    if (id === null || achada || !consulta.isLoading) setInicial({ produto: daLinha(achada) });
+    if (id === null || achada || !consulta.isFetching) setInicial({ produto: daLinha(achada) });
   }
 
   if (!opcoes.data) {

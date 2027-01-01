@@ -57,8 +57,11 @@ async function somarPendentes(db, data = null) {
   return rows.map((row) => mapRow(row, { quantidade: ['total', 'a_chegar'] }));
 }
 
+// O último lançamento que vale. O corrigido e o errado têm a mesma hora (RN68).
+const O_QUE_VALE = '(k.anulado_em is not null), k.lancado_em desc, k.id';
+
 // O que foi lançado no dia, em São Paulo, por produto e unidade. O escrito à mão soma por nome e unidade. Soma em numeric.
-// O nome é o do lançamento, e o da linha é o do último. A marcação antiga zerada não aparece.
+// Cada lançamento traz o nome da época, e o da linha é o do último que vale. A marcação antiga zerada não aparece.
 // Quem lançou só vai com `comAutores`, para o admin.
 async function listar(db, { data, usuarioId, comAutores }) {
   const { rows } = await db.query(
@@ -69,13 +72,13 @@ async function listar(db, { data, usuarioId, comAutores }) {
          and quantidade > 0
      ), por_linha as (
        select k.produto_unidade_id, k.unidade_digitada_id, (array_agg(k.id order by k.lancado_em, k.id))[1] as primeiro,
-              (array_agg(k.nome order by k.lancado_em desc, k.id))[1] as nome, (array_agg(k.unidade order by k.lancado_em desc, k.id))[1] as unidade,
-              (array_agg(k.conteudo order by k.lancado_em desc, k.id))[1] as conteudo,
+              (array_agg(k.nome order by ${O_QUE_VALE}))[1] as nome, (array_agg(k.unidade order by ${O_QUE_VALE}))[1] as unidade,
+              (array_agg(k.conteudo order by ${O_QUE_VALE}))[1] as conteudo,
               coalesce(sum(k.quantidade) filter (where k.anulado_em is null), 0) as coletado,
               json_agg(json_build_object(
-                'id', k.id, 'fornecedor', f.nome, 'quantidade', k.quantidade::text, 'lancadoEm', k.lancado_em, 'meu', k.lancado_por = $2,
+                'id', k.id, 'nome', k.nome, 'unidade', k.unidade, 'conteudo', k.conteudo, 'fornecedorId', k.fornecedor_id, 'fornecedor', f.nome, 'quantidade', k.quantidade::text, 'lancadoEm', k.lancado_em, 'meu', k.lancado_por = $2,
                 'motivoAnulacao', k.motivo_anulacao${comAutores ? ", 'lancadoPor', autor.nome" : ''}
-              ) order by k.lancado_em, k.id) as lancamentos
+              ) order by k.lancado_em, k.anulado_em, k.id) as lancamentos
        from do_dia k
        left join fornecedores_da_coleta() f on f.id = k.fornecedor_id
        ${comAutores ? 'join perfis autor on autor.id = k.lancado_por' : ''}
@@ -124,13 +127,19 @@ async function buscar(db, id) {
   return mapRow(rows[0], { quantidade: ['quantidade'] });
 }
 
+// Se este `id` é de uma correção, qual lançamento ela corrige e quem corrigiu (RN68).
+async function buscarCorrecao(db, id) {
+  const { rows } = await db.query('select n.corrige_id, e.anulado_por as corrigido_por_id from coletas n left join coletas e on e.id = n.corrige_id where n.id = $1', [id]);
+  return mapRow(rows[0]);
+}
+
 // Diz se gravou. Com o mesmo `id` ao mesmo tempo, só o primeiro grava, e os outros esperam por ele.
-async function lancar(db, { id, produtoUnidadeId = null, unidadeDigitadaId = null, nome, unidade, conteudo = null, fornecedorId, quantidade, usuarioId, lancadoEm, agora }) {
+async function lancar(db, { id, produtoUnidadeId = null, unidadeDigitadaId = null, nome, unidade, conteudo = null, fornecedorId, quantidade, usuarioId, lancadoEm, agora, corrigeId = null }) {
   const { rowCount } = await db.query(
-    `insert into coletas (id, produto_unidade_id, unidade_digitada_id, nome, unidade, conteudo, fornecedor_id, quantidade, lancado_por, lancado_em, recebido_em)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `insert into coletas (id, produto_unidade_id, unidade_digitada_id, nome, unidade, conteudo, fornecedor_id, quantidade, lancado_por, lancado_em, recebido_em, corrige_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      on conflict (id) do nothing`,
-    [id, produtoUnidadeId, unidadeDigitadaId, nome, unidade, conteudo, fornecedorId, quantidade, usuarioId, lancadoEm, agora]
+    [id, produtoUnidadeId, unidadeDigitadaId, nome, unidade, conteudo, fornecedorId, quantidade, usuarioId, lancadoEm, agora, corrigeId]
   );
   return rowCount > 0;
 }
@@ -147,4 +156,4 @@ async function listarMarcados(db, pedidoId) {
   return rows.map(({ id }) => id);
 }
 
-module.exports = { ENCOMENDADO, anular, buscar, buscarProduto, lancar, listar, listarFornecedores, listarMarcados, somarPendentes };
+module.exports = { ENCOMENDADO, anular, buscar, buscarCorrecao, buscarProduto, lancar, listar, listarFornecedores, listarMarcados, somarPendentes };

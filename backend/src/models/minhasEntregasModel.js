@@ -21,7 +21,7 @@ async function listarEntregas(db, inicio) {
   const { rows } = await db.query(
     `select id, lancado_em, nome, unidade, conteudo, quantidade, preco, total, anulada from minhas_entregas()
      where lancado_em >= $1::date::timestamp at time zone 'America/Sao_Paulo' and lancado_em < ($1::date + interval '1 month') at time zone 'America/Sao_Paulo'
-     order by lancado_em desc, id`,
+     order by lancado_em desc, anulada, id`,
     [inicio]
   );
   return rows.map((row) => mapRow(row, { dinheiro: ['preco', 'total'], quantidade: ['quantidade'] }));

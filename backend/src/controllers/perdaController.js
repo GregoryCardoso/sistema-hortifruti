@@ -14,4 +14,9 @@ async function anular(req, res) {
   res.json({ success: true, data: { perda: await perdaService.anular(req.app.locals, req.usuario.id, req.params.id, req.body) } });
 }
 
-module.exports = { anular, lancar, listar };
+async function corrigir(req, res) {
+  const data = await perdaService.corrigir(req.app.locals, req.usuario.id, req.params.id, req.body);
+  res.status(data.repetido ? 200 : 201).json({ success: true, data });
+}
+
+module.exports = { anular, corrigir, lancar, listar };

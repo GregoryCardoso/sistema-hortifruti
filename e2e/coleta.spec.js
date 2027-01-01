@@ -41,7 +41,7 @@ test('duas pessoas lançam o mesmo produto de dois fornecedores, e a coleta most
   await abrir(doAdmin, 'admin');
   await doAdmin.getByRole('link', { name: /^Tomate italiano/ }).tap();
   await estaNaTela(doAdmin, 'admin', LANCAR);
-  await expect(lancados(doAdmin)).toHaveText(/^6 de João, \d\d:\d\d, RuiAnular$/);
+  await expect(lancados(doAdmin)).toHaveText(/^6 de João, \d\d:\d\d, RuiCorrigirAnular$/);
   await expect(doAdmin.getByRole('link', { name: 'Cadastrar fornecedor' })).toBeVisible();
   await lancarTudo(doAdmin, 'admin', { nome: CAIXA, quantidade: '4', fornecedor: 'Maria' });
   // Kg não se soma com Caixa, e o que não está no catálogo é escrito.
@@ -85,7 +85,7 @@ test('anular: só o próprio, com motivo, e deixa de contar; o admin anula o de 
   await abrir(page);
   await page.getByRole('link', { name: /^Tomate italiano/ }).tap();
   await expect(lancados(page)).toHaveCount(2);
-  expect((await lancados(page).allTextContents()).sort()).toEqual([expect.stringMatching(/^4 de Maria, \d\d:\d\d, Outra pessoa$/), expect.stringMatching(/^6 de João, \d\d:\d\d, vocêAnular$/)]);
+  expect((await lancados(page).allTextContents()).sort()).toEqual([expect.stringMatching(/^4 de Maria, \d\d:\d\d, Outra pessoa$/), expect.stringMatching(/^6 de João, \d\d:\d\d, vocêCorrigirAnular$/)]);
   await principal(page).getByRole('link', { name: /^Anular 6 de João/ }).tap();
   await estaNaTela(page, 'funcionario', ANULAR);
   await page.getByRole('button', { name: 'Anular lançamento' }).tap();
@@ -126,7 +126,7 @@ test('dia: o funcionário vê e anula o de ontem, e anteontem só o admin; o nov
   await expect(tituloDo(page, ontem)).toBeVisible();
   await page.getByRole('link', { name: /^Tomate italiano/ }).tap();
   await expect(principal(page)).toContainText(new RegExp(`O que você lançar agora entra em hoje, .+${diaEMes(hoje)}\\.`));
-  await expect(lancados(page)).toHaveText(/^3 de João, 12:00, vocêAnular$/);
+  await expect(lancados(page)).toHaveText(/^3 de João, 12:00, vocêCorrigirAnular$/);
   await conferir(page, 'lançar vendo ontem');
   await principal(page).getByRole('link', { name: /^Anular 3/ }).tap();
   await page.getByRole('radio', { name: 'Produto errado' }).check();

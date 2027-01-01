@@ -1,23 +1,21 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import Consulta from '@/components/Consulta';
 import EscolherMotivo, { useMotivo } from '@/components/EscolherMotivo';
 import Formulario from '@/components/ui/Formulario';
-import { SO_AO_ABRIR } from '@/lib/catalogo';
 import { podeTerGravado } from '@/lib/contaDoFornecedor';
 import { FalhaParcial, useGravacao } from '@/lib/envio';
 import { useFalhas } from '@/lib/memoria';
-import { MUDA_COM_PERDA, perdaEmTexto } from '@/lib/perdas';
+import { MOTIVOS_DA_PERDA, MUDA_COM_PERDA, perdaEmTexto, useOpcoesDaPerda } from '@/lib/perdas';
 import { useQuemEntrou } from '@/lib/sessao';
 import { PERDAS } from '@/lib/telas';
-import { ApiRequestError, lancarPerda, semResposta, verOpcoesDaColeta } from '@/services/api';
+import { ApiRequestError, lancarPerda, semResposta } from '@/services/api';
 import type { OpcoesDaColeta } from '@/types/api';
 import { paraEnviar, type Escolhido } from '../../../coleta/lancar/produto';
 import { BuscaDoProduto, DadosDoProduto, QuantoDoProduto, useProdutoEscolhido } from '../../../coleta/lancar/ProdutoEscolhido';
 
-const PRONTOS = ['Estragou', 'Caiu ou amassou', 'Sumiu'];
 const emUmaLinha = (texto: string) => texto.trim().replace(/\s+/g, ' ');
 
 function FormularioDePerda({ opcoes }: { opcoes: OpcoesDaColeta }) {
@@ -41,7 +39,7 @@ function FormularioDePerda({ opcoes }: { opcoes: OpcoesDaColeta }) {
       avisarFalha(
         perda.anulacao
           ? `A perda já tinha chegado e foi anulada: ${perdaEmTexto(perda)}. Se ainda vale, lance de novo.`
-          : `O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: ${perdaEmTexto(perda)}. Se estiver errado, anule e lance de novo.`
+          : `O primeiro envio já tinha chegado, e o que você mudou depois não foi gravado. Ficou: ${perdaEmTexto(perda)}. Se estiver errado, toque em Corrigir.`
       );
       return null;
     } catch (err) {
@@ -75,14 +73,13 @@ function FormularioDePerda({ opcoes }: { opcoes: OpcoesDaColeta }) {
     <Formulario erro={erro && !motivo.escolha.doCampo ? erro.message : undefined} botao="Lançar perda" botaoPreso enviando={enviando} onEnviar={aoEnviar}>
       <DadosDoProduto escolha={produtoEscolhido} titulo={campos.titulo} campoNome={campos.campoNome} campoUnidade={campos.campoUnidade} />
       <QuantoDoProduto escolha={produtoEscolhido} campo={campos.campoQuantidade} />
-      <EscolherMotivo titulo="O que houve (opcional)" prontos={PRONTOS} escolha={motivo.escolha} grupo={motivo.grupo} campo={motivo.campo} />
+      <EscolherMotivo titulo="O que houve (opcional)" prontos={MOTIVOS_DA_PERDA} escolha={motivo.escolha} grupo={motivo.grupo} campo={motivo.campo} />
     </Formulario>
   );
 }
 
 function Tela({ usuarioId }: { usuarioId: string }) {
-  // Busca ao abrir e nunca com o formulário aberto, como em Nova encomenda. Lançar perda já exige internet.
-  const consulta = useQuery({ queryKey: ['opcoes-da-perda', usuarioId], queryFn: ({ signal }) => verOpcoesDaColeta(signal), ...SO_AO_ABRIR });
+  const consulta = useOpcoesDaPerda(usuarioId);
   return (
     <Consulta consulta={consulta} avisarAntiga={false}>
       {(opcoes) => <FormularioDePerda opcoes={opcoes} />}

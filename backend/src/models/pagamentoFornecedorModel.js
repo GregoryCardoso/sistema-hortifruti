@@ -33,7 +33,7 @@ async function listarLancamentos(db, { fornecedorId, inicio }) {
      left join coleta_precos v on v.coleta_id = k.id and v.trocado_em is null
      where k.fornecedor_id = $1
        and k.lancado_em >= $2::date::timestamp at time zone 'America/Sao_Paulo' and k.lancado_em < ($2::date + interval '1 month') at time zone 'America/Sao_Paulo'
-     order by k.lancado_em desc, k.id`,
+     order by k.lancado_em desc, k.anulado_em desc, k.id`,
     [fornecedorId, inicio]
   );
   return rows.map((row) => mapRow(row, { dinheiro: ['preco', 'total'], quantidade: ['quantidade'] }));

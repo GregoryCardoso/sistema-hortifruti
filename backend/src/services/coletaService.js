@@ -11,6 +11,7 @@ const encomendaModel = require('../models/encomendaModel');
 const fornecedorModel = require('../models/fornecedorModel');
 const { lerProdutos, lerUnidades } = require('./catalogoService');
 const compraService = require('./compraService');
+const { comNomeDaEpoca, conferirMudanca, corrigir: trocar, mesmosItens } = require('./correcao');
 const encomendaService = require('./encomendaService');
 const { horaDoToque } = require('./horaDoToque');
 const { invalido } = require('./notaService');
@@ -78,10 +79,18 @@ function conferirPessoa(pessoaId, usuario) {
   if (pessoaId !== usuario.id) throw new ConflictError('OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
 }
 
+async function lerLancamento(db, { fornecedorId, quantidade, ...qual }) {
+  const produto = await lerProduto(db, qual);
+  conferirQuantidades([{ ...produto, quantidade }], 'quantidade');
+  const fornecedor = ehUuid(fornecedorId) && (await fornecedorModel.buscar(db, fornecedorId));
+  if (!fornecedor) throw new NotFoundError('FORNECEDOR_NAO_ENCONTRADO', 'Fornecedor não encontrado. Escolha outro na lista.', { field: 'fornecedorId' });
+  return { ...produto, fornecedorId: fornecedor.id, quantidade };
+}
+
 // `pessoaId` é de quem estava no aparelho ao lançar: se a conta mudou, nada é gravado no nome de outra pessoa.
 // Reenviar com o mesmo `id` devolve o que está gravado, mesmo anulado, antes de conferir qualquer regra. O preço também não muda.
 // O preço de compra só entra: nada daqui o devolve, nem para o admin (RN61).
-async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quantidade, haSegundos, precoCentavos, ...qual }) {
+async function lancar({ pool, now }, usuario, { id, pessoaId, haSegundos, precoCentavos, ...digitado }) {
   conferirPessoa(pessoaId, usuario);
   if (!ehUuid(id)) throw invalido('id');
   const agora = now();
@@ -90,12 +99,7 @@ async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quan
     if (gravado) return { lancamento: doMesmoAutor(gravado, usuario), repetido: true };
     if (precoCentavos !== undefined) compraService.conferirPrecoAoLancar(precoCentavos, usuario);
     const lancadoEm = horaDoToque(agora, haSegundos);
-    const produto = await lerProduto(db, qual);
-    conferirQuantidades([{ ...produto, quantidade }], 'quantidade');
-    if (!ehUuid(fornecedorId) || !(await fornecedorModel.buscar(db, fornecedorId))) {
-      throw new NotFoundError('FORNECEDOR_NAO_ENCONTRADO', 'Fornecedor não encontrado. Escolha outro na lista.', { field: 'fornecedorId' });
-    }
-    const novo = await coletaModel.lancar(db, { id, ...produto, fornecedorId, quantidade, usuarioId: usuario.id, lancadoEm, agora });
+    const novo = await coletaModel.lancar(db, { id, ...(await lerLancamento(db, digitado)), usuarioId: usuario.id, lancadoEm, agora });
     const lancamento = await coletaModel.buscar(db, id);
     if (novo) {
       if (precoCentavos !== undefined) await compraModel.trocarPrecos(db, { precos: [{ lancamentoId: id, precoCentavos }], usuarioId: usuario.id, agora });
@@ -107,8 +111,12 @@ async function lancar({ pool, now }, usuario, { id, pessoaId, fornecedorId, quan
   });
 }
 
+// Para anular e corrigir, o funcionário só alcança o próprio, de hoje ou ontem: o resto é como se não existisse.
+const alcanca = ({ autorId, lancadoEm }, usuario, agora) =>
+  usuario.papel === 'admin' || (autorId === usuario.id && funcionarioVe(diaEmSaoPaulo(lancadoEm), diasDe(agora)));
+
 // `pessoaId` é o mesmo de lançar. Um app ainda não atualizado não o envia.
-// Repetir não muda nada. O funcionário só alcança o próprio, de hoje ou ontem: o resto é como se não existisse.
+// Repetir não muda nada.
 async function anular({ pool, now }, usuario, id, { motivo: digitado, pessoaId = usuario.id }) {
   conferirPessoa(pessoaId, usuario);
   if (!ehUuid(id)) throw naoEncontrado();
@@ -117,8 +125,7 @@ async function anular({ pool, now }, usuario, id, { motivo: digitado, pessoaId =
   return escrever(pool, async (db) => {
     await compraModel.travarParaAnular(db);
     const atual = await coletaModel.buscar(db, id);
-    const alcanca = atual && (usuario.papel === 'admin' || (atual.autorId === usuario.id && funcionarioVe(diaEmSaoPaulo(atual.lancadoEm), diasDe(agora))));
-    if (!alcanca) throw naoEncontrado();
+    if (!atual || !alcanca(atual, usuario, agora)) throw naoEncontrado();
     const anulou = await coletaModel.anular(db, { id, motivo, usuarioId: usuario.id, agora });
     // A marcação antiga, sem fornecedor, nunca abateu nada.
     if (anulou && atual.fornecedorId) await compraService.herdar(db, await encomendaService.passarSobra(db, atual), agora);
@@ -126,4 +133,40 @@ async function anular({ pool, now }, usuario, id, { motivo: digitado, pessoaId =
   });
 }
 
-module.exports = { anular, lancar, opcoes, ver };
+// RN68. Exige internet, por isso não recebe a hora: ela e o autor são os do errado. O preço também nunca vem daqui.
+async function corrigir({ pool, now }, usuario, id, { id: novoId, pessoaId, ...digitado }) {
+  conferirPessoa(pessoaId, usuario);
+  const agora = now();
+  return escrever(pool, async (db) => {
+    await compraModel.travarParaPorPrecos(db);
+    const { gravado, repetido } = await trocar(db, {
+      model: coletaModel, id, novoId, usuarioId: usuario.id, agora, naoEncontrado,
+      jaAnulado: 'Este lançamento já foi anulado ou corrigido. Confira na lista.',
+      conferirAlcance(errado) {
+        if (!alcanca(errado, usuario, agora)) throw naoEncontrado();
+        // Só a marcação de antes da 1.10 não tem fornecedor.
+        if (!errado.fornecedorId) throw new ConflictError('LANCAMENTO_ANTIGO', 'Este lançamento é antigo. Anule e lance de novo.');
+      },
+      async preparar(errado) {
+        const certo = await lerLancamento(db, digitado);
+        conferirMudanca(certo.fornecedorId !== errado.fornecedorId || !mesmosItens([errado], [certo]));
+        return comNomeDaEpoca(certo, [errado]);
+      },
+      async gravar(errado, dados) {
+        if (!(await coletaModel.lancar(db, { ...dados, lancadoEm: errado.lancadoEm }))) return false;
+        const mesmo = await compraModel.saoDoMesmoProduto(db, errado.id, dados.id);
+        if (mesmo) await compraModel.copiarPreco(db, { de: errado.id, para: dados.id, agora });
+        // O novo já conta: se o produto e o fornecedor são os mesmos, ele disputa a encomenda aqui, na ordem da hora dele.
+        const receberam = [...(await encomendaService.passarSobra(db, errado)), ...(await encomendaService.abater(db, await coletaModel.buscar(db, dados.id)))];
+        // O mesmo produto e fornecedor já tem o preço que o errado tinha, ou nenhum: o da encomenda pode ter mudado depois de chegar (RN61).
+        const herdam = new Set(receberam);
+        if (mesmo) herdam.delete(dados.id);
+        await compraService.herdar(db, [...herdam], agora);
+        return true;
+      },
+    });
+    return { lancamento: paraTela(gravado, usuario), repetido };
+  });
+}
+
+module.exports = { anular, corrigir, lancar, opcoes, ver };

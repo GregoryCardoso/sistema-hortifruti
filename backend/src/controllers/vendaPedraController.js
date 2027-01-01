@@ -14,4 +14,9 @@ async function anular(req, res) {
   res.json({ success: true, data: { venda: await vendaPedraService.anular(req.app.locals, req.usuario, req.params.id, req.body) } });
 }
 
-module.exports = { anular, listar, registrar };
+async function corrigir(req, res) {
+  const data = await vendaPedraService.corrigir(req.app.locals, req.usuario, req.params.id, req.body);
+  res.status(data.repetido ? 200 : 201).json({ success: true, data });
+}
+
+module.exports = { anular, corrigir, listar, registrar };

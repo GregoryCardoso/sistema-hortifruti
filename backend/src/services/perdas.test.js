@@ -60,12 +60,12 @@ test('1 e 3: do catálogo, em Kg quebrado e escrita à mão, com e sem motivo, s
   const { perda, repetido } = await certo(lancar('admin', { motivo: ' Estragou ' }), 201);
   expect(repetido).toBe(false);
   expect(perda).toEqual({
-    id: perda.id, nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', quantidade: 2, motivo: 'Estragou', lancadoEm: '2026-12-28T10:00:00.000Z', lancadoPor: expect.any(String), anulacao: null,
+    id: perda.id, produtoUnidadeId: caixa, unidadeId: null, aceitaFracao: false, nome: 'Tomate', unidade: 'Caixa', conteudo: '20 kg', quantidade: 2, motivo: 'Estragou', lancadoEm: '2026-12-28T10:00:00.000Z', lancadoPor: expect.any(String), anulacao: null,
   });
   relogio.agora += 60_000;
   expect((await certo(lancar('admin', { produtoUnidadeId: kg, quantidade: 3.5 }), 201)).perda).toMatchObject({ unidade: 'Kg', quantidade: 3.5, motivo: null });
   relogio.agora += 60_000;
-  expect((await certo(lancar('tia', { nome: 'Jiló', unidadeId: unidadeKg, quantidade: 0.125, motivo: '' }), 201)).perda).toMatchObject({ nome: 'Jiló', conteudo: null, quantidade: 0.125, motivo: null, lancadoPor: 'Tia' });
+  expect((await certo(lancar('tia', { nome: 'Jiló', unidadeId: unidadeKg, quantidade: 0.125, motivo: '' }), 201)).perda).toMatchObject({ produtoUnidadeId: null, unidadeId: unidadeKg, aceitaFracao: true, nome: 'Jiló', conteudo: null, quantidade: 0.125, motivo: null, lancadoPor: 'Tia' });
   const { hoje, perdas, temMais } = await listar();
   expect([hoje, temMais, perdas.map(({ nome, unidade }) => `${nome} ${unidade}`)]).toEqual(['2026-12-28', false, ['Jiló Kg', 'Tomate Kg', 'Tomate Caixa']]);
 });

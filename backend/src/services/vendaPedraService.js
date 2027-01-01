@@ -8,6 +8,7 @@ const { porNomeEUnidade } = require('../lib/ordem');
 const { limparTexto } = require('../lib/texto');
 const { ehUuid } = require('../lib/uuid');
 const vendaPedraModel = require('../models/vendaPedraModel');
+const { comNomeDaEpoca, conferirMudanca, corrigir: trocar, mesmosItens } = require('./correcao');
 const { horaDoToque } = require('./horaDoToque');
 const { invalido } = require('./notaService');
 const { conferirDia } = require('./painelService');
@@ -26,12 +27,12 @@ const diaDaVenda = (vendidaEm) => diaEmSaoPaulo(vendidaEm);
 
 const somar = (valores) => valores.reduce((soma, valor) => soma + valor, 0);
 
-// Quem vendeu e quem anulou, só para o admin.
+// Quem vendeu e quem anulou, só para o admin. `unidadeId` do item é a do escrito à mão.
 function paraTela({ autorId, vendidoPor, anuladaPor, anuladaEm, motivoAnulacao, ...venda }, { id: usuarioId, papel }) {
   const admin = papel === 'admin';
   return {
     ...venda,
-    itens: venda.itens.sort(porNomeEUnidade),
+    itens: venda.itens.map(({ unidadeDigitadaId, ...item }) => ({ ...item, unidadeId: unidadeDigitadaId })).sort(porNomeEUnidade),
     minha: autorId === usuarioId,
     ...(admin && { vendidoPor }),
     anulacao: anuladaEm && { motivo: motivoAnulacao, em: anuladaEm, ...(admin && { por: anuladaPor }) },
@@ -83,24 +84,38 @@ function conferirSoma(itens, recebido) {
   throw new ValidationError('SOMA_DIFERENTE', `Os produtos somam ${reais(total)}, e o recebido soma ${reais(recebido)}. Confira e salve de novo.`, { field: 'formas' });
 }
 
+async function lerVenda(db, { itens: digitados, pixCentavos = 0, dinheiroCentavos = 0, cartaoCentavos = 0 }) {
+  const formas = { pixCentavos, dinheiroCentavos, cartaoCentavos };
+  for (const [campo, valor] of Object.entries(formas)) conferirValor(valor, campo);
+  const recebido = somar(Object.values(formas));
+  if (recebido === 0) throw new ValidationError('SEM_VALOR', 'Digite quanto recebeu.', { field: 'formas' });
+  const itens = await lerItens(db, digitados);
+  if (itens.length > 0) conferirSoma(itens, recebido);
+  return { formas, itens };
+}
+
+// Diz se gravou. Com o mesmo `id` ao mesmo tempo, só a primeira.
+async function gravar(db, { formas, itens, ...venda }) {
+  const nova = await vendaPedraModel.criar(db, { ...venda, ...formas });
+  if (nova && itens.length > 0) await vendaPedraModel.criarItens(db, venda.id, itens);
+  return nova;
+}
+
+function conferirPessoa(pessoaId, usuario) {
+  if (pessoaId !== usuario.id) throw new ConflictError('OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
+}
+
 // `pessoaId` é de quem estava no aparelho ao salvar: se a conta mudou, nada é gravado no nome de outra pessoa.
 // Reenviar com o mesmo `id` devolve o que está gravado, mesmo anulado, antes de conferir qualquer regra.
-async function registrar({ pool, now }, usuario, { id, pessoaId, haSegundos, itens: digitados, pixCentavos = 0, dinheiroCentavos = 0, cartaoCentavos = 0 }) {
-  if (pessoaId !== usuario.id) throw new ConflictError('OUTRA_PESSOA', 'A conta mudou neste aparelho. Entre de novo com a sua.');
+async function registrar({ pool, now }, usuario, { id, pessoaId, haSegundos, ...digitada }) {
+  conferirPessoa(pessoaId, usuario);
   if (!ehUuid(id)) throw invalido('id');
-  const formas = { pixCentavos, dinheiroCentavos, cartaoCentavos };
   const agora = now();
   return escrever(pool, async (db) => {
     const gravada = await vendaPedraModel.buscar(db, id);
     if (gravada) return { venda: doMesmoAutor(gravada, usuario), repetido: true };
     const vendidaEm = horaDoToque(agora, haSegundos);
-    for (const [campo, valor] of Object.entries(formas)) conferirValor(valor, campo);
-    const recebido = somar(Object.values(formas));
-    if (recebido === 0) throw new ValidationError('SEM_VALOR', 'Digite quanto recebeu.', { field: 'formas' });
-    const itens = await lerItens(db, digitados);
-    if (itens.length > 0) conferirSoma(itens, recebido);
-    const nova = await vendaPedraModel.criar(db, { id, ...formas, data: diaDaVenda(vendidaEm), usuarioId: usuario.id, vendidaEm, agora });
-    if (nova && itens.length > 0) await vendaPedraModel.criarItens(db, id, itens);
+    const nova = await gravar(db, { ...(await lerVenda(db, digitada)), id, data: diaDaVenda(vendidaEm), usuarioId: usuario.id, vendidaEm, agora });
     return { venda: doMesmoAutor(await vendaPedraModel.buscar(db, id), usuario), repetido: !nova };
   });
 }
@@ -117,4 +132,22 @@ async function anular({ pool, now }, usuario, id, { motivo: digitado }) {
   });
 }
 
-module.exports = { anular, listar, registrar };
+// RN68. O dia, a hora e o autor são os da errada: o dinheiro continua com quem recebeu.
+async function corrigir({ pool, now }, usuario, id, { id: novoId, pessoaId, ...digitada }) {
+  conferirPessoa(pessoaId, usuario);
+  return escrever(pool, async (db) => {
+    const { gravado, repetido } = await trocar(db, {
+      model: vendaPedraModel, id, novoId, usuarioId: usuario.id, agora: now(), naoEncontrado: naoEncontrada,
+      jaAnulado: 'Esta venda já foi anulada ou corrigida. Confira na lista.',
+      async preparar(errada) {
+        const { formas, itens } = await lerVenda(db, digitada);
+        conferirMudanca(Object.entries(formas).some(([campo, valor]) => valor !== errada[campo]) || !mesmosItens(errada.itens, itens));
+        return { formas, itens: itens.map((item) => comNomeDaEpoca(item, errada.itens)) };
+      },
+      gravar: (errada, dados) => gravar(db, { ...dados, data: errada.data, vendidaEm: errada.vendidaEm }),
+    });
+    return { venda: paraTela(gravado, usuario), repetido };
+  });
+}
+
+module.exports = { anular, corrigir, listar, registrar };

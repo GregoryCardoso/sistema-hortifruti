@@ -6,9 +6,11 @@ const consulta = (comAutores) => `
   select p.id, p.data, p.vendida_em, p.valor_total as total, p.valor_pix as pix, p.valor_dinheiro as dinheiro, p.valor_cartao as cartao,
          p.vendido_por as autor_id, p.anulada_em, p.motivo_anulacao${comAutores ? ', autor.nome as vendido_por, quem.nome as anulada_por' : ''},
          (select json_agg(json_build_object(
+            'produtoUnidadeId', i.produto_unidade_id, 'unidadeDigitadaId', i.unidade_digitada_id, 'aceitaFracao', coalesce(u.aceita_fracao, false),
             'nome', i.nome, 'unidade', i.unidade, 'conteudo', i.conteudo, 'quantidade', i.quantidade::text, 'preco', i.preco_unitario::text,
             'total', round(i.quantidade * i.preco_unitario, 2)::text
-          ) order by i.id) from venda_pedra_itens i where i.venda_id = p.id) as itens
+          ) order by i.id) from venda_pedra_itens i
+          left join produto_unidades v on v.id = i.produto_unidade_id left join unidades u on u.id = coalesce(v.unidade_id, i.unidade_digitada_id) where i.venda_id = p.id) as itens
   from vendas_pedra p
   ${comAutores ? 'join perfis autor on autor.id = p.vendido_por left join perfis quem on quem.id = p.anulada_por' : ''}`;
 
@@ -33,12 +35,18 @@ async function buscar(db, id) {
   return mapVenda(rows[0]);
 }
 
+// Se este `id` é de uma correção, qual lançamento ela corrige e quem corrigiu (RN68).
+async function buscarCorrecao(db, id) {
+  const { rows } = await db.query('select n.corrige_id, e.anulada_por as corrigido_por_id from vendas_pedra n left join vendas_pedra e on e.id = n.corrige_id where n.id = $1', [id]);
+  return mapRow(rows[0]);
+}
+
 // `false` se o `id` já existe: com envios iguais juntos, só o primeiro grava, e os outros esperam por ele.
-async function criar(db, { id, data, pixCentavos, dinheiroCentavos, cartaoCentavos, usuarioId, vendidaEm, agora }) {
+async function criar(db, { id, data, pixCentavos, dinheiroCentavos, cartaoCentavos, usuarioId, vendidaEm, agora, corrigeId = null }) {
   const { rowCount } = await db.query(
-    `insert into vendas_pedra (id, data, valor_pix, valor_dinheiro, valor_cartao, vendido_por, vendida_em, criado_em)
-     values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
-    [id, data, paraNumeric(pixCentavos), paraNumeric(dinheiroCentavos), paraNumeric(cartaoCentavos), usuarioId, vendidaEm, agora]
+    `insert into vendas_pedra (id, data, valor_pix, valor_dinheiro, valor_cartao, vendido_por, vendida_em, criado_em, corrige_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing`,
+    [id, data, paraNumeric(pixCentavos), paraNumeric(dinheiroCentavos), paraNumeric(cartaoCentavos), usuarioId, vendidaEm, agora, corrigeId]
   );
   return rowCount === 1;
 }
@@ -55,9 +63,10 @@ async function criarItens(db, vendaId, itens) {
   );
 }
 
-// Vale a primeira anulação. A venda continua guardada.
+// Diz se anulou. Vale a primeira anulação. A venda continua guardada.
 async function anular(db, { id, motivo, usuarioId, agora }) {
-  await db.query('update vendas_pedra set anulada_por = $2, anulada_em = $3, motivo_anulacao = $4 where id = $1 and anulada_em is null', [id, usuarioId, agora, motivo]);
+  const { rowCount } = await db.query('update vendas_pedra set anulada_por = $2, anulada_em = $3, motivo_anulacao = $4 where id = $1 and anulada_em is null', [id, usuarioId, agora, motivo]);
+  return rowCount === 1;
 }
 
-module.exports = { anular, buscar, criar, criarItens, listar };
+module.exports = { anular, buscar, buscarCorrecao, criar, criarItens, listar };
