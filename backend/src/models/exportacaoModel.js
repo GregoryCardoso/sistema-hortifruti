@@ -4,9 +4,10 @@ const { mapRow, paraCentavos } = require('./modelHelpers');
 
 const noPeriodo = (coluna) => `(${coluna} >= $1::date::timestamp at time zone 'America/Sao_Paulo' and ${coluna} < ($2::date + 1)::timestamp at time zone 'America/Sao_Paulo')`;
 
+// Entregue e corrigida para zero, a visão deixa a situação vazia: nas telas ela é paga, e aqui também.
 async function listarNotas(db, { inicio, fim }) {
   const { rows } = await db.query(
-    `select n.numero, n.data_entrega, c.nome as cliente, n.total, n.pago, n.saldo, n.situacao_pagamento
+    `select n.numero, n.data_entrega, c.nome as cliente, n.total, n.pago, n.saldo, coalesce(n.situacao_pagamento, 'pago') as situacao_pagamento
      from notas_resumo n join clientes c on c.id = n.cliente_id
      where n.status = 'entregue' and n.data_entrega between $1 and $2
      order by n.data_entrega, n.numero`,

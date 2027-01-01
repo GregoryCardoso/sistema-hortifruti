@@ -98,7 +98,10 @@ export default function AvisoVersaoNova() {
     <div role="status">
       {haVersaoNova && (
         <div ref={versaoEmBaixo} data-ha-versao="" className={styles.aviso}>
-          <p>Há uma versão nova.</p>
+          <div>
+            <p>Há uma versão nova.</p>
+            <p>Termine o que está fazendo antes.</p>
+          </div>
           <Button variant="destaque" loading={atualizando} onClick={atualizar}>
             Atualizar
           </Button>

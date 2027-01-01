@@ -36,6 +36,12 @@ async function buscarAcessoPorId(db, id) {
   return mapRow(rows[0]);
 }
 
+// O papel de quem ainda pode entrar, ou nada. A linha fica travada: quem muda a pessoa espera, e outras escritas dela, não.
+async function travarPapel(db, id) {
+  const { rows } = await db.query(`select p.papel from perfis p where p.id = $1 and ${PODE_ENTRAR} for share of p`, [id]);
+  return rows[0]?.papel;
+}
+
 // Sem senha nem hash: é o que a tela pode ver.
 async function listarEquipe(db) {
   const { rows } = await db.query(`${PESSOA} where papel in ('admin', 'funcionario')`);
@@ -118,5 +124,6 @@ module.exports = {
   listarEquipe,
   mudarAtivo,
   travarAdmins,
+  travarPapel,
   travarTelefone,
 };

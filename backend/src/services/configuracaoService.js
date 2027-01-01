@@ -31,7 +31,7 @@ async function alterar({ pool, now }, usuarioId, { versao, ...dados }) {
     }
     await configuracaoModel.alterar(db, dados);
     return paraTela(await configuracaoModel.buscar(db), now());
-  });
+  }, { semConferir: true });
 }
 
 module.exports = { alterar, buscar };

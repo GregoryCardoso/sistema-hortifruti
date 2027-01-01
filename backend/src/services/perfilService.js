@@ -1,4 +1,4 @@
-const { AppError, ConflictError, NotFoundError, ValidationError } = require('../errors/AppError');
+const { ConflictError, NotFoundError, ValidationError, semPermissao } = require('../errors/AppError');
 const { escrever, lerComo } = require('../config/transacao');
 const { porNome } = require('../lib/ordem');
 const { normalizarTelefone } = require('../lib/telefone');
@@ -70,13 +70,12 @@ async function buscar({ pool, now }, usuarioId, id) {
 
 // Primeira coisa de toda transação que muda pessoa ou gera link. A ordem das travas é sempre esta:
 // admins, telefones em ordem e, só depois, as linhas.
+// Por isso a transação abre com `semConferir`: a linha de quem pede travada antes dos admins daria impasse.
 // Outro admin pode ter tirado o acesso de quem pede enquanto esperava. Assim sempre sobra um admin.
 async function travarComoAdmin(db, usuarioId) {
   await perfilModel.travarAdmins(db);
   const quemPede = await perfilModel.buscarAcessoPorId(db, usuarioId);
-  if (!quemPede?.podeEntrar || quemPede.papel !== 'admin') {
-    throw new AppError(403, 'SEM_PERMISSAO', 'Você não tem permissão para fazer isso.');
-  }
+  if (!quemPede?.podeEntrar || quemPede.papel !== 'admin') throw semPermissao();
 }
 
 // Editar e desativar.
@@ -101,7 +100,7 @@ async function mexer({ pool, now }, { usuarioId, sessaoId, id, telefoneNovo }, m
       await sessaoModel.revogar(db, { perfilId: pessoa.id, menosId, agora });
     }
     return (await comSituacao(db, [await perfilModel.buscar(db, id)], agora))[0];
-  });
+  }, { semConferir: true });
 }
 
 function conferirPapel(pessoa, papel, usuarioId) {

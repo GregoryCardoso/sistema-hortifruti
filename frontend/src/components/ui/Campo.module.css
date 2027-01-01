@@ -44,6 +44,13 @@
   font-size: var(--letra-media);
 }
 
+/* No iPhone, o campo de data e o de hora têm largura e altura próprias. */
+.entrada[type='date'],
+.entrada[type='time'] {
+  min-width: 0;
+  appearance: none;
+}
+
 /* Só `input`: para o navegador, todo `<select>` é read-only. */
 input.entrada:read-only {
   border-color: transparent;

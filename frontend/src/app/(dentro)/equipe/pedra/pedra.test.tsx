@@ -11,6 +11,7 @@ import type { VendaNaPedra, VendasDoDia } from '@/types/api';
 import ListaAReceber from '../receber/ListaAReceber';
 import AnularVenda from './anular/AnularVenda';
 import AdicionarProduto from './produto/AdicionarProduto';
+import Envios from '../envios/Envios';
 import ListaDeVendas from './vendas/ListaDeVendas';
 import Venda from './VendaNaPedra';
 
@@ -270,6 +271,24 @@ test('Vendas do dia: o admin vê quem vendeu e anula; o funcionário, só as del
   expect(texto()).toContain('Suas vendas de hoje');
   expect(screen.queryByLabelText('Dia')).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /^Anular/ })).not.toBeInTheDocument();
+});
+
+test('Vendas do dia: um dia que ainda não chegou volta para hoje, e não diz que o sistema caiu', async () => {
+  const recusado = vi.fn(() => resposta({ success: false, error: { code: 'DATA_INVALIDA', message: 'Escolha até hoje.', field: 'data' } }, 400));
+  api['GET /api/vendas-pedra?data=2026-12-31'] = recusado;
+  abrir(<ListaDeVendas />, '/equipe/pedra/vendas/');
+  await waitFor(() => expect(campo('Dia').value).toBe('2026-12-30'));
+  digitar('Dia', '2026-12-31');
+  await waitFor(() => expect(recusado).toHaveBeenCalled());
+  await waitFor(() => expect(campo('Dia').value).toBe('2026-12-30'));
+  expect(texto()).toContain('Total R$ 2.000,00');
+  expect(texto()).not.toContain('fora do ar');
+});
+
+test('Envios sem conseguir ler o aparelho: avisa, em vez de ficar em branco ou dizer que tudo foi enviado', async () => {
+  abrir(<Envios />, '/equipe/envios/');
+  expect(await screen.findByText(/^Não foi possível ver os envios guardados neste aparelho/, undefined, { timeout: 5000 })).toBeInTheDocument();
+  expect(texto()).not.toContain('Tudo enviado');
 });
 
 test('anular exige motivo e volta à lista; a já anulada só avisa', async () => {

@@ -12,6 +12,7 @@ import { METODOS } from '@/lib/recebimentos';
 import { useQuemEntrou } from '@/lib/sessao';
 import { PEDRA, telaDeAnularVenda } from '@/lib/telas';
 import { useToqueNaLinhaCerta } from '@/lib/toque';
+import { ApiRequestError } from '@/services/api';
 import type { Usuario, VendaNaPedra, VendasDoDia } from '@/types/api';
 import { DataAteHoje, useDataDoDia } from '../../DataDoDia';
 import DetalhesDaVenda from '../DetalhesDaVenda';
@@ -75,6 +76,8 @@ function Tela({ usuario: { id, papel } }: { usuario: Usuario }) {
   const dia = admin ? escolhido : '';
   const consulta = useVendasDoDia(dia);
   const esperando = useVendasEsperando(id, consulta);
+  // O calendário de alguns celulares deixa escolher um dia que ainda não chegou.
+  if (dia !== '' && consulta.error instanceof ApiRequestError && consulta.error.code === 'DATA_INVALIDA') mudarDia('');
   return (
     <>
       <div className={styles.tela}>

@@ -70,15 +70,23 @@ test.each(['opcoes-da-coleta', 'entregas'] as const)('%s espera a saída, como o
   tocar();
   expect(JSON.parse(localStorage.getItem(chave)!)).toEqual({ usuarioId: 'a', em: expect.any(Number), saindo: true, valor: 'x' });
   expect([lerOpcoes('a'), lerOpcoes('b')]).toEqual(['x', undefined]);
-  // Não valeu: a marca sai, e a sessão que acaba depois, sozinha, não as apaga.
+  // Não valeu: a marca sai, e elas continuam.
   desistirDaSaida();
-  terminarSaida();
   expect(JSON.parse(localStorage.getItem(chave)!)).toEqual({ usuarioId: 'a', em: expect.any(Number), valor: 'x' });
   for (const apagar of [terminarSaida, apagarTudo, () => apagarDeOutros('b')]) {
     tocar();
     apagar();
     expect(localStorage.length).toBe(0);
   }
+});
+
+test('a sessão acaba sem "Sair": as cópias da equipe somem; o catálogo e os rascunhos esperam a mesma pessoa', () => {
+  const DA_EQUIPE = ['coleta', 'fornecedores-do-dia', 'opcoes-da-coleta', 'entregas'] as const;
+  const FICAM = ['catalogo', 'rascunho', 'rascunho:c1'] as const;
+  for (const chave of [...DA_EQUIPE, ...FICAM]) salvar(chave, 'a', 'x');
+  terminarSaida();
+  expect(Object.keys(localStorage).sort()).toEqual([...FICAM].sort());
+  for (const chave of FICAM) expect(ler(chave, 'a', ehTexto)?.valor).toBe('x');
 });
 
 test('sair: no toque o catálogo some e o rascunho fica marcado; a resposta decide', () => {

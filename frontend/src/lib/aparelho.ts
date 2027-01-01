@@ -9,6 +9,8 @@ type Guardado<T> = { valor: T; em: number };
 const COPIAS: Chave[] = ['catalogo', 'coleta', 'fornecedores-do-dia'];
 // Também têm original no servidor, mas sem elas não se lança nem se entrega sem internet, que é quando a saída falha.
 const SEM_INTERNET: Chave[] = ['opcoes-da-coleta', 'entregas'];
+// As da equipe têm endereço e pedido de vários clientes: não ficam no aparelho de quem perdeu o acesso. O catálogo é só do próprio cliente, e espera por ele.
+const DA_EQUIPE: Chave[] = ['coleta', 'fornecedores-do-dia', ...SEM_INTERNET];
 
 // A mesma validade da sessão.
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -85,8 +87,10 @@ export function desistirDaSaida(): void {
   }
 }
 
-// Não há sessão: se a pessoa tinha tocado em "Sair", a saída valeu.
+// O servidor disse que não há sessão: a pessoa foi desativada, a sessão venceu ou a saída valeu. As cópias da equipe saem sempre.
+// O rascunho só existe aqui: sai se ela tinha tocado em "Sair" e, se não, espera por ela. A fila, em lib/fila.ts, espera sempre.
 export function terminarSaida(): void {
+  DA_EQUIPE.forEach(apagar);
   for (const chave of esperamASaida()) if (tentar(() => abrir(chave).saindo) === true) apagar(chave);
 }
 

@@ -67,7 +67,7 @@ async function gerarConvite({ pool, now }, { nome: digitado, telefone: comMascar
     await recusarTelefoneRepetido(db, telefone);
     await perfilModel.criar(db, { nome, telefone, papel, clienteId, fornecedorId });
     return criarConvite(db, { nome, telefone, papel, clienteId, fornecedorId, criadoPor, agora: now() });
-  });
+  }, { semConferir: true });
 }
 
 // Novo link para quem já tem perfil, com ou sem senha. Encerra as sessões da pessoa.
@@ -92,7 +92,7 @@ async function gerarNovoLink({ pool, now }, perfilId, criadoPor) {
   return escrever(pool, async (db) => {
     await travarComoAdmin(db, criadoPor);
     return criarLinkDoPerfil(db, { perfilId, criadoPor, now });
-  });
+  }, { semConferir: true });
 }
 
 // Comando do terminal: cria o primeiro admin ou gera novo link para um admin que já existe.

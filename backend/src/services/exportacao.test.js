@@ -258,10 +258,14 @@ describe('o que vai em cada arquivo', () => {
     for (const status of ['aberta', 'confirmada', 'em_rota', 'cancelada']) await criarNota('2026-12-10', { status });
     const [, primeira] = await saldosDe();
     await receber(4000, [primeira]);
+    // Entregue e depois corrigida para zero.
+    const { id: zerada } = await criarNota('2026-12-31');
+    await sql('update pedido_itens set qtd_entregue = 0 where pedido_id in (select id from pedidos where nota_id = $1)', [zerada]);
     const comum = { Cliente: 'Loja de Bia', Total: '100,00', Aviso: 'Controle interno, sem valor fiscal' };
     expect((await conferir('2026-12')).notas).toEqual([
       { ...comum, Número: '1', 'Data da entrega': '01/12/2026', Pago: '40,00', Falta: '60,00', Situação: 'Parcial' },
       { ...comum, Número: '2', 'Data da entrega': '31/12/2026', Pago: '0,00', Falta: '100,00', Situação: 'Pendente' },
+      { ...comum, Número: expect.any(String), 'Data da entrega': '31/12/2026', Total: '0,00', Pago: '0,00', Falta: '0,00', Situação: 'Pago' },
     ]);
   });
 

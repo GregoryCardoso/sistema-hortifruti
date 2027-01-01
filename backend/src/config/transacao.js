@@ -1,4 +1,12 @@
+const { AsyncLocalStorage } = require('async_hooks');
+const { semPermissao, semSessao } = require('../errors/AppError');
 const { ehUuid } = require('../lib/uuid');
+const perfilModel = require('../models/perfilModel');
+
+// Quem fez a chamada e os papéis que a rota aceita: { id, papel, papeis }. Quem põe é `exigirPapel`.
+// Vazio em rota pública e nos comandos do terminal, que não têm sessão.
+const quemEscreve = new AsyncLocalStorage();
+const escrevendoComo = (quem, fn) => quemEscreve.run(quem, fn);
 
 // Quem perde a conexão recebe o erro na própria consulta. O evento só não pode derrubar o processo.
 function ignorarEvento() {}
@@ -28,9 +36,27 @@ async function emTransacao(pool, iniciar, fn) {
   }
 }
 
+// A sessão foi conferida no começo da chamada, e uma foto pode levar um minuto para chegar. Confere de novo, já na transação.
+// A linha da pessoa fica travada até o fim: quem desativa, troca papel ou telefone espera, e nada é gravado depois.
+// É a primeira trava de toda escrita comum. Quem muda uma pessoa trava antes os admins e os telefones, e depois da linha dela
+// não espera por mais nada que uma escrita comum segure: não há impasse.
+async function conferirQuemEscreve(db) {
+  const quem = quemEscreve.getStore();
+  if (!quem) return;
+  const papel = await perfilModel.travarPapel(db, quem.id);
+  if (papel && !quem.papeis.includes(papel)) throw semPermissao();
+  // Trocar o papel encerra as sessões: a de antes não vale, mesmo que a rota aceite o papel novo.
+  if (papel !== quem.papel) throw semSessao();
+}
+
 // Escreve com o papel dono. Passe o `db` recebido para todos os models: `pool.query` ficaria fora da transação.
-async function escrever(pool, fn) {
-  const { resultado, command } = await emTransacao(pool, (db) => db.query('begin'), fn);
+// `semConferir` só serve a dois casos: `fn` começa por `travarComoAdmin`, que confere na ordem de travas dela,
+// ou é a limpeza de um arquivo, que precisa acontecer mesmo que a pessoa não valha mais.
+async function escrever(pool, fn, { semConferir = false } = {}) {
+  const { resultado, command } = await emTransacao(pool, (db) => db.query('begin'), async (db) => {
+    if (!semConferir) await conferirQuemEscreve(db);
+    return fn(db);
+  });
   if (command !== 'COMMIT') {
     throw new Error('A transação foi desfeita: um erro do banco foi ignorado dentro dela, e nada foi salvo.');
   }
@@ -51,4 +77,4 @@ async function lerComo(pool, usuarioId, fn, { mesmoInstante = false } = {}) {
   return (await emTransacao(pool, iniciar, fn)).resultado;
 }
 
-module.exports = { escrever, lerComo };
+module.exports = { escrever, escrevendoComo, lerComo };

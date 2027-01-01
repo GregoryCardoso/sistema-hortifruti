@@ -11,11 +11,11 @@ const { estaNaTela, VENDA_NA_PEDRA } = require('./telas');
 const ENTREGAS = ['Entregas', '/equipe/entregas/'];
 const PAPEL = 'funcionario';
 let tudo;
-let servidor, sql, vinculo, rui, celular;
+let contas, servidor, sql, vinculo, rui, celular;
 let ana;
 test.beforeAll(async () => {
   tudo = await abrirColetas();
-  ({ servidor, sql, vinculo, rui, celular } = tudo);
+  ({ contas, servidor, sql, vinculo, rui, celular } = tudo);
   ana = await tudo.novaPessoa('Ana');
 });
 test.beforeEach(async () => {
@@ -154,4 +154,31 @@ test('entrega recusada porque a nota mudou: não prende a venda, e "Conferir a n
   await estaNaTela(page, PAPEL, ENTREGAS);
   await esperarFila(page, 0, 30_000);
   expect(await entregue(id)).toMatchObject({ status: 'entregue', fotos: 1 });
+});
+
+test('desativado sem tocar em "Sair": sem internet nada some; com ela, a cópia das entregas sai do aparelho, e a fila espera por ele', async ({ browser }) => {
+  await nota();
+  const { page, context } = await preparado(browser);
+  const copia = () => page.evaluate(() => localStorage.getItem('entregas'));
+  await context.setOffline(true);
+  await page.goto(servidor.url + VENDA_NA_PEDRA[1]);
+  await expect(faixa(page)).toBeVisible();
+  await vender(page, '90');
+  await sql('update perfis set ativo = false where telefone = $1', [rui.telefone]);
+  try {
+    await voltarParaFrente(page);
+    await page.waitForTimeout(700);
+    expect(await copia()).toContain('Loja de Ana');
+    await context.setOffline(false);
+    await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible({ timeout: 30_000 });
+    expect(await copia()).toBeNull();
+    expect((await naFila(page)).map(({ tipo, situacao }) => [tipo, situacao])).toEqual([['pedra', 'aguardando']]);
+    expect(await vendas()).toEqual([]);
+  } finally {
+    await sql('update perfis set ativo = true where telefone = $1', [rui.telefone]);
+  }
+  await contas.entrarPelaApi(context, servidor.url, rui);
+  await page.goto(servidor.url + ENTREGAS[1]);
+  await esperarFila(page, 0, 30_000);
+  expect((await vendas()).map(({ total }) => total)).toEqual([90]);
 });

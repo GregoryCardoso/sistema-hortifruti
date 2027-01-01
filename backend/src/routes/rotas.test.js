@@ -69,6 +69,7 @@ function conferirPrincipal(router, tabela) {
 
 // O que o app.js monta, em ordem. Mudou de propósito? Confira que nada novo responde sem declarar o acesso e atualize.
 const CAMADAS_DO_APP = [
+  'cabecalhosDeSeguranca',
   'noStore',
   'jsonParser',
   'conferirOrigem',

@@ -129,6 +129,18 @@ function useFocoNoQueFicou(tela: RefObject<HTMLElement | null>, preferida: strin
   };
 }
 
+const ESPERA_DA_LEITURA_MS = 3000;
+
+// A leitura leva um instante. Só depois dele vale dizer que o aparelho não deixou.
+function SemLer() {
+  const [demorou, setDemorou] = useState(false);
+  useEffect(() => {
+    const relogio = setTimeout(() => setDemorou(true), ESPERA_DA_LEITURA_MS);
+    return () => clearTimeout(relogio);
+  }, []);
+  return <div role="alert">{demorou && <p>Não foi possível ver os envios guardados neste aparelho. Feche e abra o app.</p>}</div>;
+}
+
 function EnviosDe({ usuario: { id: pessoaId, papel } }: { usuario: Usuario }) {
   const lida = useFila(pessoaId);
   const { enviando, falha: doEnvio } = useAndamentoDaFila();
@@ -162,7 +174,7 @@ function EnviosDe({ usuario: { id: pessoaId, papel } }: { usuario: Usuario }) {
   }
 
   // Ainda não foi lida, ou o aparelho não deixou ler. Dizer "Tudo enviado." seria afirmar o que não se sabe.
-  if (!lida) return null;
+  if (!lida) return <SemLer />;
   // Mudou por outro caminho e a pergunta saiu da página: o guardado não vale mais.
   const agora = aberto && lida.find((envio) => envio.id === aberto.id);
   if (agora && agora.situacao !== 'enviado' && (agora.situacao !== aberto.situacao || agora.desfeito !== aberto.desfeito)) setAberto(null);

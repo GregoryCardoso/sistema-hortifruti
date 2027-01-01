@@ -24,7 +24,7 @@
 }
 
 /* Com letra ampliada, encurta para sobrar conteúdo à vista. */
-.aviso > p {
+.aviso p {
   line-height: 1.2;
 }
 

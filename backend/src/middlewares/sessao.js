@@ -1,4 +1,5 @@
-const { AppError } = require('../errors/AppError');
+const { escrevendoComo } = require('../config/transacao');
+const { semPermissao, semSessao } = require('../errors/AppError');
 const { lerCookie } = require('../lib/cookies');
 const { PAPEIS } = require('../lib/papeis');
 const sessaoService = require('../services/sessaoService');
@@ -7,6 +8,7 @@ const sessaoService = require('../services/sessaoService');
 
 // Confere sessão e papel. Rota de vários papéis escreve cada um, nunca `...PAPEIS`: o papel novo entraria junto.
 // Consulta o banco em toda chamada: quem foi desativado perde o acesso na hora. Só lê, nunca renova.
+// As escritas do resto da chamada conferem a pessoa de novo, dentro da transação (`escrever`).
 function exigirPapel(...papeis) {
   if (papeis.length === 0 || papeis.some((papel) => !PAPEIS.includes(papel))) {
     throw new Error(`exigirPapel precisa de papéis que existem. Recebeu: ${papeis.join(', ') || 'nenhum'}.`);
@@ -14,13 +16,12 @@ function exigirPapel(...papeis) {
   async function conferirPapel(req, res, next) {
     const { pool, now } = req.app.locals;
     const sessao = await sessaoService.buscarSessao({ pool, now }, lerCookie(req, 'sessao'));
-    if (!sessao) throw new AppError(401, 'SEM_SESSAO', 'Entre de novo para continuar.');
-    if (!papeis.includes(sessao.usuario.papel)) {
-      throw new AppError(403, 'SEM_PERMISSAO', 'Você não tem permissão para fazer isso.');
-    }
+    if (!sessao) throw semSessao();
+    if (!papeis.includes(sessao.usuario.papel)) throw semPermissao();
     req.usuario = sessao.usuario;
     req.sessaoId = sessao.sessaoId;
-    next();
+    const { id, papel } = sessao.usuario;
+    escrevendoComo({ id, papel, papeis }, next);
   }
   conferirPapel.acesso = papeis;
   return conferirPapel;

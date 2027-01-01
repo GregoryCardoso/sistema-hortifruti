@@ -30,4 +30,8 @@ class ConflictError extends AppError {
   }
 }
 
-module.exports = { AppError, ValidationError, NotFoundError, ConflictError };
+// As duas respostas de quem não pode, iguais na rota e dentro da transação.
+const semSessao = () => new AppError(401, 'SEM_SESSAO', 'Entre de novo para continuar.');
+const semPermissao = () => new AppError(403, 'SEM_PERMISSAO', 'Você não tem permissão para fazer isso.');
+
+module.exports = { AppError, ValidationError, NotFoundError, ConflictError, semPermissao, semSessao };
